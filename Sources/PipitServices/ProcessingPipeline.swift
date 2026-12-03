@@ -110,6 +110,11 @@ public actor ProcessingPipeline {
     private let onSummaryFailure: @Sendable (String, ProcessingError) -> Void
     /// A rewrite started (true) or ended (false), so a button can wait for it.
     private let onSummaryRewriting: @Sendable (String, Bool) -> Void
+    /// Called with a meeting's identifier once its audio has been archived.
+    /// That runs after the meeting reported `complete`, so a window opened on
+    /// it then still holds metadata without the archive, and Trim, which needs
+    /// it, stays hidden until the meeting is read again.
+    private let onAudioArchived: @Sendable (String) -> Void
     /// Where the summary a rewrite replaces is copied first.
     private let summaryBackups: URL?
     private let calendar: CalendarService?
@@ -252,6 +257,7 @@ public actor ProcessingPipeline {
         onSummaryRewritten: @escaping @Sendable (String) -> Void = { _ in },
         onSummaryFailure: @escaping @Sendable (String, ProcessingError) -> Void = { _, _ in },
         onSummaryRewriting: @escaping @Sendable (String, Bool) -> Void = { _, _ in },
+        onAudioArchived: @escaping @Sendable (String) -> Void = { _ in },
         summaryBackups: URL? = nil,
         wait: @escaping @Sendable (TimeInterval) async -> Void = { seconds in
             try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
@@ -283,6 +289,7 @@ public actor ProcessingPipeline {
         self.onSummaryRewritten = onSummaryRewritten
         self.onSummaryFailure = onSummaryFailure
         self.onSummaryRewriting = onSummaryRewriting
+        self.onAudioArchived = onAudioArchived
         self.summaryBackups = summaryBackups
         self.wait = wait
         self.chunking = chunking
@@ -944,7 +951,7 @@ public actor ProcessingPipeline {
             // The gate wait above is as long as another call, so the move can
             // land before the transcode even starts.
             if discardIfGone(metadata.id, store: store) { return }
-            await compactQuietly(store: store)
+            await compactQuietly(meetingID: metadata.id, store: store)
             // Compaction is minutes of transcoding on a long meeting, and it
             // writes the archives through AtomicFile like everything else, so
             // a move landing inside it recreated the folder holding nothing but
@@ -1096,7 +1103,7 @@ public actor ProcessingPipeline {
         // it, rather than handing a folder that has gone to the compactor and
         // reading its failure out of the log.
         if discardIfGone(meetingID, store: found.store) { return }
-        await compactQuietly(store: found.store)
+        await compactQuietly(meetingID: meetingID, store: found.store)
         _ = discardIfGone(meetingID, store: found.store)
     }
 
@@ -1118,7 +1125,7 @@ public actor ProcessingPipeline {
     /// it runs detached rather than on this actor's executor: the job slot is
     /// already held, and the actor must stay free to answer a rename or a line
     /// correction from the panel while the encode runs.
-    private func compactQuietly(store: MeetingStore) async {
+    private func compactQuietly(meetingID: String, store: MeetingStore) async {
         let compactor = AudioCompactor(clock: clock)
         do {
             let outcome = try await Task.detached(priority: .utility) {
@@ -1126,6 +1133,12 @@ public actor ProcessingPipeline {
             }.value
             if outcome == .compacted {
                 Log.processing.info("audio compacted")
+            }
+            // Not only `.compacted`: an archive written with no segments left
+            // to delete answers `.alreadyCompacted`, and it still changed the
+            // metadata a window is holding.
+            if outcome != .nothingToDo {
+                onAudioArchived(meetingID)
             }
         } catch {
             Log.processing.error(
