@@ -1942,6 +1942,26 @@ struct RemoteTapCoordinatorTests {
         #expect(coordinator.warnings() == [])
     }
 
+    @Test("talking while no call audio arrives does not count toward a later run")
+    func talkingWhileNoCallAudioArrivesDoesNotCount() async throws {
+        // Only a run that is open collects talking. Talking before the first
+        // zero buffer, with nothing yet saying the call is silent, is not
+        // evidence about the run that follows.
+        let tap = FakeProcessTap()
+        let clock = ManualClock()
+        let coordinator = RemoteTapCoordinator(
+            controller: tap, clock: clock, delegate: RecordingCaptureDelegate()
+        )
+        tap.setTargets([makeTarget(pid: 79_590, producing: true)])
+        coordinator.start(scope: .bundlePrefixes(["org.mozilla.firefox"]))
+
+        for _ in 0..<200 {
+            coordinator.noteMicrophoneAudio(seconds: 0.1, meanSquare: Self.talking * Self.talking)
+        }
+        Self.deliverSilence(to: coordinator, clock: clock, seconds: 45, micRMS: Self.quietRoom)
+        #expect(coordinator.warnings() == [])
+    }
+
     @Test("call audio returning clears the talking counted in the run")
     func callAudioReturningClearsTheTalkingCounted() async throws {
         let tap = FakeProcessTap()

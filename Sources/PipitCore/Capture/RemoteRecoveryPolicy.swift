@@ -78,6 +78,7 @@ public struct RemoteRecoveryPolicy: Sendable {
         lastBufferAt = nil
         producingSince = nil
         clearSilenceRun()
+        clearMicWindow()
     }
 
     /// Ends the run of zero buffers and everything decided from it.
@@ -129,6 +130,9 @@ public struct RemoteRecoveryPolicy: Sendable {
             clearSilenceRun()
         } else if silentSince == nil {
             silentSince = now
+            // A partly filled microphone window holds audio from before the
+            // run, which must not count toward it.
+            clearMicWindow()
         }
     }
 
@@ -149,6 +153,10 @@ public struct RemoteRecoveryPolicy: Sendable {
         if silentSince != nil, level > thresholds.talkingLevelDBFS {
             talkingSecondsInRun += micWindowSeconds
         }
+        clearMicWindow()
+    }
+
+    private mutating func clearMicWindow() {
         micWindowSquares = 0
         micWindowSeconds = 0
     }

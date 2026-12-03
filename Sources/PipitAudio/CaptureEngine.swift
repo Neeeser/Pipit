@@ -1,5 +1,4 @@
 import AVFoundation
-import Accelerate
 import Foundation
 import PipitCore
 import Synchronization
@@ -566,7 +565,8 @@ public final class CaptureEngine: Sendable {
 
     /// Called on the microphone tap thread and the CoreAudio IOProc thread.
     ///
-    /// Everything here is bounded: two lock acquisitions and one `async` hand-off.
+    /// Everything here is bounded: at most three lock acquisitions and one
+    /// `async` hand-off.
     /// Health changes are reported through the relay, which moves the manifest
     /// write onto the control queue rather than doing it here.
     private func receive(_ packet: AudioBufferPacket, track: CaptureTrack) {

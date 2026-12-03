@@ -123,7 +123,9 @@ public struct CaptureThresholds: Sendable, Equatable {
     public var talkingSecondsBeforeSilenceWarning: Double
     /// Microphone RMS, in dBFS over a quarter-second window, above which the
     /// person counts as talking. The audit's quiet rooms sat near -80 dBFS and
-    /// the results were the same from -50 to -40.
+    /// the results were the same from -50 to -40. The audit read a mono mix;
+    /// live, the loudest channel is read, which on a multi-channel microphone
+    /// is as loud or louder, so talking counts slightly sooner.
     public var talkingLevelDBFS: Double
     /// Health poll interval.
     public var pollInterval: Double
