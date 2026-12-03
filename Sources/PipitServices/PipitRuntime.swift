@@ -551,6 +551,9 @@ public final class PipitRuntime {
                     }
                 }
             },
+            onAudioArchived: { [weak relay] meetingID in
+                Task { @MainActor in relay?.runtimeForCallbacks?.onProcessingUpdate?(meetingID) }
+            },
             summaryBackups: settingsDirectory.appendingPathComponent("Backups", isDirectory: true)
         )
         relay.connect(runtime: self)

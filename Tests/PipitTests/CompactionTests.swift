@@ -590,6 +590,62 @@ struct CompactionTests {
         #expect(!(FileManager.default.fileExists(atPath: store.layout.segments.path)))
     }
 
+    /// The meeting reports `complete`, and posts its notification, before the
+    /// archive is written. A pane opened from that notification read metadata
+    /// with no archive and kept Trim hidden until the meeting was opened again.
+    @Test("archiving the audio after complete tells the window to read the meeting again")
+    func archivingTheAudioAfterCompleteTellsTheWindow() async throws {
+        let root = try TestPaths.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let meeting = try Self.makeCompleteMeeting(root: root)
+        let store = meeting.store
+
+        let archivedOnReport = LockedBox<[String: Bool]>([:])
+        let pipeline = ProcessingPipeline(
+            repository: MeetingRepository(root: root),
+            backend: FakeAIBackend(),
+            clock: ManualClock(),
+            settingsProvider: { AppSettings() },
+            onAudioArchived: { meetingID in
+                let archived = (try? store.readMetadata().audioArchive) != nil
+                archivedOnReport.withLock { $0[meetingID] = archived }
+            },
+            wait: { _ in }
+        )
+
+        await pipeline.process(meetingID: meeting.metadata.id)
+
+        #expect(
+            archivedOnReport.withLock { $0 } == [meeting.metadata.id: true],
+            "reported once, for this meeting, with the archive already on disk"
+        )
+    }
+
+    /// The launch sweep archives meetings an earlier run left as segments, and
+    /// a window can be open on one of them by then.
+    @Test("the startup sweep reports each meeting it archives")
+    func theStartupSweepReportsEachMeetingItArchives() async throws {
+        let root = try TestPaths.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let meeting = try Self.makeCompleteMeeting(root: root)
+
+        let reported = LockedBox<[String]>([])
+        let pipeline = ProcessingPipeline(
+            repository: MeetingRepository(root: root),
+            backend: FakeAIBackend(),
+            clock: ManualClock(),
+            settingsProvider: { AppSettings() },
+            onAudioArchived: { meetingID in reported.withLock { $0.append(meetingID) } },
+            wait: { _ in }
+        )
+
+        await pipeline.compactPending()
+        // A second sweep finds nothing left to do and stays quiet.
+        await pipeline.compactPending()
+
+        #expect(reported.withLock { $0 } == [meeting.metadata.id])
+    }
+
     @Test("recovery waits for a folder whose migration has not run")
     func recoveryWaitsForAFolderWhoseMigrationHasNotRun() async throws {
         let root = try TestPaths.makeTemporaryDirectory()
