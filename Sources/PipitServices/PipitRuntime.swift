@@ -1359,16 +1359,25 @@ public final class PipitRuntime {
 
     /// Cuts a finished meeting to the range the person kept and deletes the
     /// rest. The person has confirmed it; nothing here can be undone.
+    ///
+    /// `completion` runs once the files are cut and the transcript rebuilt,
+    /// while processing goes on to write the summary again, so the window is
+    /// not held for a model call.
     public func trimMeeting(
         meetingID: String, to range: TrimRange,
         completion: @escaping @Sendable @MainActor (ProcessingPipeline.TrimOutcome) -> Void = { _ in }
     ) {
         runProcessing { [weak self] in
             guard let self else { return }
-            let outcome = await pipeline.trim(meetingID: meetingID, to: range, backups: backupsDirectory)
+            _ = await pipeline.trim(meetingID: meetingID, to: range, backups: backupsDirectory) { outcome in
+                await MainActor.run { [weak self] in
+                    self?.reportMeetingsChanged()
+                    self?.onProcessingUpdate?(meetingID)
+                    completion(outcome)
+                }
+            }
             reportMeetingsChanged()
             onProcessingUpdate?(meetingID)
-            completion(outcome)
         }
     }
 
