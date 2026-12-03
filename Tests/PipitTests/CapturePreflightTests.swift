@@ -123,6 +123,21 @@ struct CapturePreflightTests {
             ))
     }
 
+    @Test("the call-audio silence warning reads as a question, not a diagnosis")
+    func theCallAudioSilenceWarningReadsAsAQuestion() async throws {
+        let warning = CaptureWarning.remoteSilentWhileProducing(seconds: 0)
+        #expect(warning.notificationTitle == "Hello? Anyone there?")
+        #expect(warning.notificationBody == "Pipit can't hear anyone else on this call.")
+        // The meeting page reads it back after the call, so it is in the past.
+        #expect(
+            CaptureWarning.message(forKey: warning.dedupKey)
+                == "Pipit couldn't hear anyone else on this call.")
+        // Every other warning keeps the general title and says its message.
+        let other = CaptureWarning.storageUnavailable(path: "")
+        #expect(other.notificationTitle == "Recording problem")
+        #expect(other.notificationBody == other.message)
+    }
+
     @Test("a warning stored by key reads back as its message")
     func aWarningStoredByKeyReadsBackAsItsMessage() async throws {
         let key = CaptureWarning.systemAudioPermissionMissing.dedupKey

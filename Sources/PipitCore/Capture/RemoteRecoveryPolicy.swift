@@ -49,6 +49,18 @@ public struct RemoteRecoveryPolicy: Sendable {
     /// health state and the warning read this one flag, so a poll can never
     /// warn the user about a run it has not yet called degraded.
     private var silenceDeclared = false
+    /// Seconds of the current run the microphone counted as talking. Cleared
+    /// with the run, so talking before it began or in an earlier run never
+    /// shortens the wait.
+    private var talkingSecondsInRun = 0.0
+    /// The microphone window being filled: its sum of squares weighted by
+    /// duration, and its length so far.
+    private var micWindowSquares = 0.0
+    private var micWindowSeconds = 0.0
+    /// The window the talking level is judged over. It matches the window of
+    /// the stored microphone levels the thresholds were calibrated on; a
+    /// single 85 ms buffer counts a key press far more than a quarter second.
+    static let micWindowSeconds = 0.25
 
     public init(thresholds: CaptureThresholds = .validated) {
         self.thresholds = thresholds
@@ -66,6 +78,7 @@ public struct RemoteRecoveryPolicy: Sendable {
         lastBufferAt = nil
         producingSince = nil
         clearSilenceRun()
+        clearMicWindow()
     }
 
     /// Ends the run of zero buffers and everything decided from it.
@@ -80,6 +93,7 @@ public struct RemoteRecoveryPolicy: Sendable {
         silentSince = nil
         reboundForSilence = false
         silenceDeclared = false
+        talkingSecondsInRun = 0
     }
 
     /// Called once a tap has been created for `targets`.
@@ -116,7 +130,35 @@ public struct RemoteRecoveryPolicy: Sendable {
             clearSilenceRun()
         } else if silentSince == nil {
             silentSince = now
+            // A partly filled microphone window holds audio from before the
+            // run, which must not count toward it.
+            clearMicWindow()
         }
+    }
+
+    /// Records `seconds` of microphone audio whose mean square is `meanSquare`.
+    ///
+    /// Audio is gathered into quarter-second windows. A window louder than
+    /// `talkingLevelDBFS` that closes while a silence run is open adds its
+    /// length to the talking counted against that run.
+    public mutating func noteMicrophoneAudio(seconds: Double, meanSquare: Float) {
+        guard seconds > 0 else { return }
+        micWindowSquares += Double(meanSquare) * seconds
+        micWindowSeconds += seconds
+        guard micWindowSeconds >= Self.micWindowSeconds else { return }
+        let rms = (micWindowSquares / micWindowSeconds).squareRoot()
+        // Rounded to whole decibels, as the stored levels the threshold was
+        // calibrated on are.
+        let level = rms > 0 ? (20 * log10(rms)).rounded() : -.infinity
+        if silentSince != nil, level > thresholds.talkingLevelDBFS {
+            talkingSecondsInRun += micWindowSeconds
+        }
+        clearMicWindow()
+    }
+
+    private mutating func clearMicWindow() {
+        micWindowSquares = 0
+        micWindowSeconds = 0
     }
 
     /// Starts the silence run over, for the moment writing begins or pauses.
@@ -200,13 +242,20 @@ public struct RemoteRecoveryPolicy: Sendable {
         // target says it is playing. Rebinding is worth one try, because the
         // tap may be reading the wrong stream of the aggregate. Silence that
         // outlives the rebind is a recording losing its far side, and the user
-        // is the only one who can do anything about it.
+        // is the only one who can do anything about it. It is called that
+        // sooner while the person is talking to people the tap cannot hear,
+        // and only after a long wait while they are quiet, which is how
+        // waiting for a call to start looks.
         if let silentSince, now - silentSince >= thresholds.remoteSilenceRebindAfter {
             guard reboundForSilence else {
                 reboundForSilence = true
                 return .bind(.silentWhileProducing)
             }
-            if now - silentSince >= thresholds.remoteSilenceTimeout {
+            let run = now - silentSince
+            let talking = talkingSecondsInRun >= thresholds.talkingSecondsBeforeSilenceWarning
+            if run >= thresholds.remoteSilenceTimeoutWhileQuiet
+                || (talking && run >= thresholds.remoteSilenceTimeout)
+            {
                 silenceDeclared = true
                 health = .degraded
                 return .none

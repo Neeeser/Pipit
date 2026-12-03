@@ -1459,15 +1459,25 @@ struct RemoteTapCoordinatorTests {
     /// Runs the tap at 10 buffers a second and the poll at its own 0.5 s, with
     /// every buffer exactly zero. The recordings that lost their far side had
     /// this shape. Buffers arrived on time and carried nothing.
+    /// Zero-valued call audio in 0.1 s buffers, polled every half second.
+    /// `micRMS` feeds the microphone alongside it; nil means no microphone
+    /// buffers at all.
     private static func deliverSilence(
-        to coordinator: RemoteTapCoordinator, clock: ManualClock, seconds: Double
+        to coordinator: RemoteTapCoordinator, clock: ManualClock, seconds: Double,
+        micRMS: Float? = nil
     ) {
         for step in 1...Int(seconds * 10) {
             coordinator.noteBufferArrived(hostTime: clock.monotonicSeconds, peak: 0)
+            if let micRMS { coordinator.noteMicrophoneAudio(seconds: 0.1, meanSquare: micRMS * micRMS) }
             clock.advance(0.1)
             if step % 5 == 0 { coordinator.tick() }
         }
     }
+
+    /// Someone speaking into the microphone, about -26 dBFS.
+    private static let talking: Float = 0.05
+    /// A quiet room, about -80 dBFS.
+    private static let quietRoom: Float = 0.0001
 
     @Test("Slack audio binds to the helper process, not the main bundle")
     func slackAudioBindsToTheHelperProcessNotTheMainBundle() async throws {
@@ -1795,7 +1805,7 @@ struct RemoteTapCoordinatorTests {
         tap.setTargets([makeTarget(pid: 79_590, producing: true)])
         coordinator.start(scope: .bundlePrefixes(["org.mozilla.firefox"]))
 
-        Self.deliverSilence(to: coordinator, clock: clock, seconds: 45)
+        Self.deliverSilence(to: coordinator, clock: clock, seconds: 45, micRMS: Self.talking)
 
         #expect(coordinator.health == .degraded)
         #expect(tap.bindCount == 2, "a rebind that changed nothing is not repeated")
@@ -1811,6 +1821,182 @@ struct RemoteTapCoordinatorTests {
         )
     }
 
+    @Test("silence while the person is quiet waits minutes before warning")
+    func silenceWhileThePersonIsQuietWaitsMinutesBeforeWarning() async throws {
+        // A browser reports output for as long as a meeting tab holds an
+        // audio stream, and renders zero until someone speaks. Waiting alone
+        // at the start of a call read as a dead tap 40 seconds in. Across the
+        // recordings audited, no false silent run lasted past 5.3 minutes and
+        // every lost far side lasted much longer.
+        let tap = FakeProcessTap()
+        let clock = ManualClock()
+        let coordinator = RemoteTapCoordinator(
+            controller: tap, clock: clock, delegate: RecordingCaptureDelegate()
+        )
+        tap.setTargets([makeTarget(pid: 79_590, producing: true)])
+        coordinator.start(scope: .bundlePrefixes(["org.mozilla.firefox"]))
+
+        Self.deliverSilence(to: coordinator, clock: clock, seconds: 45, micRMS: Self.quietRoom)
+        #expect(coordinator.warnings() == [], "waiting for others to speak is not a lost call")
+        #expect(coordinator.health != .degraded)
+        #expect(tap.bindCount == 2, "the quick rebind still happens")
+
+        Self.deliverSilence(to: coordinator, clock: clock, seconds: 300, micRMS: Self.quietRoom)
+        #expect(coordinator.warnings() == [], "still inside the quiet wait at 5 min 45 s")
+
+        Self.deliverSilence(to: coordinator, clock: clock, seconds: 20, micRMS: Self.quietRoom)
+        #expect(coordinator.warnings().map(\.dedupKey) == ["remote_silent_while_producing"])
+        #expect(coordinator.health == .degraded)
+    }
+
+    @Test("silence with no microphone audio at all waits as if quiet")
+    func silenceWithNoMicrophoneAudioWaitsAsIfQuiet() async throws {
+        // A microphone that is rebuilding or delivers nothing gives no sign
+        // of talking, so it cannot shorten the wait.
+        let tap = FakeProcessTap()
+        let clock = ManualClock()
+        let coordinator = RemoteTapCoordinator(
+            controller: tap, clock: clock, delegate: RecordingCaptureDelegate()
+        )
+        tap.setTargets([makeTarget(pid: 79_590, producing: true)])
+        coordinator.start(scope: .bundlePrefixes(["org.mozilla.firefox"]))
+
+        Self.deliverSilence(to: coordinator, clock: clock, seconds: 45)
+        #expect(coordinator.warnings() == [])
+        Self.deliverSilence(to: coordinator, clock: clock, seconds: 320)
+        #expect(coordinator.warnings().count == 1)
+    }
+
+    @Test("silence while the person is talking warns at 40 seconds")
+    func silenceWhileThePersonIsTalkingWarnsAtFortySeconds() async throws {
+        // Talking to people the tap cannot hear is what a lost far side looked
+        // like in every recording where it happened and the person spoke.
+        let tap = FakeProcessTap()
+        let clock = ManualClock()
+        let coordinator = RemoteTapCoordinator(
+            controller: tap, clock: clock, delegate: RecordingCaptureDelegate()
+        )
+        tap.setTargets([makeTarget(pid: 79_590, producing: true)])
+        coordinator.start(scope: .bundlePrefixes(["org.mozilla.firefox"]))
+
+        Self.deliverSilence(to: coordinator, clock: clock, seconds: 20, micRMS: Self.talking)
+        Self.deliverSilence(to: coordinator, clock: clock, seconds: 19, micRMS: Self.quietRoom)
+        #expect(coordinator.warnings() == [], "the run is not 40 s old yet")
+
+        Self.deliverSilence(to: coordinator, clock: clock, seconds: 2, micRMS: Self.quietRoom)
+        #expect(coordinator.warnings().map(\.dedupKey) == ["remote_silent_while_producing"])
+    }
+
+    @Test("a few seconds of talking is not enough to warn early")
+    func aFewSecondsOfTalkingIsNotEnoughToWarnEarly() async throws {
+        let tap = FakeProcessTap()
+        let clock = ManualClock()
+        let coordinator = RemoteTapCoordinator(
+            controller: tap, clock: clock, delegate: RecordingCaptureDelegate()
+        )
+        tap.setTargets([makeTarget(pid: 79_590, producing: true)])
+        coordinator.start(scope: .bundlePrefixes(["org.mozilla.firefox"]))
+
+        Self.deliverSilence(to: coordinator, clock: clock, seconds: 10, micRMS: Self.talking)
+        Self.deliverSilence(to: coordinator, clock: clock, seconds: 50, micRMS: Self.quietRoom)
+        #expect(coordinator.warnings() == [], "10 s of talking is under the 15 s needed")
+    }
+
+    @Test("microphone at exactly the talking level does not count as talking")
+    func microphoneAtExactlyTheTalkingLevelDoesNotCount() async throws {
+        let level = CaptureThresholds.validated.talkingLevelDBFS
+        let atLevel = Float(pow(10, level / 20))
+        let justAbove = Float(pow(10, (level + 1) / 20))
+
+        for (rms, expected) in [(atLevel, 0), (justAbove, 1)] {
+            let tap = FakeProcessTap()
+            let clock = ManualClock()
+            let coordinator = RemoteTapCoordinator(
+                controller: tap, clock: clock, delegate: RecordingCaptureDelegate()
+            )
+            tap.setTargets([makeTarget(pid: 79_590, producing: true)])
+            coordinator.start(scope: .bundlePrefixes(["org.mozilla.firefox"]))
+            Self.deliverSilence(to: coordinator, clock: clock, seconds: 45, micRMS: rms)
+            #expect(coordinator.warnings().count == expected, "rms \(rms)")
+        }
+    }
+
+    @Test("talking before the silence began does not count toward it")
+    func talkingBeforeTheSilenceBeganDoesNotCount() async throws {
+        let tap = FakeProcessTap()
+        let clock = ManualClock()
+        let coordinator = RemoteTapCoordinator(
+            controller: tap, clock: clock, delegate: RecordingCaptureDelegate()
+        )
+        tap.setTargets([makeTarget(pid: 79_590, producing: true)])
+        coordinator.start(scope: .bundlePrefixes(["org.mozilla.firefox"]))
+
+        // A conversation the tap hears, then the others go quiet.
+        for step in 1...300 {
+            coordinator.noteBufferArrived(hostTime: clock.monotonicSeconds, peak: 0.2)
+            coordinator.noteMicrophoneAudio(seconds: 0.1, meanSquare: Self.talking * Self.talking)
+            clock.advance(0.1)
+            if step % 5 == 0 { coordinator.tick() }
+        }
+        Self.deliverSilence(to: coordinator, clock: clock, seconds: 45, micRMS: Self.quietRoom)
+        #expect(coordinator.warnings() == [])
+    }
+
+    @Test("talking while no call audio arrives does not count toward a later run")
+    func talkingWhileNoCallAudioArrivesDoesNotCount() async throws {
+        // Only a run that is open collects talking. Talking before the first
+        // zero buffer, with nothing yet saying the call is silent, is not
+        // evidence about the run that follows.
+        let tap = FakeProcessTap()
+        let clock = ManualClock()
+        let coordinator = RemoteTapCoordinator(
+            controller: tap, clock: clock, delegate: RecordingCaptureDelegate()
+        )
+        tap.setTargets([makeTarget(pid: 79_590, producing: true)])
+        coordinator.start(scope: .bundlePrefixes(["org.mozilla.firefox"]))
+
+        for _ in 0..<200 {
+            coordinator.noteMicrophoneAudio(seconds: 0.1, meanSquare: Self.talking * Self.talking)
+        }
+        Self.deliverSilence(to: coordinator, clock: clock, seconds: 45, micRMS: Self.quietRoom)
+        #expect(coordinator.warnings() == [])
+    }
+
+    @Test("call audio returning clears the talking counted in the run")
+    func callAudioReturningClearsTheTalkingCounted() async throws {
+        let tap = FakeProcessTap()
+        let clock = ManualClock()
+        let coordinator = RemoteTapCoordinator(
+            controller: tap, clock: clock, delegate: RecordingCaptureDelegate()
+        )
+        tap.setTargets([makeTarget(pid: 79_590, producing: true)])
+        coordinator.start(scope: .bundlePrefixes(["org.mozilla.firefox"]))
+
+        Self.deliverSilence(to: coordinator, clock: clock, seconds: 30, micRMS: Self.talking)
+        coordinator.noteBufferArrived(hostTime: clock.monotonicSeconds, peak: 0.2)
+        clock.advance(0.1)
+        Self.deliverSilence(to: coordinator, clock: clock, seconds: 45, micRMS: Self.quietRoom)
+        #expect(coordinator.warnings() == [], "the talking belonged to the run that ended")
+    }
+
+    @Test("a different process clears the talking counted in the run")
+    func aDifferentProcessClearsTheTalkingCounted() async throws {
+        let tap = FakeProcessTap()
+        let clock = ManualClock()
+        let coordinator = RemoteTapCoordinator(
+            controller: tap, clock: clock, delegate: RecordingCaptureDelegate()
+        )
+        tap.setTargets([makeTarget(pid: 79_590, producing: true)])
+        coordinator.start(scope: .bundlePrefixes(["org.mozilla.firefox"]))
+
+        Self.deliverSilence(to: coordinator, clock: clock, seconds: 30, micRMS: Self.talking)
+        tap.setTargets([makeTarget(pid: 81_002, producing: true)])
+        clock.advance(0.5)
+        coordinator.tick()
+        Self.deliverSilence(to: coordinator, clock: clock, seconds: 45, micRMS: Self.quietRoom)
+        #expect(coordinator.warnings() == [], "the replacement's silence is judged on its own")
+    }
+
     @Test("one non-zero buffer ends the silence and the warning with it")
     func oneNonZeroBufferEndsTheSilenceAndTheWarningWithIt() async throws {
         let tap = FakeProcessTap()
@@ -1819,7 +2005,7 @@ struct RemoteTapCoordinatorTests {
         let coordinator = RemoteTapCoordinator(controller: tap, clock: clock, delegate: delegate)
         tap.setTargets([makeTarget(pid: 79_590, producing: true)])
         coordinator.start(scope: .bundlePrefixes(["org.mozilla.firefox"]))
-        Self.deliverSilence(to: coordinator, clock: clock, seconds: 45)
+        Self.deliverSilence(to: coordinator, clock: clock, seconds: 45, micRMS: Self.talking)
         #expect(coordinator.health == .degraded)
 
         coordinator.noteBufferArrived(hostTime: clock.monotonicSeconds, peak: 0.02)
@@ -1910,7 +2096,7 @@ struct RemoteTapCoordinatorTests {
         let coordinator = RemoteTapCoordinator(controller: tap, clock: clock, delegate: delegate)
         tap.setTargets([makeTarget(pid: 79_590, producing: true)])
         coordinator.start(scope: .bundlePrefixes(["org.mozilla.firefox"]))
-        Self.deliverSilence(to: coordinator, clock: clock, seconds: 45)
+        Self.deliverSilence(to: coordinator, clock: clock, seconds: 45, micRMS: Self.talking)
         #expect(coordinator.health == .degraded)
         #expect(
             delegate.healthChanges.last?.detail == "tap delivers silence while target reports output",
@@ -1985,7 +2171,7 @@ struct RemoteTapCoordinatorTests {
         let coordinator = RemoteTapCoordinator(controller: tap, clock: clock, delegate: delegate)
         tap.setTargets([makeTarget(pid: 79_590, producing: true)])
         coordinator.start(scope: .bundlePrefixes(["org.mozilla.firefox"]))
-        Self.deliverSilence(to: coordinator, clock: clock, seconds: 45)
+        Self.deliverSilence(to: coordinator, clock: clock, seconds: 45, micRMS: Self.talking)
         #expect(coordinator.warnings().count == 1)
 
         coordinator.resetSilenceRun()
@@ -1994,9 +2180,9 @@ struct RemoteTapCoordinatorTests {
         #expect(coordinator.warnings() == [], "the run before writing began says nothing about the meeting")
         #expect(coordinator.health == .healthy)
 
-        Self.deliverSilence(to: coordinator, clock: clock, seconds: 25)
+        Self.deliverSilence(to: coordinator, clock: clock, seconds: 25, micRMS: Self.talking)
         #expect(coordinator.warnings() == [], "silence is counted from the reset, not from the arm")
-        Self.deliverSilence(to: coordinator, clock: clock, seconds: 20)
+        Self.deliverSilence(to: coordinator, clock: clock, seconds: 20, micRMS: Self.talking)
         #expect(coordinator.warnings().count == 1, "silence that lasts through the recording is still reported")
     }
 }

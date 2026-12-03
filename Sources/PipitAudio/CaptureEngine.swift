@@ -1,5 +1,4 @@
 import AVFoundation
-import Accelerate
 import Foundation
 import PipitCore
 import Synchronization
@@ -566,16 +565,19 @@ public final class CaptureEngine: Sendable {
 
     /// Called on the microphone tap thread and the CoreAudio IOProc thread.
     ///
-    /// Everything here is bounded: two lock acquisitions and one `async` hand-off.
+    /// Everything here is bounded: at most three lock acquisitions and one
+    /// `async` hand-off.
     /// Health changes are reported through the relay, which moves the manifest
     /// write onto the control queue rather than doing it here.
     private func receive(_ packet: AudioBufferPacket, track: CaptureTrack) {
         let engine = WeakEngine(self)
         switch track {
-        case .mic: micCoordinator.noteBufferArrived(hostTime: packet.hostTime)
+        case .mic:
+            micCoordinator.noteBufferArrived(hostTime: packet.hostTime)
+            noteMicrophoneLevel(of: packet)
         case .remote:
             remoteCoordinator.noteBufferArrived(
-                hostTime: packet.hostTime, peak: peakMagnitude(of: packet.buffer)
+                hostTime: packet.hostTime, peak: BufferLevel.peak(of: packet.buffer)
             )
         }
 
@@ -641,31 +643,12 @@ public final class CaptureEngine: Sendable {
         if writer != nil, let queue = liveQueue.withLock({ $0 }) { queue.push(packet, track: track) }
     }
 
-    /// The largest sample magnitude in the buffer, across every channel.
-    ///
-    /// Runs on the CoreAudio IOProc thread. `vDSP_maxmgv` reads the samples
-    /// where they already lie, so nothing is allocated and nothing is copied.
-    ///
-    /// Nil for an empty buffer, and for samples that are not 32-bit float,
-    /// which no source here produces. Neither says anything about whether the
-    /// tap carries the meeting, and calling either one silence would warn about
-    /// the wrong thing.
-    private func peakMagnitude(of buffer: AVAudioPCMBuffer) -> Float? {
-        guard let channels = buffer.floatChannelData, buffer.frameLength > 0 else { return nil }
-        // A deinterleaved buffer publishes one pointer per channel, each with a
-        // stride of 1. An interleaved one publishes a single pointer holding
-        // every channel, with a stride of the channel count, and reading past
-        // that one pointer would run off the end of the allocation.
-        let stride = buffer.stride
-        let pointers = stride == 1 ? Int(buffer.format.channelCount) : 1
-        let samples = vDSP_Length(Int(buffer.frameLength) * stride)
-        var highest: Float = 0
-        for index in 0..<pointers {
-            var runPeak: Float = 0
-            vDSP_maxmgv(channels[index], 1, &runPeak, samples)
-            highest = max(highest, runPeak)
-        }
-        return highest
+    /// Tells the silence rule how loud the microphone was, since it waits
+    /// less while the person is talking. With no remote capture no silence
+    /// run ever opens, so this changes nothing.
+    private func noteMicrophoneLevel(of packet: AudioBufferPacket) {
+        guard let meanSquare = BufferLevel.meanSquare(of: packet.buffer) else { return }
+        remoteCoordinator.noteMicrophoneAudio(seconds: packet.seconds, meanSquare: meanSquare)
     }
 
     /// The format of the first packet, when it names a sample rate and channels.

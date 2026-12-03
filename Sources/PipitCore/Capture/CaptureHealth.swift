@@ -91,15 +91,42 @@ public struct CaptureThresholds: Sendable, Equatable {
     /// about five times an hour, so a working call pays a few such rebinds an
     /// hour, against seconds of misattributed speech each time a tap dies.
     public var remoteSilenceRebindAfter: Double
-    /// How long a run of exact zero may last in all, with the rebind behind it,
-    /// before the tap is called degraded and the user is warned.
+    /// How long a run of exact zero must last, with the rebind behind it,
+    /// before the tap is called degraded and the user is warned, when the
+    /// person has been talking through it (`talkingSecondsBeforeSilenceWarning`).
     ///
     /// Chosen rather than measured. Broken taps read zero for minutes, while a
     /// call where the application really does render digital zero while
     /// reporting output, such as one where everyone else is muted, can run
-    /// zero for tens of seconds. The warning is what the user sees, so it
-    /// waits as long as it did when the rebind itself came at twenty seconds.
+    /// zero for tens of seconds.
     public var remoteSilenceTimeout: Double
+    /// How long a run of exact zero must last before the warning when the
+    /// person has not been talking through it.
+    ///
+    /// A browser reports output for as long as a meeting tab holds an audio
+    /// stream, and renders zero until someone speaks, so waiting alone at the
+    /// start of a call reads the same as a dead tap. In an audit of 219
+    /// recordings on one machine, 26 of 31 silence warnings were that wait or
+    /// a quiet stretch, and the longest such run lasted 320 seconds; the five
+    /// recordings that really lost the far side held runs of 6 to 40 minutes.
+    /// Six minutes is a judgment over that one set of calls: it clears every
+    /// false run seen and delays a real loss where the person stays quiet.
+    public var remoteSilenceTimeoutWhileQuiet: Double
+    /// Seconds of the run the microphone must have been louder than
+    /// `talkingLevelDBFS` for the shorter `remoteSilenceTimeout` to apply.
+    ///
+    /// A lost far side shows up as the person talking to people the tap
+    /// cannot hear. Waiting for others to join is quiet. Simulated on the
+    /// same audit with the microphone levels each recording stored, any value
+    /// from 10 to 20 seconds gave the same result: four of the five real
+    /// losses warned within 90 seconds and one false run still did.
+    public var talkingSecondsBeforeSilenceWarning: Double
+    /// Microphone RMS, in dBFS over a quarter-second window, above which the
+    /// person counts as talking. The audit's quiet rooms sat near -80 dBFS and
+    /// the results were the same from -50 to -40. The audit read a mono mix;
+    /// live, the loudest channel is read, which on a multi-channel microphone
+    /// is as loud or louder, so talking counts slightly sooner.
+    public var talkingLevelDBFS: Double
     /// Health poll interval.
     public var pollInterval: Double
     /// Settle delay after system wake before proactively rebuilding.
@@ -140,6 +167,9 @@ public struct CaptureThresholds: Sendable, Equatable {
         remoteCallbackTimeout: Double = 5.0,
         remoteSilenceRebindAfter: Double = 3,
         remoteSilenceTimeout: Double = 40,
+        remoteSilenceTimeoutWhileQuiet: Double = 360,
+        talkingSecondsBeforeSilenceWarning: Double = 15,
+        talkingLevelDBFS: Double = -45,
         pollInterval: Double = 0.5,
         wakeSettleDelay: Double = 1.5,
         rebuildBackoffCeiling: Double = 30,
@@ -152,6 +182,9 @@ public struct CaptureThresholds: Sendable, Equatable {
         self.remoteCallbackTimeout = remoteCallbackTimeout
         self.remoteSilenceRebindAfter = remoteSilenceRebindAfter
         self.remoteSilenceTimeout = remoteSilenceTimeout
+        self.remoteSilenceTimeoutWhileQuiet = remoteSilenceTimeoutWhileQuiet
+        self.talkingSecondsBeforeSilenceWarning = talkingSecondsBeforeSilenceWarning
+        self.talkingLevelDBFS = talkingLevelDBFS
         self.pollInterval = pollInterval
         self.wakeSettleDelay = wakeSettleDelay
         self.rebuildBackoffCeiling = rebuildBackoffCeiling

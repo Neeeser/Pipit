@@ -1685,7 +1685,8 @@ public final class PipitRuntime {
                 // every build and the meeting is a folder of nothing. Without
                 // the system audio grant the tap delivers digital zero and
                 // reports healthy, and the call audio is lost with nothing said
-                // until the silence detector gives up forty seconds in.
+                // until the silence detector gives up, minutes in when the
+                // person is quiet.
                 let microphone = await permissions.status(for: .microphone).state
                 let systemAudio =
                     capturesRemote
