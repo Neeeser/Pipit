@@ -621,6 +621,31 @@ struct CompactionTests {
         )
     }
 
+    /// The launch sweep archives meetings an earlier run left as segments, and
+    /// a window can be open on one of them by then.
+    @Test("the startup sweep reports each meeting it archives")
+    func theStartupSweepReportsEachMeetingItArchives() async throws {
+        let root = try TestPaths.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let meeting = try Self.makeCompleteMeeting(root: root)
+
+        let reported = LockedBox<[String]>([])
+        let pipeline = ProcessingPipeline(
+            repository: MeetingRepository(root: root),
+            backend: FakeAIBackend(),
+            clock: ManualClock(),
+            settingsProvider: { AppSettings() },
+            onAudioArchived: { meetingID in reported.withLock { $0.append(meetingID) } },
+            wait: { _ in }
+        )
+
+        await pipeline.compactPending()
+        // A second sweep finds nothing left to do and stays quiet.
+        await pipeline.compactPending()
+
+        #expect(reported.withLock { $0 } == [meeting.metadata.id])
+    }
+
     @Test("recovery waits for a folder whose migration has not run")
     func recoveryWaitsForAFolderWhoseMigrationHasNotRun() async throws {
         let root = try TestPaths.makeTemporaryDirectory()
