@@ -186,7 +186,10 @@ struct CaptureEngineHardeningTests {
         let tap = LockedBox<EmittingTap?>(nil)
         let delegate = SilentDelegate()
         let engine = CaptureEngine(
-            thresholds: CaptureThresholds(remoteSilenceRebindAfter: 0.1, remoteSilenceTimeout: 0.2, pollInterval: 0.02),
+            thresholds: CaptureThresholds(
+                remoteSilenceRebindAfter: 0.1, remoteSilenceTimeout: 0.2,
+                remoteSilenceTimeoutWhileQuiet: 0.2, pollInterval: 0.02
+            ),
             segmentSeconds: 60,
             makeMicrophone: { sink, _ in EmittingMicrophone(sink: sink) },
             makeTap: { sink, _ in
@@ -413,7 +416,10 @@ struct CaptureEngineHardeningTests {
         let tap = LockedBox<EmittingTap?>(nil)
         let delegate = SilentDelegate()
         let engine = CaptureEngine(
-            thresholds: CaptureThresholds(remoteSilenceRebindAfter: 0.1, remoteSilenceTimeout: 0.2, pollInterval: 0.02),
+            thresholds: CaptureThresholds(
+                remoteSilenceRebindAfter: 0.1, remoteSilenceTimeout: 0.2,
+                remoteSilenceTimeoutWhileQuiet: 0.2, pollInterval: 0.02
+            ),
             segmentSeconds: 60,
             makeMicrophone: { sink, _ in EmittingMicrophone(sink: sink) },
             makeTap: { sink, _ in
@@ -444,6 +450,56 @@ struct CaptureEngineHardeningTests {
             delegate.warnings.contains { $0.dedupKey == "remote_silent_while_producing" },
             "silence through the recording itself is still reported: \(delegate.warnings)"
         )
+    }
+
+    @Test("the microphone's loudness reaches the silence rule")
+    func theMicrophonesLoudnessReachesTheSilenceRule() async throws {
+        // The short wait applies only while the person is talking, which the
+        // engine learns from the microphone buffers it already receives.
+        for talking in [false, true] {
+            let root = try TestPaths.makeTemporaryDirectory()
+            defer { try? FileManager.default.removeItem(at: root) }
+            let layout = MeetingLayout(root: root)
+            try FileManager.default.createDirectory(at: layout.segments, withIntermediateDirectories: true)
+
+            let tap = LockedBox<EmittingTap?>(nil)
+            let microphone = LockedBox<EmittingMicrophone?>(nil)
+            let delegate = SilentDelegate()
+            let engine = CaptureEngine(
+                thresholds: CaptureThresholds(
+                    remoteSilenceRebindAfter: 0.1, remoteSilenceTimeout: 0.2,
+                    remoteSilenceTimeoutWhileQuiet: 60, talkingSecondsBeforeSilenceWarning: 0.1,
+                    pollInterval: 0.02
+                ),
+                segmentSeconds: 60,
+                makeMicrophone: { sink, _ in
+                    let source = EmittingMicrophone(sink: sink)
+                    microphone.withLock { $0 = source }
+                    return source
+                },
+                makeTap: { sink, _ in
+                    let source = EmittingTap(sink: sink)
+                    tap.withLock { $0 = source }
+                    return source
+                },
+                delegate: delegate
+            )
+            await engine.arm(scope: .bundlePrefixes(["com.example.app"]), capturesRemote: true)
+            try await engine.commit(layout: layout, meetingID: "m", source: .googleMeet)
+            tap.withLock {
+                $0?.setTargets([makeTarget(pid: 42, bundle: "com.example.app", producing: true)])
+            }
+            for _ in 0..<25 {
+                tap.withLock { $0?.emit(seconds: 0.02, hostTime: HostTime.now, amplitude: 0) }
+                if talking { microphone.withLock { $0?.emit(seconds: 0.02, hostTime: HostTime.now) } }
+                try await Task.sleep(nanoseconds: 20_000_000)
+            }
+            _ = await engine.stop(reason: "test")
+            #expect(
+                delegate.warnings.contains { $0.dedupKey == "remote_silent_while_producing" } == talking,
+                "talking: \(talking), warnings: \(delegate.warnings)"
+            )
+        }
     }
 
     @Test("audio the tap really carries raises nothing")

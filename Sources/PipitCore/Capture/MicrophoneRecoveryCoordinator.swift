@@ -774,6 +774,24 @@ public enum CaptureWarning: Sendable, Equatable {
         .storageUnavailable(path: ""),
     ]
 
+    /// The title of the notification posted while recording.
+    public var notificationTitle: String {
+        switch self {
+        case .remoteSilentWhileProducing: "Hello? Anyone there?"
+        default: "Recording problem"
+        }
+    }
+
+    /// The body of that notification. `message` is also what the meeting
+    /// shows afterwards, so a warning whose message reads in the past tense
+    /// gives its present-tense line here.
+    public var notificationBody: String {
+        switch self {
+        case .remoteSilentWhileProducing: "Pipit can't hear anyone else on this call."
+        default: message
+        }
+    }
+
     public var message: String {
         switch self {
         case .microphoneUnrecovered:
@@ -783,10 +801,7 @@ public enum CaptureWarning: Sendable, Equatable {
         case .remoteProducingWithoutCallbacks:
             "The meeting application is playing audio that Pipit is not receiving. Reconnecting."
         case .remoteSilentWhileProducing:
-            """
-            Pipit is receiving silence from the meeting app while it reports playing audio. \
-            The other side of this call may not be recorded.
-            """
+            "Pipit couldn't hear anyone else on this call."
         case .segmentWriteFailed:
             "Pipit could not write recorded audio to disk."
         case .permissionRevoked(let track):

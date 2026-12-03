@@ -1381,3 +1381,52 @@ struct AudioTests {
         #expect(after.processing.failedStage == .finalizing)
     }
 }
+
+@Suite("BufferLevel")
+struct BufferLevelTests {
+    @Test("a mono tone's mean square is half its amplitude squared")
+    func aMonoTonesMeanSquare() async throws {
+        let buffer = AudioFixtures.makeTone(seconds: 0.1, sampleRate: 48_000, amplitude: 0.5)
+        let value = try #require(BufferLevel.meanSquare(of: buffer))
+        #expect(abs(value - 0.125) < 0.002)
+    }
+
+    @Test("speech on a later channel of a multi-channel microphone is heard")
+    func speechOnALaterChannelIsHeard() async throws {
+        // The built-in microphone is three channels, and an interface may put
+        // the voice on any of them. Reading channel 0 alone called it quiet.
+        let buffer = AudioFixtures.makeTone(
+            seconds: 0.1, sampleRate: 48_000, channels: 3, amplitude: 0.5, toneChannel: 2
+        )
+        let value = try #require(BufferLevel.meanSquare(of: buffer))
+        #expect(abs(value - 0.125) < 0.002)
+    }
+
+    @Test("an interleaved buffer is measured per channel, not as one mixed run")
+    func anInterleavedBufferIsMeasuredPerChannel() async throws {
+        let format = try #require(
+            AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 48_000, channels: 2, interleaved: true)
+        )
+        let frames = 4_800
+        let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(frames)))
+        buffer.frameLength = AVAudioFrameCount(frames)
+        let samples = AudioFixtures.makeToneSamples(
+            count: frames, sampleRate: 48_000, frequency: 440, amplitude: 0.5
+        )
+        let data = try #require(buffer.floatChannelData)[0]
+        for index in 0..<frames {
+            data[index * 2] = 0
+            data[index * 2 + 1] = samples[index]
+        }
+        let value = try #require(BufferLevel.meanSquare(of: buffer))
+        #expect(abs(value - 0.125) < 0.002, "mixing both channels would read half: \(value)")
+    }
+
+    @Test("an empty buffer has no level")
+    func anEmptyBufferHasNoLevel() async throws {
+        let buffer = AudioFixtures.makeTone(seconds: 0.1, sampleRate: 48_000)
+        buffer.frameLength = 0
+        #expect(BufferLevel.meanSquare(of: buffer) == nil)
+        #expect(BufferLevel.peak(of: buffer) == nil)
+    }
+}

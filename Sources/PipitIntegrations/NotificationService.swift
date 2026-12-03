@@ -159,7 +159,7 @@ public struct NotificationService: Sendable {
     }
 
     public func captureProblem(_ warning: CaptureWarning) {
-        post(title: "Recording problem", body: warning.message, category: .captureProblem)
+        post(title: warning.notificationTitle, body: warning.notificationBody, category: .captureProblem)
     }
 
     /// Posted once for a crash of the previous launch while automatic

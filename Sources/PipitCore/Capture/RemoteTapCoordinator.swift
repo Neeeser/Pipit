@@ -153,6 +153,14 @@ public final class RemoteTapCoordinator: Sendable {
         }
     }
 
+    /// Records how loud the microphone was, so the silence rule can tell a
+    /// person talking to an unheard call from one waiting for it to start.
+    /// Called from the microphone's thread; it takes the same short lock the
+    /// tap's thread takes in `noteBufferArrived`.
+    public func noteMicrophoneAudio(seconds: Double, meanSquare: Float) {
+        state.withLock { $0.policy.noteMicrophoneAudio(seconds: seconds, meanSquare: meanSquare) }
+    }
+
     /// Starts the silence run over. Called by the engine when writing begins
     /// and when it pauses, so the run measures the recording and nothing
     /// before or after it.
