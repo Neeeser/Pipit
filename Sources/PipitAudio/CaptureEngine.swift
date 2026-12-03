@@ -574,11 +574,7 @@ public final class CaptureEngine: Sendable {
         switch track {
         case .mic:
             micCoordinator.noteBufferArrived(hostTime: packet.hostTime)
-            // The silence rule waits less while the person is talking. With
-            // no remote capture no silence run ever opens, so this is a no-op.
-            if let meanSquare = BufferLevel.meanSquare(of: packet.buffer) {
-                remoteCoordinator.noteMicrophoneAudio(seconds: packet.seconds, meanSquare: meanSquare)
-            }
+            noteMicrophoneLevel(of: packet)
         case .remote:
             remoteCoordinator.noteBufferArrived(
                 hostTime: packet.hostTime, peak: BufferLevel.peak(of: packet.buffer)
@@ -645,6 +641,14 @@ public final class CaptureEngine: Sendable {
         }
         writer?.enqueue(packet)
         if writer != nil, let queue = liveQueue.withLock({ $0 }) { queue.push(packet, track: track) }
+    }
+
+    /// Tells the silence rule how loud the microphone was, since it waits
+    /// less while the person is talking. With no remote capture no silence
+    /// run ever opens, so this changes nothing.
+    private func noteMicrophoneLevel(of packet: AudioBufferPacket) {
+        guard let meanSquare = BufferLevel.meanSquare(of: packet.buffer) else { return }
+        remoteCoordinator.noteMicrophoneAudio(seconds: packet.seconds, meanSquare: meanSquare)
     }
 
     /// The format of the first packet, when it names a sample rate and channels.
