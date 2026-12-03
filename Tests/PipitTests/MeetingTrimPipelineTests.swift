@@ -2,6 +2,7 @@ import Foundation
 import PipitCore
 import PipitServices
 import PipitSpeakers
+import Synchronization
 import Testing
 
 /// Trim through the processing pipeline: what a person reads afterwards, and
@@ -109,6 +110,45 @@ struct MeetingTrimPipelineTests {
         #expect(!FileManager.default.fileExists(atPath: found.store.layout.trimJournal.path))
     }
 
+    @Test("a trim is reported once its files are cut, before the summary is written again")
+    func aTrimIsReportedBeforeProcessing() async throws {
+        let root = try TestPaths.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let made = try await Self.makeProcessed(root: root)
+        let reports = Mutex<[(outcome: ProcessingPipeline.TrimOutcome, state: ProcessingState?, text: String?)]>([])
+
+        let range = try #require(TrimRange(start: 10, end: 20, duration: 30))
+        let outcome = await made.pipeline.trim(meetingID: made.id, to: range) { [store = made.store] cut in
+            let text = try? store.readCanonicalTranscript()?.utterances.map(\.text).joined()
+            reports.withLock { $0.append((cut, try? store.readMetadata().processing.state, text)) }
+        }
+
+        let seen = reports.withLock { $0 }
+        try #require(seen.count == 1, "reported exactly once")
+        #expect(seen[0].outcome == outcome)
+        #expect(seen[0].state == .enriching, "reported before processing writes the summary again")
+        #expect(
+            seen[0].text?.contains("bravoword") == true && seen[0].text?.contains("alphaword") == false,
+            "the transcript of what is kept is already in place")
+        #expect(try made.repository.findMeeting(id: made.id)?.store.readMetadata().processing.state == .complete)
+    }
+
+    @Test("a trim that cannot start is reported once, with why")
+    func aRefusedTrimIsReportedOnce() async throws {
+        let root = try TestPaths.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let made = try await Self.makeProcessed(root: root)
+        let reports = Mutex<[ProcessingPipeline.TrimOutcome]>([])
+
+        let range = try #require(TrimRange(start: 10, end: 20, duration: 30))
+        let outcome = await made.pipeline.trim(meetingID: "no-such-meeting", to: range) { cut in
+            reports.withLock { $0.append(cut) }
+        }
+
+        #expect(outcome.failure == .notFinished)
+        #expect(reports.withLock { $0 } == [outcome])
+    }
+
     @Test("a transcript that cannot be rebuilt does not make the trim fail")
     func aTranscriptThatCannotBeRebuiltDoesNotFailTheTrim() async throws {
         let root = try TestPaths.makeTemporaryDirectory()
@@ -173,10 +213,15 @@ struct MeetingTrimPipelineTests {
 
         // A range chosen on the meeting as it was is not applied to the one
         // it has become.
+        let reports = Mutex<[ProcessingPipeline.TrimOutcome]>([])
         let outcome = await made.pipeline.trim(
-            meetingID: made.id, to: try #require(TrimRange(start: 1, end: 5, duration: 30)))
+            meetingID: made.id, to: try #require(TrimRange(start: 1, end: 5, duration: 30))
+        ) { cut in
+            reports.withLock { $0.append(cut) }
+        }
 
         #expect(outcome.failure == .interrupted)
+        #expect(reports.withLock { $0 } == [outcome], "reported once, as the earlier trim finished")
         try Self.expectTrimmedAndFinished(made)
     }
 

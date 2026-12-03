@@ -4069,18 +4069,30 @@ public actor ProcessingPipeline {
     /// of the voice-memory step, so no stage and no queued job reads or writes
     /// a meeting halfway through being cut. `backups` is where redoing the
     /// microphone copies files to; what it holds of this meeting goes too.
-    public func trim(meetingID: String, to range: TrimRange, backups: URL? = nil) async -> TrimOutcome {
+    ///
+    /// `reported` is called once with the outcome as soon as the person can be
+    /// told it: when the files are cut and the transcript rebuilt, before
+    /// processing writes the summary again, or with the reason when the trim
+    /// stopped. Writing the summary is a model call that can take longer than
+    /// the cut itself, and the meeting shows it as processing meanwhile.
+    public func trim(
+        meetingID: String, to range: TrimRange, backups: URL? = nil,
+        reported: @Sendable (TrimOutcome) async -> Void = { _ in }
+    ) async -> TrimOutcome {
         guard !running.contains(meetingID),
             let found = repository.findMeeting(id: meetingID, includingMerged: true)
-        else { return TrimOutcome(failure: .notFinished) }
+        else { return await reporting(TrimOutcome(failure: .notFinished), to: reported) }
         if FileManager.default.fileExists(atPath: found.store.layout.trimJournal.path) {
             // An earlier trim stopped part way. It is finished here, and the
             // range chosen against the meeting as it was is not applied.
             var outcome = await finishInterruptedTrim(found, backups: backups)
             if outcome.failure == nil { outcome.failure = .interrupted }
-            return outcome
+            return await reporting(outcome, to: reported)
         }
+        // Wall time, not `clock`, which tests stop: these are for the log.
+        let started = Date()
         await beginTrimWork(meetingID)
+        let waited = Date().timeIntervalSince(started)
         let result = Result { try MeetingTrimmer().trim(store: found.store, to: range, at: clock.now) }
         if case .failure(let error) = result {
             let failure = (error as? TrimError) ?? .filesNotWritten
@@ -4089,14 +4101,21 @@ public actor ProcessingPipeline {
             // launch, so the meeting is not left half cut meanwhile.
             guard FileManager.default.fileExists(atPath: found.store.layout.trimJournal.path) else {
                 endTrimWork(meetingID)
-                return TrimOutcome(failure: failure)
+                return await reporting(TrimOutcome(failure: failure), to: reported)
             }
         } else {
             Log.processing.info(
-                "trimmed meeting=\(found.metadata.logIdentifier, privacy: .public) kept=\(range.seconds, privacy: .public)s"
+                "trimmed meeting=\(found.metadata.logIdentifier, privacy: .public) kept=\(range.seconds, privacy: .public)s waited=\(waited, format: .fixed(precision: 1), privacy: .public)s cut=\(Date().timeIntervalSince(started) - waited, format: .fixed(precision: 1), privacy: .public)s"
             )
         }
-        return await carryOutTrim(found, backups: backups)
+        return await carryOutTrim(found, backups: backups, reported: reported, started: started)
+    }
+
+    private func reporting(_ outcome: TrimOutcome, to reported: @Sendable (TrimOutcome) async -> Void) async
+        -> TrimOutcome
+    {
+        await reported(outcome)
+        return outcome
     }
 
     /// Finishes every trim that was interrupted, at launch, removes what a trim
@@ -4186,8 +4205,13 @@ public actor ProcessingPipeline {
     /// recorded in the voice database as well, and a job queued behind the
     /// trim, a launch sweep or a second click on Trim must not meet it half
     /// done or record evidence the shift would then move again.
+    ///
+    /// `reported` is called once, with the outcome, before processing writes
+    /// the summary again or when the swap could not be finished. `started` is
+    /// when the trim was asked for, for the timings in the log.
     private func carryOutTrim(
-        _ found: (metadata: MeetingMetadata, store: MeetingStore), backups: URL?
+        _ found: (metadata: MeetingMetadata, store: MeetingStore), backups: URL?,
+        reported: @Sendable (TrimOutcome) async -> Void = { _ in }, started: Date = Date()
     ) async -> TrimOutcome {
         let store = found.store
         let meetingID = found.metadata.id
@@ -4205,7 +4229,9 @@ public actor ProcessingPipeline {
         } catch {
             Log.processing.error("trim not finished: \(logSafeDescription(error), privacy: .public)")
         }
-        guard var journal = finished, journal.swapped else { return TrimOutcome(failure: .filesNotWritten) }
+        guard var journal = finished, journal.swapped else {
+            return await reporting(TrimOutcome(failure: .filesNotWritten), to: reported)
+        }
 
         // What was decoded from the old audio, and what redoing the
         // microphone copied from it, both hold the removed stretch.
@@ -4232,7 +4258,15 @@ public actor ProcessingPipeline {
             outcome.transcriptNotRebuilt = true
             Log.processing.error("transcript not rebuilt after trim: \(logSafeDescription(error), privacy: .public)")
         }
+        let cutAt = Date()
+        Log.processing.info(
+            "trim reported after \(cutAt.timeIntervalSince(started), format: .fixed(precision: 1), privacy: .public)s"
+        )
+        await reported(outcome)
         await process(meetingID: meetingID)
+        Log.processing.info(
+            "trim processing finished after \(Date().timeIntervalSince(cutAt), format: .fixed(precision: 1), privacy: .public)s"
+        )
         // Looked up again: the path in hand is the one before any move. The
         // marker stays until the voice memory has been dealt with, and goes
         // before the rename, which moves the folder it is in.
