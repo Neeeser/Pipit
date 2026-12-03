@@ -1370,9 +1370,9 @@ public final class PipitRuntime {
         runProcessing { [weak self] in
             guard let self else { return }
             _ = await pipeline.trim(meetingID: meetingID, to: range, backups: backupsDirectory) { outcome in
-                await MainActor.run { [weak self] in
-                    self?.reportMeetingsChanged()
-                    self?.onProcessingUpdate?(meetingID)
+                await MainActor.run {
+                    self.reportMeetingsChanged()
+                    self.onProcessingUpdate?(meetingID)
                     completion(outcome)
                 }
             }

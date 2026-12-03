@@ -213,10 +213,15 @@ struct MeetingTrimPipelineTests {
 
         // A range chosen on the meeting as it was is not applied to the one
         // it has become.
+        let reports = Mutex<[ProcessingPipeline.TrimOutcome]>([])
         let outcome = await made.pipeline.trim(
-            meetingID: made.id, to: try #require(TrimRange(start: 1, end: 5, duration: 30)))
+            meetingID: made.id, to: try #require(TrimRange(start: 1, end: 5, duration: 30))
+        ) { cut in
+            reports.withLock { $0.append(cut) }
+        }
 
         #expect(outcome.failure == .interrupted)
+        #expect(reports.withLock { $0 } == [outcome], "reported once, as the earlier trim finished")
         try Self.expectTrimmedAndFinished(made)
     }
 
