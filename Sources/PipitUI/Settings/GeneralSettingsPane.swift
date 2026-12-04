@@ -1,3 +1,4 @@
+import PipitCore
 import PipitServices
 import SwiftUI
 
@@ -18,6 +19,13 @@ struct GeneralSettingsPane: View {
                         set: { runtime.setDetectionPaused($0) }
                     )
                 )
+            }
+            Section("Meetings list") {
+                Picker("Group meetings by", selection: model.binding(\.meetingsGrouping)) {
+                    ForEach(MeetingsGrouping.allCases) { grouping in
+                        Text(grouping.label).tag(grouping)
+                    }
+                }
             }
             // The button on the right of the row it belongs to, the way System
             // Settings lays out an action beside what it acts on.

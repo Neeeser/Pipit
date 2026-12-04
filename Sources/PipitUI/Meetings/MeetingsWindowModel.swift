@@ -400,8 +400,20 @@ public final class MeetingsWindowModel {
     public var sections: [MeetingsSection] {
         MeetingsDirectoryFilter.sections(
             listedRows, filter: filter, source: sourceFilter, query: query,
-            transcripts: transcripts
+            transcripts: transcripts, grouping: grouping
         )
+    }
+
+    /// The headings the list is grouped under. Saved with the settings, so
+    /// the sidebar menu and General settings change the same choice.
+    public var grouping: MeetingsGrouping {
+        get { runtime.settings.meetingsGrouping }
+        set {
+            guard newValue != runtime.settings.meetingsGrouping else { return }
+            var settings = runtime.settings
+            settings.meetingsGrouping = newValue
+            runtime.update(settings: settings)
+        }
     }
 
     /// How many meetings each source holds, for the source menu.

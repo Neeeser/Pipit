@@ -94,11 +94,9 @@ public enum MeetingsFilter: String, Sendable, CaseIterable, Identifiable {
 
     public var label: String {
         switch self {
-        case .all: "All"
-        case .unnamed: "Unnamed"
-        // "Needs attention" at four segments squeezes the other three off the
-        // sidebar. The heading over the rows still spells it out.
-        case .needsAttention: "Attention"
+        case .all: "All meetings"
+        case .unnamed: "Unnamed speakers"
+        case .needsAttention: "Needs attention"
         case .archived: "Archived"
         }
     }
@@ -117,15 +115,59 @@ public enum MeetingsFilter: String, Sendable, CaseIterable, Identifiable {
     }
 }
 
+/// How the meetings list is split under headings. Chosen in the sidebar and in
+/// General settings, and saved with the settings.
+public enum MeetingsGrouping: String, Codable, Sendable, CaseIterable, Identifiable {
+    /// A heading per day for the past week, per week for the past month, then
+    /// per month: the most detail where most lookups land.
+    case automatic
+    case day
+    case week
+    case month
+    /// Meetings that share a title, such as a daily stand-up, under one heading.
+    case meetingName
+
+    public var id: String { rawValue }
+
+    public var label: String {
+        switch self {
+        case .automatic: "Automatic"
+        case .day: "Day"
+        case .week: "Week"
+        case .month: "Month"
+        case .meetingName: "Meeting name"
+        }
+    }
+}
+
+/// How much of the date a row spells out, given what its heading already says.
+///
+/// Repeating the full date under a heading that names the day pushed the
+/// duration off the end of the line.
+public enum MeetingRowDate: Sendable, Equatable {
+    /// The heading names the day.
+    case time
+    /// The heading names the week.
+    case weekdayAndTime
+    /// The heading names the month.
+    case date
+    /// The heading is not a date at all.
+    case relativeDay
+}
+
 public struct MeetingsSection: Sendable, Equatable, Identifiable {
     public var title: String
     public var rows: [MeetingRow]
+    public var rowDate: MeetingRowDate
+    /// Apart from the title, because under meeting-name grouping a meeting can
+    /// be titled the same as the heading for one-off meetings.
+    public var id: String
 
-    public var id: String { title }
-
-    public init(title: String, rows: [MeetingRow]) {
+    public init(title: String, rows: [MeetingRow], rowDate: MeetingRowDate = .date, id: String? = nil) {
         self.title = title
         self.rows = rows
+        self.rowDate = rowDate
+        self.id = id ?? title
     }
 }
 
@@ -338,17 +380,17 @@ public enum MeetingsDirectoryFilter {
         read.filter { !droppedWhileReading.contains($0.key) }
     }
 
-    /// Grouped by when, newest first: today, yesterday, the rest of this month,
-    /// then one section per month.
+    /// Newest first, under the headings `grouping` asks for.
     ///
-    /// By when rather than by anything else, because the question a person
-    /// arrives with is "the call about the audio SDK, some time in July".
+    /// By when unless the person chose otherwise, because the question a
+    /// person arrives with is "the call about the audio SDK, some time in July".
     public static func sections(
         _ rows: [MeetingRow],
         filter: MeetingsFilter = .all,
         source: MeetingSource? = nil,
         query: String = "",
         transcripts: [String: String] = [:],
+        grouping: MeetingsGrouping = .automatic,
         now: Date = Date(),
         calendar: Calendar = .current
     ) -> [MeetingsSection] {
@@ -360,23 +402,64 @@ public enum MeetingsDirectoryFilter {
             }
             .sorted { $0.startedAt > $1.startedAt }
 
-        // One formatter for the whole grouping. Building one costs about
-        // 0.13 ms, and search regroups every meeting in the archive on every
-        // keystroke: 500 meetings spread over two years spent 69 ms of the main
-        // actor per keystroke building 500 of these.
-        let months = monthFormatter(calendar: calendar)
+        if grouping == .meetingName { return sectionsByName(visible) }
+
+        // One set of formatters for the whole grouping. Building one costs
+        // about 0.13 ms, and search regroups every meeting in the archive on
+        // every keystroke: 500 meetings spread over two years spent 69 ms of
+        // the main actor per keystroke building 500 of these.
+        let headings = DateHeadings(now: now, calendar: calendar)
         var sections: [MeetingsSection] = []
-        var current: (title: String, rows: [MeetingRow])?
         for row in visible {
-            let title = sectionTitle(for: row.startedAt, now: now, calendar: calendar, months: months)
-            if current?.title == title {
-                current?.rows.append(row)
+            let heading = headings.heading(for: row.startedAt, grouping: grouping)
+            if sections.last?.title == heading.title {
+                sections[sections.count - 1].rows.append(row)
             } else {
-                if let current { sections.append(MeetingsSection(title: current.title, rows: current.rows)) }
-                current = (title, [row])
+                sections.append(MeetingsSection(title: heading.title, rows: [row], rowDate: heading.rowDate))
             }
         }
-        if let current { sections.append(MeetingsSection(title: current.title, rows: current.rows)) }
+        return sections
+    }
+
+    static let oneOffHeading = "Other meetings"
+
+    /// A heading per title shared by two or more meetings, ordered by each
+    /// one's newest meeting, then every meeting that happened once.
+    ///
+    /// Titles are compared without case or surrounding space, since a person
+    /// renaming a meeting types the same title slightly differently.
+    private static func sectionsByName(_ newestFirst: [MeetingRow]) -> [MeetingsSection] {
+        func key(_ row: MeetingRow) -> String {
+            row.title.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        }
+        var counts: [String: Int] = [:]
+        for row in newestFirst { counts[key(row), default: 0] += 1 }
+        var sections: [MeetingsSection] = []
+        var index: [String: Int] = [:]
+        var oneOffs: [MeetingRow] = []
+        for row in newestFirst {
+            let title = key(row)
+            guard !title.isEmpty, (counts[title] ?? 0) > 1 else {
+                oneOffs.append(row)
+                continue
+            }
+            if let at = index[title] {
+                sections[at].rows.append(row)
+            } else {
+                index[title] = sections.count
+                sections.append(
+                    MeetingsSection(
+                        title: row.title.trimmingCharacters(in: .whitespacesAndNewlines),
+                        rows: [row], rowDate: .relativeDay, id: "title:\(title)"
+                    )
+                )
+            }
+        }
+        if !oneOffs.isEmpty {
+            sections.append(
+                MeetingsSection(title: oneOffHeading, rows: oneOffs, rowDate: .relativeDay, id: "one-off")
+            )
+        }
         return sections
     }
 
@@ -388,30 +471,103 @@ public enum MeetingsDirectoryFilter {
     public static func sectionTitle(
         for date: Date, now: Date, calendar: Calendar = .current
     ) -> String {
-        sectionTitle(for: date, now: now, calendar: calendar, months: monthFormatter(calendar: calendar))
+        DateHeadings(now: now, calendar: calendar).heading(for: date, grouping: .month).title
     }
+}
 
-    private static func sectionTitle(
-        for date: Date, now: Date, calendar: Calendar, months: DateFormatter
-    ) -> String {
-        // Against `now` rather than through `isDateInToday`, which reads the
-        // system clock and would ignore the date it was handed.
-        if calendar.isDate(date, inSameDayAs: now) || date > now { return "Today" }
-        if let yesterday = calendar.date(byAdding: .day, value: -1, to: now),
-            calendar.isDate(date, inSameDayAs: yesterday)
-        {
-            return "Yesterday"
+/// The date headings for one grouping pass, with the formatters built once.
+///
+/// Dates are read against `now` rather than through `isDateInToday`, which
+/// reads the system clock and would ignore the date it was handed.
+private struct DateHeadings {
+    let now: Date
+    let calendar: Calendar
+    let today: Date
+    let thisWeek: Date?
+    let lastWeek: Date?
+    let months: DateFormatter
+    let days: DateFormatter
+    let daysInOtherYears: DateFormatter
+    let weeks: DateIntervalFormatter
+    let weeksInOtherYears: DateIntervalFormatter
+
+    /// How far back the automatic grouping keeps a heading per day, and then
+    /// a heading per week.
+    static let automaticDays = 7
+    static let automaticWeekDays = 28
+
+    init(now: Date, calendar: Calendar) {
+        self.now = now
+        self.calendar = calendar
+        today = calendar.startOfDay(for: now)
+        thisWeek = calendar.dateInterval(of: .weekOfYear, for: now)?.start
+        lastWeek = thisWeek.flatMap { calendar.date(byAdding: .weekOfYear, value: -1, to: $0) }
+        // In the reader's own language and order.
+        let locale = calendar.locale ?? Locale.current
+        func formatter(_ template: String) -> DateFormatter {
+            let formatter = DateFormatter()
+            formatter.locale = locale
+            formatter.calendar = calendar
+            formatter.timeZone = calendar.timeZone
+            formatter.setLocalizedDateFormatFromTemplate(template)
+            return formatter
         }
-        if calendar.isDate(date, equalTo: now, toGranularity: .month) { return "Earlier this month" }
-        return months.string(from: date)
+        func interval(_ template: String) -> DateIntervalFormatter {
+            let formatter = DateIntervalFormatter()
+            formatter.locale = locale
+            formatter.calendar = calendar
+            formatter.timeZone = calendar.timeZone
+            formatter.dateTemplate = template
+            return formatter
+        }
+        months = formatter("MMMM yyyy")
+        days = formatter("EEEEMMMd")
+        daysInOtherYears = formatter("EEEEMMMdyyyy")
+        weeks = interval("MMMd")
+        weeksInOtherYears = interval("yMMMd")
     }
 
-    /// The month and year, in the reader's own language and order.
-    private static func monthFormatter(calendar: Calendar) -> DateFormatter {
-        let formatter = DateFormatter()
-        formatter.locale = Locale.current
-        formatter.calendar = calendar
-        formatter.setLocalizedDateFormatFromTemplate("MMMM yyyy")
-        return formatter
+    func heading(for date: Date, grouping: MeetingsGrouping) -> (title: String, rowDate: MeetingRowDate) {
+        let daysAgo =
+            date > now ? 0 : calendar.dateComponents([.day], from: calendar.startOfDay(for: date), to: today).day ?? 0
+        switch grouping {
+        case .day:
+            return (day(date, daysAgo: daysAgo), .time)
+        case .week:
+            return (week(date), .weekdayAndTime)
+        case .month, .meetingName:
+            return month(date, daysAgo: daysAgo)
+        case .automatic:
+            if daysAgo < Self.automaticDays { return (day(date, daysAgo: daysAgo), .time) }
+            if daysAgo < Self.automaticWeekDays { return (week(date), .weekdayAndTime) }
+            return month(date, daysAgo: daysAgo)
+        }
+    }
+
+    private func day(_ date: Date, daysAgo: Int) -> String {
+        if daysAgo <= 0 { return "Today" }
+        if daysAgo == 1 { return "Yesterday" }
+        return calendar.isDate(date, equalTo: now, toGranularity: .year)
+            ? days.string(from: date) : daysInOtherYears.string(from: date)
+    }
+
+    private func week(_ date: Date) -> String {
+        guard let interval = calendar.dateInterval(of: .weekOfYear, for: date) else {
+            return months.string(from: date)
+        }
+        if date > now || interval.start == thisWeek { return "This week" }
+        if interval.start == lastWeek { return "Last week" }
+        // The interval ends at the first moment of the next week, which would
+        // print as the following Sunday.
+        let shown = DateInterval(start: interval.start, end: interval.end.addingTimeInterval(-1))
+        let formatter =
+            calendar.isDate(interval.start, equalTo: now, toGranularity: .year) ? weeks : weeksInOtherYears
+        return formatter.string(from: shown) ?? months.string(from: date)
+    }
+
+    private func month(_ date: Date, daysAgo: Int) -> (title: String, rowDate: MeetingRowDate) {
+        if daysAgo <= 1 { return (day(date, daysAgo: daysAgo), .time) }
+        if calendar.isDate(date, equalTo: now, toGranularity: .month) { return ("Earlier this month", .date) }
+        return (months.string(from: date), .date)
     }
 }

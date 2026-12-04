@@ -224,6 +224,15 @@ struct WindowDrawingTests {
                     for id in built.others.prefix(3) { model.select(id, extending: true) }
                 }
             ),
+            (
+                // The filter button filled in and the tag above the list.
+                "narrowed",
+                {
+                    model.select(built.open, extending: false)
+                    model.filter = .unnamed
+                    model.sourceFilter = .slackHuddle
+                }
+            ),
         ]
         for (state, apply) in states {
             apply()
