@@ -503,7 +503,7 @@ struct MeetingsDirectoryTests {
             row("d", title: "July retro", at: date("2026-07-31 16:00:00")),
         ]
         let sections = MeetingsDirectoryFilter.sections(
-            rows, now: now, calendar: calendar
+            rows, grouping: .month, now: now, calendar: calendar
         )
         #expect(
             sections.map(\.title) == [
@@ -514,6 +514,115 @@ struct MeetingsDirectoryTests {
         )
         #expect(sections.first?.rows.map(\.id) == ["a"])
         #expect(sections.last?.rows.map(\.id) == ["d"])
+    }
+
+    /// Thursday 3 December 2026, with meetings spread back over two months.
+    /// Weeks start on Sunday, so this week began on 29 November.
+    private static let groupingNow = date("2026-12-03 15:00:00")
+    private static let groupingRows = [
+        row("a", title: "Design review", at: date("2026-12-03 10:00:00")),
+        row("b", title: "Standup", at: date("2026-12-02 09:00:00")),
+        row("c", title: "Standup", at: date("2026-11-27 09:00:00")),
+        row("d", title: "Weekly sync", at: date("2026-11-24 11:00:00")),
+        row("e", title: "Standup", at: date("2026-11-17 09:00:00")),
+        row("f", title: "Retro", at: date("2026-10-20 16:00:00")),
+        row("g", title: "weekly sync ", at: date("2026-10-13 11:00:00")),
+    ]
+
+    private static func grouped(_ grouping: MeetingsGrouping) -> [MeetingsSection] {
+        var calendar = RuntimeFixtures.calendar
+        calendar.locale = Locale(identifier: "en_US")
+        calendar.firstWeekday = 1
+        return MeetingsDirectoryFilter.sections(
+            groupingRows, grouping: grouping, now: groupingNow, calendar: calendar
+        )
+    }
+
+    /// Range headings come from `DateIntervalFormatter`, which puts thin
+    /// spaces around the dash. Compared as ordinary spaces.
+    private static func titles(_ sections: [MeetingsSection]) -> [String] {
+        sections.map {
+            $0.title.replacingOccurrences(of: "\u{2009}", with: " ")
+                .replacingOccurrences(of: "\u{202F}", with: " ")
+        }
+    }
+
+    @Test("grouped by day, every day with a meeting has its own heading")
+    func groupedByDayEveryDayWithAMeetingHasItsOwnHeading() async throws {
+        let sections = Self.grouped(.day)
+        #expect(
+            Self.titles(sections) == [
+                "Today", "Yesterday", "Friday, Nov 27", "Tuesday, Nov 24",
+                "Tuesday, Nov 17", "Tuesday, Oct 20", "Tuesday, Oct 13",
+            ]
+        )
+        #expect(sections.allSatisfy { $0.rowDate == .time }, "the heading already says the day")
+    }
+
+    @Test("grouped by week, this week and last week are named and older weeks are dated")
+    func groupedByWeekThisWeekAndLastWeekAreNamedAndOlderWeeksAreDated() async throws {
+        let sections = Self.grouped(.week)
+        #expect(
+            Self.titles(sections) == [
+                "This week", "Last week", "Nov 15 – 21", "Oct 18 – 24", "Oct 11 – 17",
+            ]
+        )
+        #expect(sections.map { $0.rows.map(\.id) } == [["a", "b"], ["c", "d"], ["e"], ["f"], ["g"]])
+        #expect(sections.allSatisfy { $0.rowDate == .weekdayAndTime })
+    }
+
+    @Test("grouped automatically, the past week is by day, the past month by week, then months")
+    func groupedAutomaticallyThePastWeekIsByDayThePastMonthByWeekThenMonths() async throws {
+        let sections = Self.grouped(.automatic)
+        #expect(
+            Self.titles(sections) == [
+                "Today", "Yesterday", "Friday, Nov 27", "Last week", "Nov 15 – 21", "October 2026",
+            ]
+        )
+        #expect(sections.last?.rows.map(\.id) == ["f", "g"])
+        #expect(
+            sections.map(\.rowDate) == [.time, .time, .time, .weekdayAndTime, .weekdayAndTime, .date]
+        )
+    }
+
+    @Test("grouped by meeting name, a repeating meeting shares a heading and one-offs come last")
+    func groupedByMeetingNameARepeatingMeetingSharesAHeadingAndOneOffsComeLast() async throws {
+        // Titles that differ only in case or trailing space are the same
+        // meeting typed twice.
+        let sections = Self.grouped(.meetingName)
+        #expect(sections.map(\.title) == ["Standup", "Weekly sync", "Other meetings"])
+        #expect(sections.map { $0.rows.map(\.id) } == [["b", "c", "e"], ["d", "g"], ["a", "f"]])
+        #expect(sections.allSatisfy { $0.rowDate == .relativeDay })
+        #expect(Set(sections.map(\.id)).count == sections.count)
+    }
+
+    @Test("a repeating meeting titled Other meetings keeps its own section")
+    func aRepeatingMeetingTitledOtherMeetingsKeepsItsOwnSection() async throws {
+        let now = Self.groupingNow
+        let rows = [
+            row("a", title: "Other meetings", at: now),
+            row("b", title: "Other meetings", at: now.addingTimeInterval(-86_400)),
+            row("c", title: "One-off", at: now.addingTimeInterval(-3_600)),
+        ]
+        let sections = MeetingsDirectoryFilter.sections(
+            rows, grouping: .meetingName, now: now, calendar: RuntimeFixtures.calendar
+        )
+        #expect(sections.count == 2)
+        #expect(Set(sections.map(\.id)).count == 2, "the list draws each section by its id")
+    }
+
+    @Test("the grouping is automatic unless the settings file chose another")
+    func theGroupingIsAutomaticUnlessTheSettingsFileChoseAnother() async throws {
+        #expect(AppSettings().meetingsGrouping == .automatic)
+        func decoded(_ json: String) throws -> AppSettings {
+            try JSONDecoder().decode(AppSettings.self, from: Data(json.utf8))
+        }
+        #expect(try decoded(#"{"version": 3}"#).meetingsGrouping == .automatic)
+        #expect(try decoded(#"{"version": 3, "meetingsGrouping": "day"}"#).meetingsGrouping == .day)
+        let unknown = try decoded(
+            #"{"version": 3, "meetingsGrouping": "fortnight", "localUserName": "Marlow"}"#)
+        #expect(unknown.meetingsGrouping == .automatic, "a value a newer build wrote reads as the default")
+        #expect(unknown.localUserName == "Marlow", "and the rest of the file is kept")
     }
 
     @Test("a date ahead of now files under today rather than opening a section above it")

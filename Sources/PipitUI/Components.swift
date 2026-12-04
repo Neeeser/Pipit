@@ -39,6 +39,16 @@ public enum Format {
         return date.formatted(date: .abbreviated, time: .shortened)
     }
 
+    /// What a row says under a heading that already gives part of its date.
+    public static func listDate(_ date: Date, under heading: MeetingRowDate) -> String {
+        switch heading {
+        case .time: timeOfDay(date)
+        case .weekdayAndTime: date.formatted(.dateTime.weekday(.abbreviated).hour().minute())
+        case .date: date.formatted(date: .abbreviated, time: .shortened)
+        case .relativeDay: day(date)
+        }
+    }
+
     public static func day(_ date: Date) -> String {
         if Calendar.current.isDateInToday(date) {
             return "Today \(date.formatted(date: .omitted, time: .shortened))"
@@ -217,10 +227,18 @@ extension View {
     /// The search field at the top of a sidebar, as the Meetings and People
     /// windows draw it: a magnifying glass and the field on a faint rounded
     /// fill, with no border.
-    func sidebarSearchField() -> some View {
-        padding(.horizontal, 8)
-            .frame(height: 28)
-            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.primary.opacity(0.06)))
+    /// `glass` draws it as a glass capsule, for a sidebar that is glass
+    /// itself; elsewhere it is a flat field on the solid sidebar grey.
+    @ViewBuilder func sidebarSearchField(glass: Bool = false) -> some View {
+        if glass, #available(macOS 26.0, *) {
+            padding(.horizontal, 10)
+                .frame(height: 30)
+                .glassEffect(.regular, in: .capsule)
+        } else {
+            padding(.horizontal, 8)
+                .frame(height: 28)
+                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.primary.opacity(0.06)))
+        }
     }
 }
 

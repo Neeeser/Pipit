@@ -94,6 +94,9 @@ struct SpeakerFace: View {
         let initials = PersonTint.initials(of: name)
         Circle()
             .fill(initials.isEmpty ? AnyShapeStyle(.quaternary) : AnyShapeStyle(tint.opacity(0.22)))
+            // On a solid base: the fill alone is see-through, and where the
+            // list stacks faces over each other one showed through the next.
+            .background(Circle().fill(.background))
             .frame(width: side, height: side)
             .overlay {
                 if initials.isEmpty {

@@ -140,6 +140,32 @@ struct MeetingsListCacheTests {
         #expect(model.detail?.meetingID == meeting.id, "opened without a reload")
     }
 
+    /// Grouped by meeting name, a one-off goes under Other meetings at the
+    /// end, so the first row on screen is not the newest meeting. The window
+    /// still opens on the newest, which is the one just recorded.
+    @Test("a new window opens on the newest meeting whatever the grouping")
+    @MainActor
+    func aNewWindowOpensOnTheNewestMeetingWhateverTheGrouping() async throws {
+        let root = try TestPaths.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let base = Date(timeIntervalSince1970: 1_787_070_000)
+        _ = try RuntimeFixtures.makeMeeting(
+            root: root, clusters: ["local"], title: "Standup", startedAt: base)
+        _ = try RuntimeFixtures.makeMeeting(
+            root: root, clusters: ["local"], title: "Standup", startedAt: base.addingTimeInterval(86_400))
+        let newest = try RuntimeFixtures.makeMeeting(
+            root: root, clusters: ["local"], title: "Vendor call", startedAt: base.addingTimeInterval(2 * 86_400))
+        let runtime = RuntimeFixtures.makeRuntime(root: root)
+        var settings = runtime.settings
+        settings.meetingsGrouping = .meetingName
+        runtime.update(settings: settings)
+
+        let model = MeetingsWindowModel(runtime: runtime)
+        await model.reload()
+        #expect(model.sections.first?.title == "Standup", "the series heads the list")
+        #expect(model.selection == [newest.id])
+    }
+
     /// Until the speakers are looked up, an empty strip is not "nobody
     /// spoke", and saying so flickered on every click.
     @Test("the speaker strip waits for its first lookup")

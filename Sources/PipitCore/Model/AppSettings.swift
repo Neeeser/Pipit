@@ -487,6 +487,8 @@ public struct AppSettings: Codable, Sendable, Equatable {
     public var sharesDiagnosticsAutomatically: Bool
     /// The transcript shown while a meeting records.
     public var live: LiveTranscriptSettings
+    /// The headings the meetings list is grouped under.
+    public var meetingsGrouping: MeetingsGrouping
 
     public init(
         version: Int = AppSettings.currentVersion,
@@ -516,7 +518,8 @@ public struct AppSettings: Codable, Sendable, Equatable {
         firefoxAddOnVersion: String? = nil,
         lastLaunchedVersion: String? = nil,
         sharesDiagnosticsAutomatically: Bool = false,
-        live: LiveTranscriptSettings = LiveTranscriptSettings()
+        live: LiveTranscriptSettings = LiveTranscriptSettings(),
+        meetingsGrouping: MeetingsGrouping = .automatic
     ) {
         self.version = version
         self.storageRootPath = storageRootPath
@@ -545,6 +548,7 @@ public struct AppSettings: Codable, Sendable, Equatable {
         self.lastLaunchedVersion = lastLaunchedVersion
         self.sharesDiagnosticsAutomatically = sharesDiagnosticsAutomatically
         self.live = live
+        self.meetingsGrouping = meetingsGrouping
     }
 
     /// Every field decodes with its default when absent, so a settings file
@@ -654,6 +658,11 @@ public struct AppSettings: Codable, Sendable, Equatable {
             (try? container.decodeIfPresent(Bool.self, forKey: .sharesDiagnosticsAutomatically)) ?? false
         live =
             try container.decodeIfPresent(LiveTranscriptSettings.self, forKey: .live) ?? defaults.live
+        // A value this build does not know, written by a newer one, reads as
+        // the default rather than failing the whole file.
+        meetingsGrouping =
+            (try? container.decodeIfPresent(MeetingsGrouping.self, forKey: .meetingsGrouping))
+            ?? defaults.meetingsGrouping
         // The stored number gated the migrations above; the decoded struct is
         // current-schema, and writing it back as such is what stops a
         // migration from re-running against a value the user has since chosen.

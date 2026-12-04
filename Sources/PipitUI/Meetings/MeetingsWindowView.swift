@@ -29,9 +29,8 @@ public struct MeetingsWindowView: View {
         _sidebar = State(initialValue: sidebar)
     }
 
-    /// Wide enough for the filter control at its narrowest inside the
-    /// sidebar's margins, with a few points to spare: 235 points on macOS 15,
-    /// and 238.5 on macOS 27, where 256 cut the last label off.
+    /// Wide enough for the window buttons, the filter button and the list
+    /// and folder switch to share the sidebar's half of the toolbar.
     static let sidebarMinWidth: CGFloat = 264
     static let sidebarMargin: CGFloat = 10
 
@@ -41,8 +40,11 @@ public struct MeetingsWindowView: View {
         // toolbar. Each pane draws its own top edge, so there is no pair of
         // hand-drawn lines to keep level across the two.
         NavigationSplitView(columnVisibility: $sidebar) {
+            // The system's own glass sidebar rather than the solid grey the
+            // other split-view windows use: the toolbar, the tabs and the
+            // player are glass, and a flat sidebar beside them read as a
+            // different material.
             sidebarColumn
-                .sidebarBackground()
                 .navigationSplitViewColumnWidth(min: Self.sidebarMinWidth, ideal: 288, max: 380)
         } detail: {
             MeetingsDetailPane(model: model)
@@ -112,16 +114,8 @@ public struct MeetingsWindowView: View {
         let counts = model.sourceCounts
         return VStack(spacing: 0) {
             VStack(spacing: 8) {
-                HStack(spacing: 8) {
-                    searchField
-                    modeSwitch
-                }
-                MeetingsFilterPicker(
-                    selection: Binding(get: { model.filter }, set: { model.filter = $0 })
-                )
-                // Meaningless over a list of folders, where no row has a
-                // source of its own.
-                if !model.showsFolderList { sourceMenu(counts) }
+                searchField
+                if model.filter != .all || model.sourceFilter != nil { filterTags }
             }
             .padding(.horizontal, Self.sidebarMargin)
             .padding(.bottom, Self.sidebarMargin)
@@ -145,11 +139,26 @@ public struct MeetingsWindowView: View {
             Divider()
             footer(visible: visible)
         }
+        // In the sidebar's half of the window's toolbar, beside the window
+        // buttons, where the row was empty. Beside the search field they left
+        // it too narrow to type in.
+        .toolbar { sidebarToolbar(counts) }
     }
 
-    /// Which of the two lists is showing. Two icons rather than a second
-    /// segmented row: the four filters below already own that row, and they
-    /// apply to both views.
+    /// At the trailing end of the sidebar's half of the toolbar, over the
+    /// search field's right edge, rather than against the window buttons.
+    @ToolbarContentBuilder private func sidebarToolbar(_ counts: [MeetingSource: Int]) -> some ToolbarContent {
+        if #available(macOS 26.0, *) {
+            ToolbarSpacer(.flexible)
+        }
+        ToolbarItemGroup {
+            filterMenu(counts)
+            modeSwitch
+        }
+    }
+
+    /// Which of the two lists is showing. Two icons in the toolbar rather than
+    /// a row of their own.
     private var modeSwitch: some View {
         Picker(
             "",
@@ -226,7 +235,6 @@ public struct MeetingsWindowView: View {
             Image(systemName: "magnifyingglass")
                 .font(.system(size: 12))
                 .foregroundStyle(.secondary)
-            if let held = model.sourceFilter { sourceToken(held) }
             TextField(
                 model.sourceFilter.map { "Search \($0.listName)" } ?? "Search",
                 text: model.text(\.query)
@@ -235,8 +243,9 @@ public struct MeetingsWindowView: View {
             .font(.system(size: 13))
             .focused($searchFocused)
             .onSubmit { model.takeSuggestedSource() }
-            // Backspace on an empty field drops the token, the way it does in
-            // every other field that holds one.
+            // Backspace on an empty field drops the source, which is what
+            // narrows the search, the way it drops a token in a field that
+            // holds one. Its tag sits directly under the field.
             // The general form rather than `onKeyPress(.delete)`, which was
             // measured not to fire for the Delete key at all while this one
             // receives it as "\u{7F}".
@@ -251,40 +260,79 @@ public struct MeetingsWindowView: View {
                 return .handled
             }
         }
-        .sidebarSearchField()
+        .sidebarSearchField(glass: true)
         .help(model.searchesTranscripts ? "Titles, notes, people and transcripts" : "Titles, notes and people")
     }
 
-    /// The source being held, kept in the search field rather than beside it.
-    /// One home for the state: words typed after it search inside it, and this
-    /// is where they are typed.
-    private func sourceToken(_ source: MeetingSource) -> some View {
-        let tint = SourceTint.color(source)
-        return Button {
-            model.sourceFilter = nil
+    /// Show, Source and Group by in one menu.
+    ///
+    /// They were three rows of controls above the list, and most people
+    /// change them rarely. The icon fills in while the list is narrowed, so
+    /// a narrowed list is never mistaken for the whole archive.
+    private func filterMenu(_ counts: [MeetingSource: Int]) -> some View {
+        let narrowed = model.filter != .all || model.sourceFilter != nil
+        return Menu {
+            filterMenuItems(counts)
         } label: {
-            HStack(spacing: 3) {
-                Image(systemName: source.symbolName).font(.system(size: 8))
-                Text(source.listName)
-                Image(systemName: "xmark").font(.system(size: 7, weight: .bold)).opacity(0.6)
+            Label {
+                Text("Show, source and grouping")
+            } icon: {
+                Image(nsImage: Self.filterSymbol(narrowed: narrowed))
             }
-            .font(.system(size: 10, weight: .medium))
-            .foregroundStyle(tint)
-            .padding(.horizontal, 4)
-            .padding(.vertical, 1)
-            .background(RoundedRectangle(cornerRadius: 4).fill(tint.opacity(0.18)))
-            .fixedSize()
         }
-        .buttonStyle(.plain)
-        .help("Show all sources")
+        .menuIndicator(.hidden)
+        .help("Show, source and grouping")
+    }
+
+    /// A standard toolbar button, so it takes the same glass as the list and
+    /// folder switch beside it. Narrowed, its lines turn the accent colour,
+    /// the way Mail marks a filter that is on. The toolbar redraws a template
+    /// symbol in one plain colour and ignores SwiftUI's styles, so the
+    /// coloured one is an image that is not a template.
+    private static func filterSymbol(narrowed: Bool) -> NSImage {
+        let name = "line.3.horizontal.decrease"
+        guard narrowed,
+            let symbol = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
+                .withSymbolConfiguration(NSImage.SymbolConfiguration(paletteColors: [.controlAccentColor]))
+        else {
+            return NSImage(systemSymbolName: name, accessibilityDescription: nil) ?? NSImage()
+        }
+        symbol.isTemplate = false
+        return symbol
+    }
+
+    @ViewBuilder private func filterMenuItems(_ counts: [MeetingSource: Int]) -> some View {
+        Section("Show") {
+            ForEach(MeetingsFilter.allCases) { filter in
+                Toggle(
+                    filter.label,
+                    isOn: Binding(
+                        get: { model.filter == filter },
+                        set: { if $0 { model.filter = filter } }
+                    )
+                )
+            }
+        }
+        Divider()
+        // Meaningless over a list of folders, where no row has a source or a
+        // date of its own.
+        sourceMenu(counts).disabled(model.showsFolderList)
+        Menu("Group by") {
+            groupingChoice(.automatic)
+            Divider()
+            groupingChoice(.day)
+            groupingChoice(.week)
+            groupingChoice(.month)
+            Divider()
+            groupingChoice(.meetingName)
+        }
+        .disabled(model.showsFolderList)
     }
 
     /// Every source the archive holds, with a count each.
     ///
     /// The counts are what this is for. A field answers a question you already
     /// have, and the menu answers the one nobody can type: what is in here.
-    /// The label stays "Source" while one is held, because the token in the
-    /// field is already saying which.
     private func sourceMenu(_ counts: [MeetingSource: Int]) -> some View {
         // The source in force is always listed, whatever the count says. It
         // drops out of the counts under a filter that holds none of it, and a
@@ -293,36 +341,92 @@ public struct MeetingsWindowView: View {
         let present = MeetingSource.allCases.filter {
             (counts[$0] ?? 0) > 0 || model.sourceFilter == $0
         }
-        return HStack(spacing: 5) {
-            Menu {
-                Button("All sources") { model.sourceFilter = nil }
-                if !present.isEmpty { Divider() }
-                ForEach(present, id: \.self) { source in
-                    Button {
-                        model.sourceFilter = source
-                    } label: {
-                        Label(
-                            "\(source.listName)  ·  \(counts[source] ?? 0)",
-                            systemImage: model.sourceFilter == source
-                                ? "checkmark" : source.symbolName
-                        )
-                    }
+        return Menu("Source") {
+            Button("All sources") { model.sourceFilter = nil }
+            if !present.isEmpty { Divider() }
+            ForEach(present, id: \.self) { source in
+                Button {
+                    model.sourceFilter = source
+                } label: {
+                    Label(
+                        "\(source.listName)  ·  \(counts[source] ?? 0)",
+                        systemImage: model.sourceFilter == source
+                            ? "checkmark" : source.symbolName
+                    )
                 }
-            } label: {
-                HStack(spacing: 4) {
-                    Text("Source")
-                    Image(systemName: "chevron.down").font(.system(size: 7, weight: .bold))
-                }
-                .font(.system(size: 11))
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 7)
-                .frame(height: 19)
-                .overlay(Capsule().stroke(.quaternary))
             }
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
-            .fixedSize()
-            Spacer(minLength: 0)
+        }
+    }
+
+    /// A toggle rather than a button, so the menu draws its own checkmark.
+    private func groupingChoice(_ grouping: MeetingsGrouping) -> some View {
+        Toggle(
+            grouping.label,
+            isOn: Binding(
+                get: { model.grouping == grouping },
+                set: { if $0 { model.grouping = grouping } }
+            )
+        )
+    }
+
+    /// What the list is narrowed to, one tag for each thing picked, and the
+    /// way back from each. Every kind of filter looks the same and sits in the
+    /// same place, so the list reads as narrowed at a glance.
+    private var filterTags: some View {
+        // One line while they fit, one tag per line when they do not, rather
+        // than cutting a name off.
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 6) {
+                filterTagList
+                Spacer(minLength: 0)
+            }
+            VStack(alignment: .leading, spacing: 6) { filterTagList }
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    @ViewBuilder private var filterTagList: some View {
+        if let source = model.sourceFilter {
+            filterTag(
+                source.listName, systemImage: source.symbolName, tint: SourceTint.color(source),
+                help: "Show all sources"
+            ) { model.sourceFilter = nil }
+        }
+        if model.filter != .all {
+            filterTag(
+                model.filter.label, systemImage: Self.symbol(for: model.filter), tint: .accentColor,
+                help: "Show all meetings"
+            ) { model.filter = .all }
+        }
+    }
+
+    private func filterTag(
+        _ title: String, systemImage: String, tint: Color, help: String, clear: @escaping () -> Void
+    ) -> some View {
+        Button(action: clear) {
+            HStack(spacing: 4) {
+                Image(systemName: systemImage).font(.system(size: 9))
+                Text(title).lineLimit(1).fixedSize()
+                Image(systemName: "xmark").font(.system(size: 7, weight: .bold)).opacity(0.6)
+            }
+            .font(.system(size: 11, weight: .medium))
+            .foregroundStyle(tint)
+            .padding(.horizontal, 8)
+            .frame(height: 22)
+            .background(Capsule().fill(tint.opacity(0.16)))
+            .overlay(Capsule().strokeBorder(tint.opacity(0.25), lineWidth: 0.5))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .help(help)
+    }
+
+    private static func symbol(for filter: MeetingsFilter) -> String {
+        switch filter {
+        case .all: "tray.full"
+        case .unnamed: "person.crop.circle.badge.questionmark"
+        case .needsAttention: "exclamationmark.triangle"
+        case .archived: "archivebox"
         }
     }
 
@@ -366,7 +470,9 @@ public struct MeetingsWindowView: View {
                         .padding(.horizontal, 10)
                         .padding(.top, 10)
                         .padding(.bottom, 4)
-                    ForEach(section.rows) { row in MeetingRowView(model: model, row: row) }
+                    ForEach(section.rows) { row in
+                        MeetingRowView(model: model, row: row, rowDate: section.rowDate)
+                    }
                 }
             }
             .padding(.bottom, 8)
@@ -528,6 +634,8 @@ public enum SearchFieldKey {
 struct MeetingRowView: View {
     let model: MeetingsWindowModel
     let row: MeetingRow
+    /// How much of the date the heading above already gives.
+    let rowDate: MeetingRowDate
 
     var body: some View {
         let selected = model.selection.contains(row.id)
@@ -551,8 +659,10 @@ struct MeetingRowView: View {
         }
         .padding(.horizontal, 6)
         .padding(.vertical, 5)
+        // Rounder than a flat list's, to sit with the glass search field and
+        // capsule tags above it.
         .background(
-            RoundedRectangle(cornerRadius: 6)
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
                 .fill(selected ? Color.accentColor.opacity(0.18) : .clear)
         )
         .padding(.horizontal, 6)
@@ -665,13 +775,13 @@ struct MeetingRowView: View {
     /// The source is left to the badge, which already shows it. Spelled out
     /// here as well, it was the part of the line that was always cut off.
     ///
-    /// The date is spelled out under any heading that does not already name a
-    /// day. Only Today and Yesterday do, so under "Earlier this month" and
-    /// under a month heading a clock time alone left no way to tell which day a
-    /// meeting was without opening it.
+    /// The date gives what the heading above leaves out. Under a month heading
+    /// a clock time alone left no way to tell which day a meeting was without
+    /// opening it, and under a day heading the full date pushed the duration
+    /// off the line.
     private var subtitle: String {
         var parts = [
-            Format.listDate(row.startedAt),
+            Format.listDate(row.startedAt, under: rowDate),
             Format.shortDuration(row.summary.durationSeconds),
         ]
         if row.summary.processingState != .complete {
@@ -710,19 +820,6 @@ struct MeetingRowView: View {
 /// Small, because at the regular size it cannot shrink below 268 points and
 /// the sidebar gives it 252, so the last label was cut off. At the small size it
 /// shrinks to 235, which the sidebar's minimum width is set to hold.
-struct MeetingsFilterPicker: View {
-    @Binding var selection: MeetingsFilter
-
-    var body: some View {
-        Picker("", selection: $selection) {
-            ForEach(MeetingsFilter.allCases) { Text($0.label).tag($0) }
-        }
-        .pickerStyle(.segmented)
-        .labelsHidden()
-        .controlSize(.small)
-    }
-}
-
 /// What several selected meetings can be told to do: a count, the length,
 /// and one row of buttons, centred in the pane the way Finder and Mail show a
 /// multiple selection, so a full-screen window looks the same as a small one.
