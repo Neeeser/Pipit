@@ -628,6 +628,27 @@ public enum SearchFieldKey {
 
 /// One meeting in the sidebar: what it was, when, and who was in it.
 ///
+/// A meeting row's second line: the date, the meeting's folder and the faces.
+///
+/// Its own view so the layout can be drawn and measured without a model.
+struct MeetingRowDetailLine<Trailing: View>: View {
+    let subtitle: String
+    let folder: FolderRow?
+    @ViewBuilder let trailing: () -> Trailing
+
+    var body: some View {
+        HStack(spacing: 5) {
+            Text(subtitle).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                .layoutPriority(1)
+            Spacer(minLength: 0)
+            if let folder {
+                FolderTagView(row: folder)
+            }
+            trailing()
+        }
+    }
+}
+
 /// The faces are what make an unnamed voice visible from the list: a meeting
 /// still holding one shows the same grey waveform circle the People window uses,
 /// so the work is findable without opening anything.
@@ -646,15 +667,7 @@ struct MeetingRowView: View {
             kindIcon
             VStack(alignment: .leading, spacing: 2) {
                 Text(row.title).font(.callout).lineLimit(1)
-                HStack(spacing: 5) {
-                    Text(subtitle).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
-                        .layoutPriority(1)
-                    if let folder = model.folderTag(for: row) {
-                        FolderTagView(row: folder)
-                    }
-                    Spacer(minLength: 0)
-                    trailing
-                }
+                MeetingRowDetailLine(subtitle: subtitle, folder: model.folderTag(for: row)) { trailing }
             }
         }
         .padding(.horizontal, 6)
