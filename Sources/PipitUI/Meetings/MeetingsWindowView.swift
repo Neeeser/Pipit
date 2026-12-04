@@ -29,9 +29,8 @@ public struct MeetingsWindowView: View {
         _sidebar = State(initialValue: sidebar)
     }
 
-    /// Wide enough for the filter control at its narrowest inside the
-    /// sidebar's margins, with a few points to spare: 235 points on macOS 15,
-    /// and 238.5 on macOS 27, where 256 cut the last label off.
+    /// Wide enough for the window buttons, the filter button and the list
+    /// and folder switch to share the sidebar's half of the toolbar.
     static let sidebarMinWidth: CGFloat = 264
     static let sidebarMargin: CGFloat = 10
 
@@ -244,8 +243,9 @@ public struct MeetingsWindowView: View {
             .font(.system(size: 13))
             .focused($searchFocused)
             .onSubmit { model.takeSuggestedSource() }
-            // Backspace on an empty field drops the source tag, the way it
-            // drops a token in every other field that holds one.
+            // Backspace on an empty field drops the source, which is what
+            // narrows the search, the way it drops a token in a field that
+            // holds one. Its tag sits directly under the field.
             // The general form rather than `onKeyPress(.delete)`, which was
             // measured not to fire for the Delete key at all while this one
             // receives it as "\u{7F}".

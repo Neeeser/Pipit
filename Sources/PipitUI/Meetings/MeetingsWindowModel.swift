@@ -199,7 +199,7 @@ public final class MeetingsWindowModel {
         if let meetingID {
             let resolved = runtime.repository.logicalMeeting(id: meetingID)?.id ?? meetingID
             select(resolved, extending: false, openingLater: true)
-        } else if selection.isEmpty, let first = sections.first?.rows.first {
+        } else if selection.isEmpty, let first = newestVisibleRow {
             select(first.id, extending: false, openingLater: true)
         }
     }
@@ -249,7 +249,7 @@ public final class MeetingsWindowModel {
         // the pane on "no longer on disk" with the real meetings unchosen.
         let paneHolds = detail.flatMap { $0.errorMessage == nil ? $0.meetingID : nil }
         selection = selection.filter { present.contains($0) || $0 == paneHolds }
-        if selection.isEmpty, let first = sections.first?.rows.first {
+        if selection.isEmpty, let first = newestVisibleRow {
             select(first.id, extending: false)
         } else if selection.count == 1, let focused = selection.first,
             detail?.meetingID != focused
@@ -402,6 +402,13 @@ public final class MeetingsWindowModel {
             listedRows, filter: filter, source: sourceFilter, query: query,
             transcripts: transcripts, grouping: grouping
         )
+    }
+
+    /// The meeting a window opens on: the newest one listed. Not the first
+    /// row, which under meeting-name grouping heads a repeating series while
+    /// a newer one-off waits under Other meetings at the end.
+    var newestVisibleRow: MeetingRow? {
+        sections.lazy.flatMap(\.rows).max { $0.startedAt < $1.startedAt }
     }
 
     /// The headings the list is grouped under. Saved with the settings, so
