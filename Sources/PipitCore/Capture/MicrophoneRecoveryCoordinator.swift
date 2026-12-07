@@ -851,7 +851,7 @@ public enum CaptureWarning: Sendable, Equatable {
         case .storageUnavailable:
             "Pipit has no writable location for recordings."
         case .wrongSampleRate:
-            "Part of this recording was captured at the wrong sample rate. Pipit corrected the playback speed."
+            "Part of this recording was saved at the wrong speed. Pipit plays and transcribes it at the right one."
         }
     }
 }
