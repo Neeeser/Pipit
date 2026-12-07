@@ -2,6 +2,7 @@
 
     .venv-stt/bin/python run_mlx_engine.py qwen3-asr|granite-5-2b|granite-470m|nemotron-3.5
     .venv-stt/bin/python run_mlx_engine.py cohere-2b|cohere-2b-clean|cohere-nano|cohere-nano-clean
+    .venv-stt/bin/python run_mlx_engine.py cohere-2b-8bit|cohere-2b-4bit|cohere-nano-8bit|cohere-nano-4bit
 
 Writes out/<engine>.json (input id -> segments, word timings when the engine
 gives them, processing seconds, peak memory) and the model load time, and prints one line per track to progress.log for the heartbeat. Inputs already
@@ -44,6 +45,17 @@ ENGINES = {
     "cohere-nano-clean": {"model": "CohereLabs/cohere-transcribe-2.0-nano", "chunk": None,
                           "kwargs": {"language": "en", "transcript_mode": "clean", "word_timestamps": True}},
 }
+# Quantized copies, made in the run folder with
+#   python -m mlx_audio.convert --hf-path CohereLabs/<model> --mlx-path models/<model>-<bits>bit \
+#       --model-domain stt --dtype bfloat16 --quantize --q-bits <bits>
+# The word timing heads stay in float32.
+for _bits in (8, 4):
+    for _name, _model in (("cohere-2b", "cohere-transcribe-2.0"), ("cohere-nano", "cohere-transcribe-2.0-nano")):
+        ENGINES[f"{_name}-{_bits}bit"] = {**ENGINES[_name], "model": str(RUN / "models" / f"{_model}-{_bits}bit")}
+# The same models through cohere_batched.py: every window of a track decoded at
+# once, with the loop guard.
+for _name in [n for n in ENGINES if n.startswith("cohere-")]:
+    ENGINES[f"{_name}-batched"] = {**ENGINES[_name], "batched": True}
 RATE = 16000
 
 
@@ -104,6 +116,15 @@ def main() -> None:
             for piece, offset in chunks(audio, spec["chunk"]):
                 result = model.generate(mx.array(piece), **spec["kwargs"])
                 segments += segments_of(result, offset, len(piece) / RATE)
+        elif spec.get("batched"):
+            from types import SimpleNamespace
+
+            from cohere_batched import transcribe
+
+            found = transcribe(model, item["wav"], transcript_mode=spec["kwargs"]["transcript_mode"])
+            result = SimpleNamespace(segments=found, text=" ".join(s["text"] for s in found))
+            segments = segments_of(result, 0.0, item["seconds"])
+            words = words_of(result)
         else:
             result = model.generate(item["wav"], **spec["kwargs"])
             segments = segments_of(result, 0.0, item["seconds"])

@@ -23,7 +23,15 @@ def main() -> None:
     spec = ENGINES[name]
     if spec["chunk"] or not spec["kwargs"].get("word_timestamps"):
         sys.exit(f"{name} does not report word timings for a whole file")
-    result = load(spec["model"]).generate(audio, **spec["kwargs"])
+    model = load(spec["model"])
+    if spec.get("batched"):
+        from types import SimpleNamespace
+
+        from cohere_batched import transcribe
+
+        result = SimpleNamespace(segments=transcribe(model, audio, transcript_mode=spec["kwargs"]["transcript_mode"]))
+    else:
+        result = model.generate(audio, **spec["kwargs"])
     out.write_text(json.dumps(words_of(result)))
 
 
