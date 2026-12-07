@@ -1,0 +1,618 @@
+[
+ {
+  "engine": "cohere-2b-4bit",
+  "id": "EN2002a-far-end",
+  "paired": 719,
+  "referenceWords": 991,
+  "medianOffset": 0.01999999999998181
+ },
+ {
+  "engine": "cohere-2b-4bit",
+  "id": "EN2002a-mic",
+  "paired": 269,
+  "referenceWords": 312,
+  "medianOffset": 0.010000000000019327
+ },
+ {
+  "engine": "cohere-2b-4bit",
+  "id": "EN2002b-far-end",
+  "paired": 730,
+  "referenceWords": 1013,
+  "medianOffset": 0.010000000000019327
+ },
+ {
+  "engine": "cohere-2b-4bit",
+  "id": "EN2002b-mic",
+  "paired": 180,
+  "referenceWords": 246,
+  "medianOffset": 0.01999999999998181
+ },
+ {
+  "engine": "cohere-2b-4bit",
+  "id": "EN2002d-far-end",
+  "paired": 675,
+  "referenceWords": 865,
+  "medianOffset": 0.010000000000047748
+ },
+ {
+  "engine": "cohere-2b-4bit",
+  "id": "EN2002d-mic",
+  "paired": 526,
+  "referenceWords": 584,
+  "medianOffset": 0.010000000000005116
+ },
+ {
+  "engine": "cohere-2b-4bit",
+  "id": "IS1009a-far-end",
+  "paired": 429,
+  "referenceWords": 524,
+  "medianOffset": 0.010000000000047748
+ },
+ {
+  "engine": "cohere-2b-4bit",
+  "id": "IS1009a-mic",
+  "paired": 670,
+  "referenceWords": 699,
+  "medianOffset": 0.010000000000019327
+ },
+ {
+  "engine": "cohere-2b-4bit",
+  "id": "SYN001-far-end",
+  "paired": 2318,
+  "referenceWords": 2758,
+  "medianOffset": 0.3090000000000259
+ },
+ {
+  "engine": "cohere-2b-4bit",
+  "id": "SYN001-mic",
+  "paired": 862,
+  "referenceWords": 928,
+  "medianOffset": 0.3500000000000085
+ },
+ {
+  "engine": "cohere-2b-4bit",
+  "id": "SYN001-room",
+  "paired": 3082,
+  "referenceWords": 3686,
+  "medianOffset": 0.3940000000000028
+ },
+ {
+  "engine": "cohere-2b-8bit-batched",
+  "id": "EN2002a-far-end",
+  "paired": 720,
+  "referenceWords": 991,
+  "medianOffset": 0.01500000000001478
+ },
+ {
+  "engine": "cohere-2b-8bit-batched",
+  "id": "EN2002a-mic",
+  "paired": 270,
+  "referenceWords": 312,
+  "medianOffset": 0.010000000000005116
+ },
+ {
+  "engine": "cohere-2b-8bit-batched",
+  "id": "EN2002b-far-end",
+  "paired": 743,
+  "referenceWords": 1013,
+  "medianOffset": 0.010000000000019327
+ },
+ {
+  "engine": "cohere-2b-8bit-batched",
+  "id": "EN2002b-mic",
+  "paired": 185,
+  "referenceWords": 246,
+  "medianOffset": 0.01999999999999602
+ },
+ {
+  "engine": "cohere-2b-8bit-batched",
+  "id": "EN2002d-far-end",
+  "paired": 680,
+  "referenceWords": 865,
+  "medianOffset": 0.010000000000047748
+ },
+ {
+  "engine": "cohere-2b-8bit-batched",
+  "id": "EN2002d-mic",
+  "paired": 525,
+  "referenceWords": 584,
+  "medianOffset": 0.010000000000005116
+ },
+ {
+  "engine": "cohere-2b-8bit-batched",
+  "id": "IS1009a-far-end",
+  "paired": 425,
+  "referenceWords": 524,
+  "medianOffset": 0.010000000000019327
+ },
+ {
+  "engine": "cohere-2b-8bit-batched",
+  "id": "IS1009a-mic",
+  "paired": 670,
+  "referenceWords": 699,
+  "medianOffset": 0.010000000000019327
+ },
+ {
+  "engine": "cohere-2b-8bit-batched",
+  "id": "SYN001-far-end",
+  "paired": 2326,
+  "referenceWords": 2758,
+  "medianOffset": 0.3109999999999502
+ },
+ {
+  "engine": "cohere-2b-8bit-batched",
+  "id": "SYN001-mic",
+  "paired": 861,
+  "referenceWords": 928,
+  "medianOffset": 0.3509999999999991
+ },
+ {
+  "engine": "cohere-2b-8bit-batched",
+  "id": "SYN001-room",
+  "paired": 3089,
+  "referenceWords": 3686,
+  "medianOffset": 0.3930000000000291
+ },
+ {
+  "engine": "cohere-2b-8bit",
+  "id": "EN2002a-far-end",
+  "paired": 720,
+  "referenceWords": 991,
+  "medianOffset": 0.010000000000047748
+ },
+ {
+  "engine": "cohere-2b-8bit",
+  "id": "EN2002a-mic",
+  "paired": 270,
+  "referenceWords": 312,
+  "medianOffset": 0.010000000000005116
+ },
+ {
+  "engine": "cohere-2b-8bit",
+  "id": "EN2002b-far-end",
+  "paired": 739,
+  "referenceWords": 1013,
+  "medianOffset": 0.010000000000019327
+ },
+ {
+  "engine": "cohere-2b-8bit",
+  "id": "EN2002b-mic",
+  "paired": 185,
+  "referenceWords": 246,
+  "medianOffset": 0.01999999999999602
+ },
+ {
+  "engine": "cohere-2b-8bit",
+  "id": "EN2002d-far-end",
+  "paired": 679,
+  "referenceWords": 865,
+  "medianOffset": 0.01999999999998181
+ },
+ {
+  "engine": "cohere-2b-8bit",
+  "id": "EN2002d-mic",
+  "paired": 525,
+  "referenceWords": 584,
+  "medianOffset": 0.010000000000005116
+ },
+ {
+  "engine": "cohere-2b-8bit",
+  "id": "IS1009a-far-end",
+  "paired": 427,
+  "referenceWords": 524,
+  "medianOffset": 0.010000000000019327
+ },
+ {
+  "engine": "cohere-2b-8bit",
+  "id": "IS1009a-mic",
+  "paired": 670,
+  "referenceWords": 699,
+  "medianOffset": 0.010000000000019327
+ },
+ {
+  "engine": "cohere-2b-8bit",
+  "id": "SYN001-far-end",
+  "paired": 2326,
+  "referenceWords": 2758,
+  "medianOffset": 0.3109999999999502
+ },
+ {
+  "engine": "cohere-2b-8bit",
+  "id": "SYN001-mic",
+  "paired": 861,
+  "referenceWords": 928,
+  "medianOffset": 0.3509999999999991
+ },
+ {
+  "engine": "cohere-2b-8bit",
+  "id": "SYN001-room",
+  "paired": 3089,
+  "referenceWords": 3686,
+  "medianOffset": 0.3930000000000291
+ },
+ {
+  "engine": "cohere-2b-batched",
+  "id": "EN2002a-far-end",
+  "paired": 721,
+  "referenceWords": 991,
+  "medianOffset": 0.01999999999998181
+ },
+ {
+  "engine": "cohere-2b-batched",
+  "id": "EN2002a-mic",
+  "paired": 270,
+  "referenceWords": 312,
+  "medianOffset": 0.010000000000005116
+ },
+ {
+  "engine": "cohere-2b-batched",
+  "id": "EN2002b-far-end",
+  "paired": 741,
+  "referenceWords": 1013,
+  "medianOffset": 0.010000000000019327
+ },
+ {
+  "engine": "cohere-2b-batched",
+  "id": "EN2002b-mic",
+  "paired": 183,
+  "referenceWords": 246,
+  "medianOffset": 0.01999999999999602
+ },
+ {
+  "engine": "cohere-2b-batched",
+  "id": "EN2002d-far-end",
+  "paired": 680,
+  "referenceWords": 865,
+  "medianOffset": 0.010000000000047748
+ },
+ {
+  "engine": "cohere-2b-batched",
+  "id": "EN2002d-mic",
+  "paired": 525,
+  "referenceWords": 584,
+  "medianOffset": 0.010000000000005116
+ },
+ {
+  "engine": "cohere-2b-batched",
+  "id": "IS1009a-far-end",
+  "paired": 426,
+  "referenceWords": 524,
+  "medianOffset": 0.010000000000019327
+ },
+ {
+  "engine": "cohere-2b-batched",
+  "id": "IS1009a-mic",
+  "paired": 669,
+  "referenceWords": 699,
+  "medianOffset": 0.010000000000019327
+ },
+ {
+  "engine": "cohere-2b-batched",
+  "id": "SYN001-far-end",
+  "paired": 2324,
+  "referenceWords": 2758,
+  "medianOffset": 0.311999999999955
+ },
+ {
+  "engine": "cohere-2b-batched",
+  "id": "SYN001-mic",
+  "paired": 861,
+  "referenceWords": 928,
+  "medianOffset": 0.3509999999999991
+ },
+ {
+  "engine": "cohere-2b-batched",
+  "id": "SYN001-room",
+  "paired": 3089,
+  "referenceWords": 3686,
+  "medianOffset": 0.3930000000000291
+ },
+ {
+  "engine": "cohere-nano-4bit",
+  "id": "EN2002a-far-end",
+  "paired": 720,
+  "referenceWords": 991,
+  "medianOffset": 0.01999999999998181
+ },
+ {
+  "engine": "cohere-nano-4bit",
+  "id": "EN2002a-mic",
+  "paired": 286,
+  "referenceWords": 312,
+  "medianOffset": 0.010000000000019327
+ },
+ {
+  "engine": "cohere-nano-4bit",
+  "id": "EN2002b-far-end",
+  "paired": 742,
+  "referenceWords": 1013,
+  "medianOffset": 0.010000000000019327
+ },
+ {
+  "engine": "cohere-nano-4bit",
+  "id": "EN2002b-mic",
+  "paired": 174,
+  "referenceWords": 246,
+  "medianOffset": 0.01999999999999602
+ },
+ {
+  "engine": "cohere-nano-4bit",
+  "id": "EN2002d-far-end",
+  "paired": 657,
+  "referenceWords": 865,
+  "medianOffset": 0.010000000000047748
+ },
+ {
+  "engine": "cohere-nano-4bit",
+  "id": "EN2002d-mic",
+  "paired": 531,
+  "referenceWords": 584,
+  "medianOffset": 0.010000000000005116
+ },
+ {
+  "engine": "cohere-nano-4bit",
+  "id": "IS1009a-far-end",
+  "paired": 424,
+  "referenceWords": 524,
+  "medianOffset": 0.01999999999998181
+ },
+ {
+  "engine": "cohere-nano-4bit",
+  "id": "IS1009a-mic",
+  "paired": 670,
+  "referenceWords": 699,
+  "medianOffset": 0.010000000000019327
+ },
+ {
+  "engine": "cohere-nano-4bit",
+  "id": "SYN001-far-end",
+  "paired": 2294,
+  "referenceWords": 2758,
+  "medianOffset": 0.3109999999999502
+ },
+ {
+  "engine": "cohere-nano-4bit",
+  "id": "SYN001-mic",
+  "paired": 849,
+  "referenceWords": 928,
+  "medianOffset": 0.35400000000004184
+ },
+ {
+  "engine": "cohere-nano-4bit",
+  "id": "SYN001-room",
+  "paired": 3047,
+  "referenceWords": 3686,
+  "medianOffset": 0.3930000000000291
+ },
+ {
+  "engine": "cohere-nano-8bit-batched",
+  "id": "EN2002a-far-end",
+  "paired": 723,
+  "referenceWords": 991,
+  "medianOffset": 0.01999999999998181
+ },
+ {
+  "engine": "cohere-nano-8bit-batched",
+  "id": "EN2002a-mic",
+  "paired": 288,
+  "referenceWords": 312,
+  "medianOffset": 0.010000000000019327
+ },
+ {
+  "engine": "cohere-nano-8bit-batched",
+  "id": "EN2002b-far-end",
+  "paired": 744,
+  "referenceWords": 1013,
+  "medianOffset": 0.010000000000019327
+ },
+ {
+  "engine": "cohere-nano-8bit-batched",
+  "id": "EN2002b-mic",
+  "paired": 190,
+  "referenceWords": 246,
+  "medianOffset": 0.01999999999999602
+ },
+ {
+  "engine": "cohere-nano-8bit-batched",
+  "id": "EN2002d-far-end",
+  "paired": 668,
+  "referenceWords": 865,
+  "medianOffset": 0.010000000000047748
+ },
+ {
+  "engine": "cohere-nano-8bit-batched",
+  "id": "EN2002d-mic",
+  "paired": 530,
+  "referenceWords": 584,
+  "medianOffset": 0.010000000000005116
+ },
+ {
+  "engine": "cohere-nano-8bit-batched",
+  "id": "IS1009a-far-end",
+  "paired": 423,
+  "referenceWords": 524,
+  "medianOffset": 0.01999999999998181
+ },
+ {
+  "engine": "cohere-nano-8bit-batched",
+  "id": "IS1009a-mic",
+  "paired": 670,
+  "referenceWords": 699,
+  "medianOffset": 0.010000000000019327
+ },
+ {
+  "engine": "cohere-nano-8bit-batched",
+  "id": "SYN001-far-end",
+  "paired": 2306,
+  "referenceWords": 2758,
+  "medianOffset": 0.3129999999999882
+ },
+ {
+  "engine": "cohere-nano-8bit-batched",
+  "id": "SYN001-mic",
+  "paired": 840,
+  "referenceWords": 928,
+  "medianOffset": 0.3515000000000441
+ },
+ {
+  "engine": "cohere-nano-8bit-batched",
+  "id": "SYN001-room",
+  "paired": 3033,
+  "referenceWords": 3686,
+  "medianOffset": 0.3900000000000432
+ },
+ {
+  "engine": "cohere-nano-8bit",
+  "id": "EN2002a-far-end",
+  "paired": 723,
+  "referenceWords": 991,
+  "medianOffset": 0.01999999999998181
+ },
+ {
+  "engine": "cohere-nano-8bit",
+  "id": "EN2002a-mic",
+  "paired": 287,
+  "referenceWords": 312,
+  "medianOffset": 0.010000000000019327
+ },
+ {
+  "engine": "cohere-nano-8bit",
+  "id": "EN2002b-far-end",
+  "paired": 746,
+  "referenceWords": 1013,
+  "medianOffset": 0.010000000000019327
+ },
+ {
+  "engine": "cohere-nano-8bit",
+  "id": "EN2002b-mic",
+  "paired": 190,
+  "referenceWords": 246,
+  "medianOffset": 0.01999999999999602
+ },
+ {
+  "engine": "cohere-nano-8bit",
+  "id": "EN2002d-far-end",
+  "paired": 670,
+  "referenceWords": 865,
+  "medianOffset": 0.010000000000047748
+ },
+ {
+  "engine": "cohere-nano-8bit",
+  "id": "EN2002d-mic",
+  "paired": 530,
+  "referenceWords": 584,
+  "medianOffset": 0.010000000000005116
+ },
+ {
+  "engine": "cohere-nano-8bit",
+  "id": "IS1009a-far-end",
+  "paired": 423,
+  "referenceWords": 524,
+  "medianOffset": 0.01999999999998181
+ },
+ {
+  "engine": "cohere-nano-8bit",
+  "id": "IS1009a-mic",
+  "paired": 670,
+  "referenceWords": 699,
+  "medianOffset": 0.010000000000019327
+ },
+ {
+  "engine": "cohere-nano-8bit",
+  "id": "SYN001-far-end",
+  "paired": 2303,
+  "referenceWords": 2758,
+  "medianOffset": 0.31399999999996453
+ },
+ {
+  "engine": "cohere-nano-8bit",
+  "id": "SYN001-mic",
+  "paired": 840,
+  "referenceWords": 928,
+  "medianOffset": 0.3515000000000441
+ },
+ {
+  "engine": "cohere-nano-8bit",
+  "id": "SYN001-room",
+  "paired": 3032,
+  "referenceWords": 3686,
+  "medianOffset": 0.39050000000000296
+ },
+ {
+  "engine": "cohere-nano-batched",
+  "id": "EN2002a-far-end",
+  "paired": 719,
+  "referenceWords": 991,
+  "medianOffset": 0.01999999999998181
+ },
+ {
+  "engine": "cohere-nano-batched",
+  "id": "EN2002a-mic",
+  "paired": 286,
+  "referenceWords": 312,
+  "medianOffset": 0.010000000000019327
+ },
+ {
+  "engine": "cohere-nano-batched",
+  "id": "EN2002b-far-end",
+  "paired": 747,
+  "referenceWords": 1013,
+  "medianOffset": 0.010000000000019327
+ },
+ {
+  "engine": "cohere-nano-batched",
+  "id": "EN2002b-mic",
+  "paired": 190,
+  "referenceWords": 246,
+  "medianOffset": 0.01999999999999602
+ },
+ {
+  "engine": "cohere-nano-batched",
+  "id": "EN2002d-far-end",
+  "paired": 664,
+  "referenceWords": 865,
+  "medianOffset": 0.010000000000047748
+ },
+ {
+  "engine": "cohere-nano-batched",
+  "id": "EN2002d-mic",
+  "paired": 531,
+  "referenceWords": 584,
+  "medianOffset": 0.010000000000005116
+ },
+ {
+  "engine": "cohere-nano-batched",
+  "id": "IS1009a-far-end",
+  "paired": 423,
+  "referenceWords": 524,
+  "medianOffset": 0.01999999999998181
+ },
+ {
+  "engine": "cohere-nano-batched",
+  "id": "IS1009a-mic",
+  "paired": 670,
+  "referenceWords": 699,
+  "medianOffset": 0.010000000000019327
+ },
+ {
+  "engine": "cohere-nano-batched",
+  "id": "SYN001-far-end",
+  "paired": 2305,
+  "referenceWords": 2758,
+  "medianOffset": 0.3120000000000118
+ },
+ {
+  "engine": "cohere-nano-batched",
+  "id": "SYN001-mic",
+  "paired": 841,
+  "referenceWords": 928,
+  "medianOffset": 0.3509999999999991
+ },
+ {
+  "engine": "cohere-nano-batched",
+  "id": "SYN001-room",
+  "paired": 3032,
+  "referenceWords": 3686,
+  "medianOffset": 0.39050000000000296
+ }
+]
