@@ -226,6 +226,27 @@ public enum PipelineFixtures {
         return (metadata, created.store, repository)
     }
 
+    /// Adds timing anchors saying a track's frames ran at `rate`, whatever its
+    /// segments are labelled, as a recording from a source that delivered at
+    /// another rate would carry.
+    public static func declareTrueRate(store: MeetingStore, track: CaptureTrack, rate: Double) throws {
+        let timeline = try store.readTimeline()
+        let manifest = try ManifestWriter(url: store.layout.manifest)
+        defer { manifest.close() }
+        for segment in timeline.segments(track: track) {
+            guard let frames = segment.frameCount, let start = segment.resolvedFirstFrameHostTime else { continue }
+            manifest.append(
+                .timingAnchors(
+                    .init(
+                        track: track, index: segment.index,
+                        anchors: [
+                            TimingAnchor(frame: 0, hostTime: start),
+                            TimingAnchor(frame: frames, hostTime: start + Double(frames) / rate),
+                        ]
+                    )))
+        }
+    }
+
     /// Whether a fixture meeting still has the echo canceller ahead of it.
     public enum FixtureCleaning: Sendable {
         /// The canceller has already kept the recording, so processing skips it.

@@ -733,6 +733,9 @@ public enum CaptureWarning: Sendable, Equatable {
     /// refused rather than started.
     case microphonePermissionMissing
     case storageUnavailable(path: String)
+    /// Part of a track's audio ran at a different sample rate than its files
+    /// say. Found when the recording is read, not while it is made.
+    case wrongSampleRate(track: CaptureTrack)
 
     /// Identifies the condition, not the moment. Two reports of the same problem
     /// are one warning however long it has lasted.
@@ -747,6 +750,7 @@ public enum CaptureWarning: Sendable, Equatable {
         case .systemAudioPermissionMissing: "system_audio_permission_missing"
         case .microphonePermissionMissing: "microphone_permission_missing"
         case .storageUnavailable: "storage_unavailable"
+        case .wrongSampleRate(let track): "wrong_sample_rate_\(track.rawValue)"
         }
     }
 
@@ -759,6 +763,7 @@ public enum CaptureWarning: Sendable, Equatable {
         if key.hasPrefix("permission_revoked_remote") {
             return CaptureWarning.permissionRevoked(track: .remote).message
         }
+        if key.hasPrefix("wrong_sample_rate") { return CaptureWarning.wrongSampleRate(track: .mic).message }
         if key.hasPrefix("segment_write_failed") { return CaptureWarning.segmentWriteFailed(track: .mic).message }
         return key
     }
@@ -818,6 +823,8 @@ public enum CaptureWarning: Sendable, Equatable {
             "Pipit does not have Microphone permission, so it cannot record. Grant it in System Settings, then record again."
         case .storageUnavailable:
             "Pipit has no writable location for recordings."
+        case .wrongSampleRate:
+            "Part of this recording was captured at the wrong sample rate. Pipit corrected the playback speed."
         }
     }
 }

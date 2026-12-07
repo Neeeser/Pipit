@@ -649,6 +649,7 @@ public actor ProcessingPipeline {
         // be read beside the capture events of the same call. Nil for a
         // meeting recorded before diagnostics existed.
         let session = (try? store.readTimeline())?.diagnosticSession
+        metadata = Self.recordingWrongSampleRates(store: store, metadata: metadata)
 
         // Failed attempts at each stage in this run, which bound the retries
         // below. Kept apart from the stored count, which is the launch sweep's
@@ -1950,6 +1951,21 @@ public actor ProcessingPipeline {
             "empty transcript for audible audio: peak \(level.peakDBFS, format: .fixed(precision: 1)) dBFS"
         )
         throw ProcessingError.emptyTranscript(chunk: chunkID)
+    }
+
+    /// Adds a capture warning for each track the timeline found recorded at a rate
+    /// other than its label, so the meeting says so in diagnostics. The warning
+    /// is kept once however many times the meeting is processed.
+    static func recordingWrongSampleRates(store: MeetingStore, metadata: MeetingMetadata) -> MeetingMetadata {
+        guard let timeline = try? store.readTimeline() else { return metadata }
+        let keys = timeline.tracksWithWrongSampleRate.map { CaptureWarning.wrongSampleRate(track: $0).dedupKey }
+        let missing = keys.filter { !metadata.captureWarnings.contains($0) }
+        guard !missing.isEmpty else { return metadata }
+        Log.processing.notice(
+            "recorded at a rate other than its label tracks=\(missing.count, privacy: .public)"
+        )
+        let updated = try? store.updateMetadata { $0.captureWarnings.append(contentsOf: missing) }
+        return updated ?? metadata
     }
 
     /// Whether `track` is a microphone whose empty transcript is not a lost one.
