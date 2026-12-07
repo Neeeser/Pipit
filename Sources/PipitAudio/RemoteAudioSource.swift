@@ -33,6 +33,7 @@ public final class RemoteAudioSource: ProcessTapController, Sendable {
     }
 
     private let state = LockedBox(State())
+    private let teardownQueue = DispatchQueue(label: "com.pipit.calltap.teardown")
     /// What the current bind's first IOProc callback delivered. Written once by
     /// the callback and cleared by `teardown`, so it always describes the bind
     /// that is running now.
@@ -96,12 +97,18 @@ public final class RemoteAudioSource: ProcessTapController, Sendable {
             var address = CoreAudioSystem.address(kAudioDevicePropertyNominalSampleRate)
             AudioObjectRemovePropertyListenerBlock(aggregateID, &address, nil, rateListener)
         }
-        if let ioProcID, aggregateID != 0 {
-            AudioDeviceStop(aggregateID, ioProcID)
-            AudioDeviceDestroyIOProcID(aggregateID, ioProcID)
+        // Stopping an aggregate whose device has just vanished can block
+        // indefinitely, and recovery for both tracks runs on the caller's
+        // queue. Bounded, so a hung stop cannot freeze it.
+        let ioProc = LockedBox(ioProcID)
+        BoundedWork.run(on: teardownQueue, timeout: 2, label: "call audio stop") {
+            if let ioProcID = ioProc.withLock({ $0 }), aggregateID != 0 {
+                AudioDeviceStop(aggregateID, ioProcID)
+                AudioDeviceDestroyIOProcID(aggregateID, ioProcID)
+            }
+            if aggregateID != 0 { AudioHardwareDestroyAggregateDevice(aggregateID) }
+            if tapID != 0 { AudioHardwareDestroyProcessTap(tapID) }
         }
-        if aggregateID != 0 { AudioHardwareDestroyAggregateDevice(aggregateID) }
-        if tapID != 0 { AudioHardwareDestroyProcessTap(tapID) }
         // After the IOProc is gone, so a callback already running cannot write
         // this bind's reading back over the cleared box.
         firstCallbackBox.withLock { $0 = nil }

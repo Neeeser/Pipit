@@ -264,7 +264,7 @@ public enum ManifestEvent: Sendable, Equatable {
     /// held, so the track is real audio and `deviceUID` names the wrong
     /// microphone.
     public struct MicBind: Codable, Sendable, Equatable {
-        /// The device the build asked for, which is the system default input.
+        /// The device the build opened (see `choice` for why).
         public let deviceUID: String
         public let deviceName: String
         public let deviceSampleRate: Double
@@ -280,11 +280,20 @@ public enum ManifestEvent: Sendable, Equatable {
         /// names a device the recording is not from.
         public let deviceSelectionStatus: Int32?
         public let reason: String
+        /// Why this device was chosen (`MicrophoneChoice.Reason`), its
+        /// transport, and the default output's rate and transport at the time.
+        /// The microphone once failed only when the output ran at a different
+        /// rate, which no other field showed. Absent in older manifests.
+        public let choice: String?
+        public let deviceTransport: String?
+        public let outputSampleRate: Double?
+        public let outputTransport: String?
 
         public init(
             deviceUID: String, deviceName: String, deviceSampleRate: Double,
             deviceChannelCount: Int, trackSampleRate: Double, trackChannelCount: Int,
-            deviceSelectionStatus: Int32?, reason: String
+            deviceSelectionStatus: Int32?, reason: String, choice: String? = nil,
+            deviceTransport: String? = nil, outputSampleRate: Double? = nil, outputTransport: String? = nil
         ) {
             self.deviceUID = deviceUID
             self.deviceName = deviceName
@@ -294,6 +303,10 @@ public enum ManifestEvent: Sendable, Equatable {
             self.trackChannelCount = trackChannelCount
             self.deviceSelectionStatus = deviceSelectionStatus
             self.reason = reason
+            self.choice = choice
+            self.deviceTransport = deviceTransport
+            self.outputSampleRate = outputSampleRate
+            self.outputTransport = outputTransport
         }
 
         public init(from decoder: any Decoder) throws {
@@ -308,6 +321,10 @@ public enum ManifestEvent: Sendable, Equatable {
                 Int32.self, forKey: .deviceSelectionStatus
             )
             reason = try container.decode(String.self, forKey: .reason)
+            choice = try container.decodeIfPresent(String.self, forKey: .choice)
+            deviceTransport = try container.decodeIfPresent(String.self, forKey: .deviceTransport)
+            outputSampleRate = try container.decodeIfPresent(Double.self, forKey: .outputSampleRate)
+            outputTransport = try container.decodeIfPresent(String.self, forKey: .outputTransport)
         }
     }
 

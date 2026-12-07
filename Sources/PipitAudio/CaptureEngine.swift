@@ -242,6 +242,10 @@ public final class CaptureEngine: Sendable {
             }
             self.micPreRoll.discard()
             self.remotePreRoll.discard()
+            // Before the first build, so an armed capture does not open a
+            // headset nobody else has open yet.
+            self.micSource.setRecording(false)
+            self.micSource.setMeetingAppScope(capturesRemote && !scope.isEmpty ? scope : nil)
             self.micCoordinator.start()
             if capturesRemote, !scope.isEmpty {
                 self.remoteCoordinator.start(scope: scope)
@@ -289,6 +293,7 @@ public final class CaptureEngine: Sendable {
             }
             closing.0?.finish(reason: reason)
             closing.1?.finish(reason: reason)
+            if closing.0 != nil || closing.1 != nil { self.micSource.setRecording(false) }
             self.remoteCoordinator.resetSilenceRun()
             self.state.withLock { state in
                 if let mic = closing.0 {
@@ -423,6 +428,11 @@ public final class CaptureEngine: Sendable {
         // Zeros counted while the session was armed or paused belong to a
         // stretch nobody was recording. The run starts with the writing.
         remoteCoordinator.resetSilenceRun()
+        // Likewise a microphone that waited while armed: a headset held back
+        // until the meeting started may be opened now, and its time without
+        // audio counts from here.
+        micSource.setRecording(true)
+        micCoordinator.recordingDidStart()
 
         // Held while the session was armed, and carrying their own moments, so
         // the bind that produced the pre-roll reads before the pre-roll does.
@@ -480,6 +490,7 @@ public final class CaptureEngine: Sendable {
     public func retarget(scope: RemoteTargetScope) async {
         guard state.withLock({ $0.capturesRemote }) else { return }
         await onControlQueue {
+            self.micSource.setMeetingAppScope(scope.isEmpty ? nil : scope)
             self.remoteCoordinator.start(scope: scope)
         }
     }
@@ -945,6 +956,7 @@ private final class CoordinatorRelay: CaptureCoordinatorDelegate, @unchecked Sen
         device: MicrophoneDeviceDescription, build: MicrophoneBuild, reason: RebuildReason
     ) {
         let engine = target
+        let output = CoreAudioSystem.defaultOutputDevice()
         queue.async {
             engine?.recordManifest(
                 .micBind(
@@ -954,7 +966,9 @@ private final class CoordinatorRelay: CaptureCoordinatorDelegate, @unchecked Sen
                         trackSampleRate: build.format.sampleRate,
                         trackChannelCount: build.format.channelCount,
                         deviceSelectionStatus: build.deviceSelectionStatus,
-                        reason: reason.label
+                        reason: reason.label, choice: build.choice, deviceTransport: build.transport,
+                        outputSampleRate: output.map(CoreAudioSystem.deviceSampleRate),
+                        outputTransport: output.map { CoreAudioSystem.inputTransport($0).rawValue }
                     ))
             )
             // How the device is attached and what the track runs at. Its name

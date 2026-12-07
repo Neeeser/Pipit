@@ -39,10 +39,19 @@ public struct MicrophoneBuild: Sendable, Equatable {
     /// device nothing here named. Carried out of the audio layer so the
     /// manifest records it.
     public let deviceSelectionStatus: Int32?
+    /// Why the controller chose this device, and how it is attached, when it
+    /// chooses one itself.
+    public let choice: String?
+    public let transport: String?
 
-    public init(format: AudioFormatDescriptor, deviceSelectionStatus: Int32?) {
+    public init(
+        format: AudioFormatDescriptor, deviceSelectionStatus: Int32?, choice: String? = nil,
+        transport: String? = nil
+    ) {
         self.format = format
         self.deviceSelectionStatus = deviceSelectionStatus
+        self.choice = choice
+        self.transport = transport
     }
 }
 
@@ -79,6 +88,21 @@ public protocol MicrophoneEngineController: AnyObject, Sendable {
     /// at all, and says so through `deviceSelectionStatus`.
     @discardableResult
     func buildAndStart(preferred: AudioFormatDescriptor) throws -> MicrophoneBuild
+    /// Capture is starting or has stopped. A controller that watches devices
+    /// does so only in between.
+    func captureDidStart()
+    func captureDidStop()
+    /// Whether the meeting is being written, as opposed to armed or paused.
+    func setRecording(_ recording: Bool)
+    /// The meeting application's processes, whose microphone is preferred.
+    func setMeetingAppScope(_ scope: RemoteTargetScope?)
+}
+
+extension MicrophoneEngineController {
+    public func captureDidStart() {}
+    public func captureDidStop() {}
+    public func setRecording(_ recording: Bool) {}
+    public func setMeetingAppScope(_ scope: RemoteTargetScope?) {}
 }
 
 public protocol CaptureCoordinatorDelegate: AnyObject, Sendable {
@@ -275,7 +299,18 @@ public final class MicrophoneRecoveryCoordinator: Sendable {
     public var footprintChangesIgnored: Int { state.withLock { $0.footprintChangesIgnored } }
 
     /// Starts capture. Safe to call once; further starts are rebuilds.
+    /// Writing began. Time the microphone spent without audio while armed,
+    /// such as waiting to open a headset until the meeting started, is not
+    /// time the recording lost, so the unrecovered clock restarts here.
+    public func recordingDidStart() {
+        let now = clock.monotonicSeconds
+        state.withLock { state in
+            if state.unhealthySince != nil { state.unhealthySince = now }
+        }
+    }
+
     public func start() {
+        controller.captureDidStart()
         rebuild(reason: .sessionStart, isInitial: true)
     }
 
@@ -296,6 +331,7 @@ public final class MicrophoneRecoveryCoordinator: Sendable {
             state.engineInstalled = false
         }
         controller.teardown()
+        controller.captureDidStop()
         setHealth(.idle, detail: nil)
     }
 
