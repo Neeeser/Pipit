@@ -1,0 +1,46 @@
+{
+ "recordedAt": "2026-12-07T23:04:28+00:00",
+ "commit": "e30d5baa134a7720bae5787776620c69389fc61f",
+ "uncommittedChanges": [
+  "?? Benchmarks/results/2026-12-07-cohere-transcribe-2-native/"
+ ],
+ "uncommittedDiff": "",
+ "untrackedFiles": {
+  "Benchmarks/results/2026-12-07-cohere-transcribe-2-native/engine-scores.json": "ef629b4f544e9febac09bfc6821c2cbeeb22526eb574c13aedb3801b7f707b34",
+  "Benchmarks/results/2026-12-07-cohere-transcribe-2-native/engine-timing.json": "4314b152392751f5d6702425b07f7d251e07026c29b9e62071faf2f18423979c",
+  "Benchmarks/results/2026-12-07-cohere-transcribe-2-native/engine-transcripts.json.gz": "7f65b3c5cd49dc5d4f33b1351db8418f49e88f676ebc690ce424a598d9ff863b",
+  "Benchmarks/results/2026-12-07-cohere-transcribe-2-native/pipeline-calls.json": "c31c92bfb32e9f18c627ac5168e7ecfa8afebf9b33c04d5fdc87f80b4995c9e6",
+  "Benchmarks/results/2026-12-07-cohere-transcribe-2-native/pipeline-deciding.json": "13d29888dbbdfc63c41f6269d2629479d91c139d8c93eb648fb39ed2f7f89332",
+  "Benchmarks/results/2026-12-07-cohere-transcribe-2-native/provenance.json": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+ },
+ "codeFiles": {},
+ "machine": {
+  "chip": "Apple M5 Max",
+  "memoryGB": 48,
+  "macOS": "27.2"
+ },
+ "swiftPackages": {
+  "argmax-oss-swift": "1.1.0",
+  "fluidaudio": "0.18.2",
+  "sparkle": "2.9.6",
+  "swift-argument-parser": "1.8.2"
+ },
+ "huggingFaceModels": {
+  "FluidVoice-Labs/cohere-transcribe-2.0-nano-coreml-8bit": "50e66994fb31ee6d32d3945ccde0690ecbdcb14f",
+  "FluidVoice-Labs/cohere-transcribe-2.0-coreml-8bit": null
+ },
+ "pythonPackages": {},
+ "inputs": {
+  "~/Library/Caches/pipit-bench/calls/EN2002a-laptop/remote.wav": "8b42ec2793ce88d633cee9aa8f90aa52a500a93a1a69d4fd40be29c5fdd118b4",
+  "~/Library/Caches/pipit-bench/calls/EN2002a-headphones/mic.wav": "f32f54a1fe29f89d1bef04b5147194903bcd0feaed00bd3b7276394a0474d6e1",
+  "~/Library/Caches/pipit-bench/calls/EN2002b-laptop/remote.wav": "ee9a0052a56b70f62b63754cda89fe759c40967bca4254df63828534e24b7bbe",
+  "~/Library/Caches/pipit-bench/calls/EN2002b-headphones/mic.wav": "bf8e4ba51058d019b2c99ecc16a93088cb8a9fdb4f97f954ef39ed34cd06e490",
+  "~/Library/Caches/pipit-bench/calls/EN2002d-laptop/remote.wav": "f3fe76c1266eb1278701460ab9c3c633a6de1df9de0c474528d5d68a17619632",
+  "~/Library/Caches/pipit-bench/calls/EN2002d-headphones/mic.wav": "1f7220fb43629f3ca980834d43d3070984e83034e2a02f5698bbcd9f490e9e5f",
+  "~/Library/Caches/pipit-bench/calls/IS1009a-laptop/remote.wav": "5964c1c4e45877616cf7055510d644856a6a602ca399820290054974bf4a3cee",
+  "~/Library/Caches/pipit-bench/calls/IS1009a-headphones/mic.wav": "9516a6af886ddefa11e9741539fb4a19c79120c629580790fb3d53bb1fe14e5c",
+  "~/Library/Caches/pipit-bench/synthetic/bench/calls/SYN001-laptop/remote.wav": "69c41a2ef46a5a2f76dc4766bf3df9902108840e39c731af3bd81b4291c5daa7",
+  "~/Library/Caches/pipit-bench/synthetic/bench/calls/SYN001-headphones/mic.wav": "cceb674416688f0be96bb761b972bf8123888dcfdb3b5cbcedcceb9984cf07f9",
+  "~/Library/Caches/pipit-bench/synthetic/bench/ground-truth/SYN001.mix.wav": "7f9e5f246e7e86c8100a474aad15d531019a1d894b5a172f46ccdd938839e638"
+ }
+}
