@@ -9,20 +9,24 @@ how a section gets written.
 
 ## 0.1.14
 
-<!-- One or two lines on what this release is, then rewrite the items below for the person updating. Cut fixes to things that were never released. -->
+Pipit records you and the call correctly with any headphones or microphone, and the meetings list can be grouped by day, week or meeting name.
 
 ### New
-- Group the meetings list by day, week or meeting name, with one filter menu
+- Pipit records the microphone your meeting app is using, and follows it when you switch devices during a call.
+- You can group the meetings list by day, week or meeting name from one filter menu.
 
 ### Fixes
-- Bring back a sidebar after dragging it shut, and slide the summary panel in and out
-- Stop Pipit using CPU after a call where the live transcript was open
-- Show meetings as soon as the meetings window opens, and keep clicks fast with thousands of meetings
-- Show Trim on a meeting opened from its ready notification without opening it again
-- Stop warning that a call isn't being recorded while you wait for others to speak
-- Finish Trim as soon as the meeting is cut, without waiting for the new summary
-- Keep folder tags lined up beside the faces when the sidebar is resized
-- Record your voice and the call at the right speed with Bluetooth headphones
+- Your voice is no longer missing from meetings recorded with Bluetooth headphones.
+- The other side of a call is no longer saved too fast when you wear Bluetooth headphones.
+- Pipit no longer switches Bluetooth headphones into their lower-quality call mode before you join a meeting.
+- A meeting where your microphone stopped recording now finishes with the other side's transcript instead of failing.
+- Pipit no longer keeps using CPU after a call where the live transcript was open.
+- The meetings window shows your meetings as soon as it opens and stays quick with thousands of them.
+- Pipit no longer warns that a call isn't being recorded while you wait for others to speak.
+- Trim finishes as soon as the meeting is cut, without waiting for the new summary.
+- Trim shows on a meeting you open from its ready notification.
+- A sidebar comes back after you drag it shut, and the summary panel slides in and out.
+- Folder tags stay lined up beside the faces when you resize the sidebar.
 
 ## 0.1.13
 
