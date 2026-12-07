@@ -1,0 +1,513 @@
+[
+ {
+  "engine": "cohere-2b-clean",
+  "id": "EN2002a-far-end",
+  "paired": 700,
+  "referenceWords": 991,
+  "medianOffset": 0.010000000000047748
+ },
+ {
+  "engine": "cohere-2b-clean",
+  "id": "EN2002a-mic",
+  "paired": 252,
+  "referenceWords": 312,
+  "medianOffset": 0.010000000000005116
+ },
+ {
+  "engine": "cohere-2b-clean",
+  "id": "EN2002b-far-end",
+  "paired": 710,
+  "referenceWords": 1013,
+  "medianOffset": 0.010000000000019327
+ },
+ {
+  "engine": "cohere-2b-clean",
+  "id": "EN2002b-mic",
+  "paired": 166,
+  "referenceWords": 246,
+  "medianOffset": 0.01999999999999602
+ },
+ {
+  "engine": "cohere-2b-clean",
+  "id": "EN2002d-far-end",
+  "paired": 660,
+  "referenceWords": 865,
+  "medianOffset": 0.01999999999998181
+ },
+ {
+  "engine": "cohere-2b-clean",
+  "id": "EN2002d-mic",
+  "paired": 506,
+  "referenceWords": 584,
+  "medianOffset": 0.010000000000005116
+ },
+ {
+  "engine": "cohere-2b-clean",
+  "id": "IS1009a-far-end",
+  "paired": 405,
+  "referenceWords": 524,
+  "medianOffset": 0.010000000000019327
+ },
+ {
+  "engine": "cohere-2b-clean",
+  "id": "IS1009a-mic",
+  "paired": 608,
+  "referenceWords": 699,
+  "medianOffset": 0.010000000000019327
+ },
+ {
+  "engine": "cohere-2b-clean",
+  "id": "SYN001-far-end",
+  "paired": 2320,
+  "referenceWords": 2758,
+  "medianOffset": 0.31100000000000705
+ },
+ {
+  "engine": "cohere-2b-clean",
+  "id": "SYN001-mic",
+  "paired": 862,
+  "referenceWords": 928,
+  "medianOffset": 0.35000000000002274
+ },
+ {
+  "engine": "cohere-2b-clean",
+  "id": "SYN001-room",
+  "paired": 3080,
+  "referenceWords": 3686,
+  "medianOffset": 0.3930000000000291
+ },
+ {
+  "engine": "cohere-2b",
+  "id": "EN2002a-far-end",
+  "paired": 720,
+  "referenceWords": 991,
+  "medianOffset": 0.010000000000047748
+ },
+ {
+  "engine": "cohere-2b",
+  "id": "EN2002a-mic",
+  "paired": 270,
+  "referenceWords": 312,
+  "medianOffset": 0.010000000000005116
+ },
+ {
+  "engine": "cohere-2b",
+  "id": "EN2002b-far-end",
+  "paired": 743,
+  "referenceWords": 1013,
+  "medianOffset": 0.010000000000019327
+ },
+ {
+  "engine": "cohere-2b",
+  "id": "EN2002b-mic",
+  "paired": 183,
+  "referenceWords": 246,
+  "medianOffset": 0.01999999999999602
+ },
+ {
+  "engine": "cohere-2b",
+  "id": "EN2002d-far-end",
+  "paired": 680,
+  "referenceWords": 865,
+  "medianOffset": 0.010000000000047748
+ },
+ {
+  "engine": "cohere-2b",
+  "id": "EN2002d-mic",
+  "paired": 525,
+  "referenceWords": 584,
+  "medianOffset": 0.010000000000005116
+ },
+ {
+  "engine": "cohere-2b",
+  "id": "IS1009a-far-end",
+  "paired": 426,
+  "referenceWords": 524,
+  "medianOffset": 0.010000000000019327
+ },
+ {
+  "engine": "cohere-2b",
+  "id": "IS1009a-mic",
+  "paired": 669,
+  "referenceWords": 699,
+  "medianOffset": 0.010000000000019327
+ },
+ {
+  "engine": "cohere-2b",
+  "id": "SYN001-far-end",
+  "paired": 2326,
+  "referenceWords": 2758,
+  "medianOffset": 0.31100000000000705
+ },
+ {
+  "engine": "cohere-2b",
+  "id": "SYN001-mic",
+  "paired": 862,
+  "referenceWords": 928,
+  "medianOffset": 0.35149999999998727
+ },
+ {
+  "engine": "cohere-2b",
+  "id": "SYN001-room",
+  "paired": 3089,
+  "referenceWords": 3686,
+  "medianOffset": 0.3930000000000291
+ },
+ {
+  "engine": "cohere-nano-clean",
+  "id": "EN2002a-far-end",
+  "paired": 694,
+  "referenceWords": 991,
+  "medianOffset": 0.01999999999998181
+ },
+ {
+  "engine": "cohere-nano-clean",
+  "id": "EN2002a-mic",
+  "paired": 270,
+  "referenceWords": 312,
+  "medianOffset": 0.010000000000019327
+ },
+ {
+  "engine": "cohere-nano-clean",
+  "id": "EN2002b-far-end",
+  "paired": 704,
+  "referenceWords": 1013,
+  "medianOffset": 0.010000000000019327
+ },
+ {
+  "engine": "cohere-nano-clean",
+  "id": "EN2002b-mic",
+  "paired": 177,
+  "referenceWords": 246,
+  "medianOffset": 0.01999999999999602
+ },
+ {
+  "engine": "cohere-nano-clean",
+  "id": "EN2002d-far-end",
+  "paired": 637,
+  "referenceWords": 865,
+  "medianOffset": 0.010000000000047748
+ },
+ {
+  "engine": "cohere-nano-clean",
+  "id": "EN2002d-mic",
+  "paired": 514,
+  "referenceWords": 584,
+  "medianOffset": 0.010000000000001563
+ },
+ {
+  "engine": "cohere-nano-clean",
+  "id": "IS1009a-far-end",
+  "paired": 408,
+  "referenceWords": 524,
+  "medianOffset": 0.01999999999998181
+ },
+ {
+  "engine": "cohere-nano-clean",
+  "id": "IS1009a-mic",
+  "paired": 608,
+  "referenceWords": 699,
+  "medianOffset": 0.010000000000019327
+ },
+ {
+  "engine": "cohere-nano-clean",
+  "id": "SYN001-far-end",
+  "paired": 2295,
+  "referenceWords": 2758,
+  "medianOffset": 0.3120000000000118
+ },
+ {
+  "engine": "cohere-nano-clean",
+  "id": "SYN001-mic",
+  "paired": 838,
+  "referenceWords": 928,
+  "medianOffset": 0.34899999999998954
+ },
+ {
+  "engine": "cohere-nano-clean",
+  "id": "SYN001-room",
+  "paired": 3021,
+  "referenceWords": 3686,
+  "medianOffset": 0.38999999999998636
+ },
+ {
+  "engine": "cohere-nano",
+  "id": "EN2002a-far-end",
+  "paired": 719,
+  "referenceWords": 991,
+  "medianOffset": 0.01999999999998181
+ },
+ {
+  "engine": "cohere-nano",
+  "id": "EN2002a-mic",
+  "paired": 286,
+  "referenceWords": 312,
+  "medianOffset": 0.010000000000019327
+ },
+ {
+  "engine": "cohere-nano",
+  "id": "EN2002b-far-end",
+  "paired": 747,
+  "referenceWords": 1013,
+  "medianOffset": 0.010000000000019327
+ },
+ {
+  "engine": "cohere-nano",
+  "id": "EN2002b-mic",
+  "paired": 190,
+  "referenceWords": 246,
+  "medianOffset": 0.01999999999999602
+ },
+ {
+  "engine": "cohere-nano",
+  "id": "EN2002d-far-end",
+  "paired": 664,
+  "referenceWords": 865,
+  "medianOffset": 0.010000000000047748
+ },
+ {
+  "engine": "cohere-nano",
+  "id": "EN2002d-mic",
+  "paired": 531,
+  "referenceWords": 584,
+  "medianOffset": 0.010000000000005116
+ },
+ {
+  "engine": "cohere-nano",
+  "id": "IS1009a-far-end",
+  "paired": 424,
+  "referenceWords": 524,
+  "medianOffset": 0.01999999999998181
+ },
+ {
+  "engine": "cohere-nano",
+  "id": "IS1009a-mic",
+  "paired": 669,
+  "referenceWords": 699,
+  "medianOffset": 0.010000000000019327
+ },
+ {
+  "engine": "cohere-nano",
+  "id": "SYN001-far-end",
+  "paired": 2305,
+  "referenceWords": 2758,
+  "medianOffset": 0.3120000000000118
+ },
+ {
+  "engine": "cohere-nano",
+  "id": "SYN001-mic",
+  "paired": 841,
+  "referenceWords": 928,
+  "medianOffset": 0.3509999999999991
+ },
+ {
+  "engine": "cohere-nano",
+  "id": "SYN001-room",
+  "paired": 3033,
+  "referenceWords": 3686,
+  "medianOffset": 0.3900000000000148
+ },
+ {
+  "engine": "nemotron-3.5",
+  "id": "EN2002a-far-end",
+  "paired": 696,
+  "referenceWords": 991,
+  "medianOffset": 3.09999999999998
+ },
+ {
+  "engine": "nemotron-3.5",
+  "id": "EN2002a-mic",
+  "paired": 294,
+  "referenceWords": 312,
+  "medianOffset": 0.05000000000001137
+ },
+ {
+  "engine": "nemotron-3.5",
+  "id": "EN2002b-far-end",
+  "paired": 773,
+  "referenceWords": 1013,
+  "medianOffset": 2.3799999999999955
+ },
+ {
+  "engine": "nemotron-3.5",
+  "id": "EN2002b-mic",
+  "paired": 198,
+  "referenceWords": 246,
+  "medianOffset": 0.06999999999999318
+ },
+ {
+  "engine": "nemotron-3.5",
+  "id": "EN2002d-far-end",
+  "paired": 669,
+  "referenceWords": 865,
+  "medianOffset": 0.710000000000008
+ },
+ {
+  "engine": "nemotron-3.5",
+  "id": "EN2002d-mic",
+  "paired": 515,
+  "referenceWords": 584,
+  "medianOffset": 0.060000000000002274
+ },
+ {
+  "engine": "nemotron-3.5",
+  "id": "IS1009a-far-end",
+  "paired": 352,
+  "referenceWords": 524,
+  "medianOffset": 0.08000000000002672
+ },
+ {
+  "engine": "nemotron-3.5",
+  "id": "IS1009a-mic",
+  "paired": 671,
+  "referenceWords": 699,
+  "medianOffset": 0.04999999999999716
+ },
+ {
+  "engine": "nemotron-3.5",
+  "id": "SYN001-far-end",
+  "paired": 2523,
+  "referenceWords": 2758,
+  "medianOffset": 1.5899609664129457
+ },
+ {
+  "engine": "nemotron-3.5",
+  "id": "SYN001-mic",
+  "paired": 894,
+  "referenceWords": 928,
+  "medianOffset": 0.3187631450318804
+ },
+ {
+  "engine": "nemotron-3.5",
+  "id": "SYN001-room",
+  "paired": 3232,
+  "referenceWords": 3686,
+  "medianOffset": 0.8787916870330434
+ },
+ {
+  "engine": "pipit-parakeet",
+  "id": "EN2002a-far-end",
+  "paired": 671,
+  "referenceWords": 991,
+  "medianOffset": 0.0800000000000125
+ },
+ {
+  "engine": "pipit-parakeet",
+  "id": "EN2002a-mic",
+  "paired": 289,
+  "referenceWords": 312,
+  "medianOffset": 0.09000000000000341
+ },
+ {
+  "engine": "pipit-parakeet",
+  "id": "EN2002b-far-end",
+  "paired": 719,
+  "referenceWords": 1013,
+  "medianOffset": 0.07999999999998408
+ },
+ {
+  "engine": "pipit-parakeet",
+  "id": "EN2002b-mic",
+  "paired": 207,
+  "referenceWords": 246,
+  "medianOffset": 0.08999999999997499
+ },
+ {
+  "engine": "pipit-parakeet",
+  "id": "EN2002d-far-end",
+  "paired": 635,
+  "referenceWords": 865,
+  "medianOffset": 0.09000000000000341
+ },
+ {
+  "engine": "pipit-parakeet",
+  "id": "EN2002d-mic",
+  "paired": 495,
+  "referenceWords": 584,
+  "medianOffset": 0.0799999999999983
+ },
+ {
+  "engine": "pipit-parakeet",
+  "id": "IS1009a-far-end",
+  "paired": 403,
+  "referenceWords": 524,
+  "medianOffset": 0.0799999999999983
+ },
+ {
+  "engine": "pipit-parakeet",
+  "id": "IS1009a-mic",
+  "paired": 647,
+  "referenceWords": 699,
+  "medianOffset": 0.06999999999999318
+ },
+ {
+  "engine": "pipit-parakeet",
+  "id": "SYN001-far-end",
+  "paired": 2371,
+  "referenceWords": 2758,
+  "medianOffset": 0.29099999999994
+ },
+ {
+  "engine": "pipit-parakeet",
+  "id": "SYN001-mic",
+  "paired": 856,
+  "referenceWords": 928,
+  "medianOffset": 0.3009999999999309
+ },
+ {
+  "engine": "pipit-parakeet",
+  "id": "SYN001-room",
+  "paired": 3178,
+  "referenceWords": 3686,
+  "medianOffset": 0.3360000000000056
+ },
+ {
+  "engine": "pipit-whisper",
+  "id": "EN2002a-mic",
+  "paired": 247,
+  "referenceWords": 312,
+  "medianOffset": 0.059995117187497726
+ },
+ {
+  "engine": "pipit-whisper",
+  "id": "EN2002b-mic",
+  "paired": 187,
+  "referenceWords": 246,
+  "medianOffset": 0.08999450683595
+ },
+ {
+  "engine": "pipit-whisper",
+  "id": "EN2002d-mic",
+  "paired": 462,
+  "referenceWords": 584,
+  "medianOffset": 0.05000854492189433
+ },
+ {
+  "engine": "pipit-whisper",
+  "id": "IS1009a-far-end",
+  "paired": 370,
+  "referenceWords": 524,
+  "medianOffset": 0.08999958038329581
+ },
+ {
+  "engine": "pipit-whisper",
+  "id": "IS1009a-mic",
+  "paired": 614,
+  "referenceWords": 699,
+  "medianOffset": 0.07998962402342613
+ },
+ {
+  "engine": "pipit-whisper",
+  "id": "SYN001-far-end",
+  "paired": 2300,
+  "referenceWords": 2758,
+  "medianOffset": 0.2879920654296768
+ },
+ {
+  "engine": "pipit-whisper",
+  "id": "SYN001-mic",
+  "paired": 817,
+  "referenceWords": 928,
+  "medianOffset": 0.2869999999999777
+ }
+]

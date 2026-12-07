@@ -1,9 +1,10 @@
 """Run an mlx-audio speech engine on every input in inputs.json.
 
     .venv-stt/bin/python run_mlx_engine.py qwen3-asr|granite-5-2b|granite-470m|nemotron-3.5
+    .venv-stt/bin/python run_mlx_engine.py cohere-2b|cohere-2b-clean|cohere-nano|cohere-nano-clean
 
-Writes out/<engine>.json (input id -> segments, processing seconds, peak memory)
-and prints one line per track to progress.log for the heartbeat. Inputs already
+Writes out/<engine>.json (input id -> segments, word timings when the engine
+gives them, processing seconds, peak memory) and the model load time, and prints one line per track to progress.log for the heartbeat. Inputs already
 done are skipped, so a killed run resumes.
 """
 
@@ -31,6 +32,17 @@ ENGINES = {
     "nemotron-3.5": {"model": "nvidia/NVIDIA-Nemotron-3.5-Transcribe-30B-A4B-NVFP4", "chunk": None,
                      "kwargs": {"task": "asr", "prompt": VERBATIM, "word_timestamps": True,
                                 "max_tokens": 65536}},
+    # Cohere Transcribe 2 cuts its own 35 s windows at quiet points and times
+    # words with its own heads. "verbatim" keeps fillers and repetitions,
+    # "clean" drops them.
+    "cohere-2b": {"model": "CohereLabs/cohere-transcribe-2.0", "chunk": None,
+                  "kwargs": {"language": "en", "transcript_mode": "verbatim", "word_timestamps": True}},
+    "cohere-2b-clean": {"model": "CohereLabs/cohere-transcribe-2.0", "chunk": None,
+                        "kwargs": {"language": "en", "transcript_mode": "clean", "word_timestamps": True}},
+    "cohere-nano": {"model": "CohereLabs/cohere-transcribe-2.0-nano", "chunk": None,
+                    "kwargs": {"language": "en", "transcript_mode": "verbatim", "word_timestamps": True}},
+    "cohere-nano-clean": {"model": "CohereLabs/cohere-transcribe-2.0-nano", "chunk": None,
+                          "kwargs": {"language": "en", "transcript_mode": "clean", "word_timestamps": True}},
 }
 RATE = 16000
 
@@ -46,6 +58,13 @@ def segments_of(result, offset: float, seconds: float) -> list[dict]:
     if not found and (result.text or "").strip():
         found.append({"start": offset, "end": offset + seconds, "text": result.text})
     return found
+
+
+def words_of(result) -> list[dict]:
+    """Word timings from segments that carry them, in recording seconds."""
+    return [{"start": float(w["start"]), "end": float(w["end"]), "text": w["word"]}
+            for s in getattr(result, "segments", None) or [] if isinstance(s, dict)
+            for w in s.get("words") or []]
 
 
 def chunks(audio: np.ndarray, seconds: float) -> list[tuple[np.ndarray, float]]:
@@ -70,7 +89,9 @@ def main() -> None:
     out_path.parent.mkdir(exist_ok=True)
     done = json.loads(out_path.read_text()) if out_path.exists() else {}
     log = open(RUN / "progress.log", "a")
+    started = time.monotonic()
     model = load(spec["model"])
+    load_seconds = time.monotonic() - started
     for item in json.loads((RUN / "inputs.json").read_text()):
         if item["id"] in done:
             continue
@@ -78,7 +99,7 @@ def main() -> None:
         started = time.monotonic()
         audio, rate = soundfile.read(item["wav"], dtype="float32")
         assert rate == RATE
-        segments = []
+        segments, words = [], []
         if spec["chunk"]:
             for piece, offset in chunks(audio, spec["chunk"]):
                 result = model.generate(mx.array(piece), **spec["kwargs"])
@@ -86,9 +107,13 @@ def main() -> None:
         else:
             result = model.generate(item["wav"], **spec["kwargs"])
             segments = segments_of(result, 0.0, item["seconds"])
+            words = words_of(result)
         elapsed = time.monotonic() - started
         peak = mx.get_peak_memory() / 2**30
-        done[item["id"]] = {"segments": segments, "processingSeconds": elapsed, "peakGB": round(peak, 2)}
+        done[item["id"]] = {"segments": segments, "processingSeconds": elapsed, "peakGB": round(peak, 2),
+                            "loadSeconds": round(load_seconds, 2)}
+        if words:
+            done[item["id"]]["words"] = words
         out_path.write_text(json.dumps(done))
         line = "DONE %s %s %d segments %.0f s peak %.1f GB" % (name, item["id"], len(segments), elapsed, peak)
         print(line, flush=True)

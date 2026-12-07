@@ -1,6 +1,7 @@
-# Engines run through mlx-audio on Apple silicon. Versions are the ones measured
-# in Benchmarks/results/2026-11-22-engines-and-synthetic-pilot.
-mlx==0.32.4
-mlx-audio==0.6.7
+# Engines run through mlx-audio on Apple silicon. 0.6.10 is the first release
+# with Cohere Transcribe 2. Each run in Benchmarks/results records the versions
+# it measured in its provenance.json.
+mlx==0.32.5
+mlx-audio==0.6.10
 numpy
 soundfile
