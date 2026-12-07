@@ -59,16 +59,22 @@ public struct SegmentRateEvidence: Sendable, Equatable {
     /// Host times at which the track's source was restarted. An interval a
     /// restart falls inside may have lost audio without leaving a mark.
     public var restartHostTimes: [Double]
+    /// Host times at which the writer filled a stall with silence, up to its
+    /// cap. A stall longer than the cap leaves fewer frames than host seconds,
+    /// so the boundary measurement reads as a slower rate. Fills shorter than
+    /// the cap lose nothing and do not belong here.
+    public var gapFilledHostTimes: [Double]
 
     public init(
         labelRate: Double, frameCount: Int64?, anchors: [TimingAnchor],
-        trustsUnstandardRates: Bool, restartHostTimes: [Double] = []
+        trustsUnstandardRates: Bool, restartHostTimes: [Double] = [], gapFilledHostTimes: [Double] = []
     ) {
         self.labelRate = labelRate
         self.frameCount = frameCount
         self.anchors = anchors
         self.trustsUnstandardRates = trustsUnstandardRates
         self.restartHostTimes = restartHostTimes
+        self.gapFilledHostTimes = gapFilledHostTimes
     }
 }
 
@@ -98,6 +104,15 @@ public enum SampleRateRegions {
 
     /// Shorter than this, packet timing jitter is a large share of the measurement.
     public static let minimumIntervalSeconds = 2.0
+
+    /// How close to either end of a boundary-measured interval a restart spoils
+    /// it. A restart a moment before or after a segment boundary has lost the
+    /// audio around that boundary without leaving a mark.
+    public static let eventMargin = 2.0
+
+    /// A silence fill at least this long reached the writer's smallest cap, so
+    /// the stall it covers may have been longer than the frames written for it.
+    public static let cappedFillSeconds = 5.0
 
     public static func snap(_ measured: Double) -> Double? {
         guard measured > 0 else { return nil }
@@ -135,6 +150,9 @@ public enum SampleRateRegions {
         var measured: Double?
         var hostSeconds: Double
         var rate: Double?
+        /// Left unmeasured because a stall or restart spoils it. Another
+        /// segment's rate says nothing about it, so the label stands.
+        var labelOnly = false
     }
 
     /// The rate regions of each segment, in the order given, which is one
@@ -191,6 +209,10 @@ public enum SampleRateRegions {
         // it did not change. Anything else is taken at its label.
         for position in intervals.indices where intervals[position].rate == nil {
             let label = intervals[position].label
+            if intervals[position].labelOnly {
+                intervals[position].rate = label
+                continue
+            }
             let previous = intervals[..<position].last { $0.rate != nil }
             let following = intervals[(position + 1)...].first { $0.rate != nil }
             let neighbour =
@@ -223,7 +245,17 @@ public enum SampleRateRegions {
             let frames = b.frame - a.frame
             let seconds = b.hostTime - a.hostTime
             var measured: Double?
-            if frames > 0, seconds >= minimumIntervalSeconds, !b.interrupted,
+            // Two segment starts from an old manifest span everything between,
+            // so a stall or restart near or inside them can hide lost audio.
+            let spoiled =
+                !evidence.trustsUnstandardRates
+                && (evidence.gapFilledHostTimes.contains {
+                    $0 > a.hostTime - eventMargin && $0 < b.hostTime + eventMargin
+                }
+                    || evidence.restartHostTimes.contains {
+                        abs($0 - a.hostTime) < eventMargin || abs($0 - b.hostTime) < eventMargin
+                    })
+            if frames > 0, seconds >= minimumIntervalSeconds, !b.interrupted, !spoiled,
                 !evidence.restartHostTimes.contains(where: { $0 > a.hostTime && $0 < b.hostTime })
             {
                 measured = Double(frames) / seconds
@@ -232,7 +264,7 @@ public enum SampleRateRegions {
                 Interval(
                     segment: segment, start: a.frame, end: b.frame, label: evidence.labelRate,
                     trusted: evidence.trustsUnstandardRates, measured: measured, hostSeconds: seconds,
-                    rate: nil
+                    rate: nil, labelOnly: spoiled
                 ))
         }
         guard !result.isEmpty else {
