@@ -221,6 +221,10 @@ public final class ProcessingJobLock: Sendable {
     /// before it does.
     public var isBusy: Bool { state.withLock { $0.busy } }
 
+    /// How many callers are parked in `acquire()`, so a test can tell a job
+    /// has queued instead of sleeping and hoping it has.
+    var waitingCount: Int { state.withLock { $0.waiting.count } }
+
     public func acquire() async {
         let taken = state.withLock { state -> Bool in
             guard !state.busy else { return false }

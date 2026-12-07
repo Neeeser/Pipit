@@ -46,6 +46,15 @@ fi
 if [ "${PIPIT_WARNINGS_AS_ERRORS:-0}" = "1" ]; then
     PIPIT_SWIFT_FLAGS+=(-Xswiftc -warnings-as-errors)
 fi
+# --- Optimised test build ------------------------------------------------------
+# CI sets PIPIT_OPTIMIZE=1 on the job that runs the suites tagged .slow. They
+# run the echo cancellers and the processing pipeline over seconds of audio,
+# which unoptimised took about 17 minutes on a CI runner, and optimised about a
+# third of that. The build stays a debug build, so @testable imports still
+# work; `assert` is compiled out, as it is in a release.
+if [ "${PIPIT_OPTIMIZE:-0}" = "1" ]; then
+    PIPIT_SWIFT_FLAGS+=(-Xswiftc -O -Xcc -O2 -Xcxx -O2)
+fi
 
 # --- 1. Manifest linking -----------------------------------------------------
 if swift package --package-path "$REPO_ROOT" dump-package >/dev/null 2>&1; then

@@ -16,35 +16,79 @@ permissions:
 
 concurrency:
   group: ci-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' && inputs.notarize && 'notarized' || 'verify' }}
-  cancel-in-progress: true
+  # A pull request only needs its newest commit tested. Main keeps each run,
+  # queued one after another: the release workflow and the release-commit
+  # shortcut in scripts/ci-plan.sh read the result of every merged commit.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # One macOS job checks a pull request: lint, the project file, one debug
-  # build and the tests not tagged .slow (see scripts/slow-suites.sh). A push
-  # to main runs every test, and a second job builds the Xcode project and the
-  # release bundle. The release workflow reads the "Build and test" check on
-  # the commit it releases, so on main that check covers every test.
-  build-and-test:
-    name: Build and test
+  # Pull requests run the tests not tagged .slow (see scripts/slow-suites.sh).
+  # A push to main, or a run started by hand, runs every test, split across
+  # parallel jobs, and builds the Xcode project and the release bundle. The
+  # "Build and test" job passes only when every test job passed, and the
+  # release workflow reads that check on the commit it releases.
+  #
+  # Every macOS job runs on macOS 26 with the newest released Xcode, the same
+  # runner and toolchain the release is built with. No job runs on macOS 15,
+  # the oldest system Pipit supports, so a break that shows only there is
+  # found by testing on a macOS 15 Mac by hand.
+  plan:
+    name: Plan the tests
     if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.notarize) }}
-    # A pull request runs on macOS 26, the system most people run, where
-    # controls are wider than on 15 and a layout that fits on 15 can clip.
-    # Main runs on macOS 15, the oldest system Pipit supports, so every merged
-    # change is tested on both.
-    runs-on: ${{ github.event_name == 'pull_request' && 'macos-26' || 'macos-15' }}
-    # A push to main runs every test, about 40 minutes on a hosted runner and
-    # past 45 on a slow one, with no test failing.
-    timeout-minutes: 90
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+      reason: ${{ steps.plan.outputs.reason }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The commit and its first parent, to tell a release commit apart.
+          fetch-depth: 2
+      - name: Choose the test jobs
+        id: plan
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          GH_TOKEN: ${{ github.token }}
+        run: ./scripts/ci-plan.sh
+
+  test:
+    name: Test (${{ matrix.part }})
+    needs: plan
+    runs-on: macos-26
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.matrix) }}
     env:
       # Every swift build and the test run compile with -warnings-as-errors.
       # scripts/spm-env.sh reads this variable. A local build leaves it unset.
       PIPIT_WARNINGS_AS_ERRORS: '1'
+      # The slow suites build optimised; see scripts/spm-env.sh.
+      PIPIT_OPTIMIZE: ${{ matrix.optimize }}
     steps:
       - uses: actions/checkout@v7
 
       - uses: ./.github/actions/select-xcode
 
+      - name: Restore the package checkouts
+        # The dependency sources and binary artifacts, so a job skips cloning
+        # them. Compiled objects are left out on purpose: SwiftPM's native
+        # build system compares each input's inode, which a cache restore
+        # changes, so a restored .build compiles everything again anyway.
+        if: matrix.tests != ''
+        uses: actions/cache@v6
+        with:
+          path: |
+            .build/checkouts
+            .build/repositories
+            .build/artifacts
+            .build/workspace-state.json
+          key: spm-checkouts-${{ hashFiles('Package.resolved') }}
+
       - name: Install SwiftLint and XcodeGen
+        if: matrix.tests == '' || matrix.part == 'fast'
         run: brew install swiftlint xcodegen
 
       - name: Show toolchain
@@ -52,23 +96,29 @@ jobs:
         # read against the exact tool versions that produced it.
         run: |
           swift --version
-          xcodebuild -version || true
-          swift format --version
-          swiftlint version
-          xcodegen --version
+          xcodebuild -version
+          if command -v swiftlint >/dev/null; then
+            swift format --version
+            swiftlint version
+            xcodegen --version
+          fi
 
       - name: Lint
         # Style and defect rules. It fails on any file that has not been run
         # through scripts/format.sh, and on a SwiftLint error.
+        if: matrix.tests == '' || matrix.part == 'fast'
         run: ./scripts/lint.sh
 
-      - name: Self-test the release scripts
-        # The version label, the version bump and the release notes extraction
-        # each check themselves against a table of cases.
+      - name: Self-test the release and CI scripts
+        # The version label, the version bump, the release notes extraction
+        # and the release-commit rule each check themselves against a table
+        # of cases.
+        if: matrix.tests == '' || matrix.part == 'fast'
         run: |
           ./scripts/app-version.sh --self-test
           ./scripts/bump-version.sh --self-test
           ./scripts/release-notes.sh --self-test
+          ./scripts/ci-plan.sh --self-test
 
       - name: Check the Xcode project matches project.yml
         # project.yml is the source. A hand edit in Xcode that is not mirrored
@@ -78,6 +128,7 @@ jobs:
         # directory and derives its identifier from that name, so a clone not
         # named Pipit differs on those two lines alone. Both sides get that
         # name and identifier replaced with fixed text before the comparison.
+        if: matrix.tests == '' || matrix.part == 'fast'
         run: |
           committed="$(mktemp)"
           git show HEAD:Pipit.xcodeproj/project.pbxproj >"$committed"
@@ -98,27 +149,52 @@ jobs:
           }
           diff -u <(normalise "$committed") <(normalise Pipit.xcodeproj/project.pbxproj)
 
-      - name: Run the tests
-        # A pull request runs everything except the suites tagged .slow, which
-        # run the echo canceller and the processing pipeline over seconds of
-        # audio, draw whole windows to check that they lay out, or score a
-        # whole benchmark transcript. Main runs them all. Live OpenAI tests are skipped in both: they need a key, and
-        # CI must not spend money or depend on a network service.
-        env:
-          EVENT: ${{ github.event_name }}
+      - name: Build the tests
+        # A step of its own so the log shows how long the build takes apart
+        # from the run.
+        if: matrix.tests != ''
         run: |
-          if [ "$EVENT" = pull_request ]; then
-            ./scripts/test.sh --fast
-          else
-            ./scripts/test.sh
-          fi
+          source scripts/spm-env.sh
+          swift build --build-tests "${PIPIT_SWIFT_FLAGS[@]+"${PIPIT_SWIFT_FLAGS[@]}"}"
+
+      - name: Run the tests
+        # Live OpenAI and live device tests are skipped: they need a key or
+        # hardware, and CI must not spend money or depend on a network
+        # service.
+        if: matrix.tests != ''
+        env:
+          TESTS: ${{ matrix.tests }}
+        run: |
+          set -f
+          # shellcheck disable=SC2086 # TESTS holds several arguments.
+          ./scripts/test.sh $TESTS
+
+  build-and-test:
+    # The required check, and the one the release workflow looks for. It
+    # stands for every test job, so it fails when any of them failed.
+    name: Build and test
+    needs: [plan, test]
+    if: ${{ !cancelled() && !(github.event_name == 'workflow_dispatch' && inputs.notarize) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every test job passed
+        env:
+          PLAN: ${{ needs.plan.result }}
+          TESTS: ${{ needs.test.result }}
+          REASON: ${{ needs.plan.outputs.reason }}
+        run: |
+          echo "plan: $REASON"
+          echo "plan job: $PLAN, test jobs: $TESTS"
+          test "$PLAN" = success
+          test "$TESTS" = success
 
   package:
     name: Package the app
     # The release workflow builds, checks and signs the bundle again before it
     # tags, so this runs after merge rather than on every pull request.
     if: ${{ github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && !inputs.notarize) }}
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 45
     env:
       PIPIT_WARNINGS_AS_ERRORS: '1'
@@ -170,13 +246,13 @@ jobs:
       - name: Archive and check the debug symbols
         # The release workflow attaches these to every release. Running the
         # same script here means a change that leaves a release without
-        # symbols that match its binaries fails on the pull request instead.
+        # symbols that match its binaries fails after merge, before a release.
         run: ./scripts/archive-dsyms.sh
 
   notarized-test:
     name: Notarized test app
     if: github.event_name == 'workflow_dispatch' && inputs.notarize
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
@@ -281,3 +357,31 @@ jobs:
             echo "audio files must not be committed" >&2
             exit 1
           fi
+
+  report-main:
+    name: Report the result on main
+    # Pull requests run fewer tests than main, so main can fail while every
+    # pull request passes. This keeps one issue open while CI fails on main
+    # and closes it when CI passes again. A failure here does not fail the
+    # run, which the release workflow waits on.
+    needs: [plan, build-and-test, package, extension, hygiene]
+    if: ${{ always() && github.event_name == 'push' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Open, update or close the issue
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "job results: $RESULTS"
+          case " $RESULTS " in
+            *" cancelled "*) echo "a job was cancelled; nothing to report" ;;
+            *" failure "*) ./scripts/report-main-status.sh fail "CI is failing on main" ;;
+            *) ./scripts/report-main-status.sh pass "CI is failing on main" ;;
+          esac

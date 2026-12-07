@@ -1935,11 +1935,12 @@ private final class ConcurrencyProbeBackend: AIBackend, @unchecked Sendable {
             requestCount += 1
             peakInFlight = max(peakInFlight, inFlight)
         }
-        // Wait briefly for a companion request; a sequential caller times out
-        // here with peakInFlight stuck at 1.
-        for _ in 0..<100 {
-            let overlapped = lock.withLock { peakInFlight >= 2 }
-            if overlapped { break }
+        // Wait for a companion request; a sequential caller times out here
+        // with peakInFlight stuck at 1. The deadline is clock time, generous
+        // for a slow machine exporting the next chunk, and only a sequential
+        // pipeline ever waits it out.
+        let deadline = ContinuousClock.now + .seconds(15)
+        while !lock.withLock({ peakInFlight >= 2 }), ContinuousClock.now < deadline {
             try? await Task.sleep(nanoseconds: 10_000_000)
         }
         lock.withLock { inFlight -= 1 }
