@@ -3,6 +3,18 @@
     <channel>
         <title>Pipit</title>
         <item>
+            <title>0.1.14</title>
+            <pubDate>Mon, 07 Dec 2026 23:57:38 +0000</pubDate>
+            <link>https://github.com/Neeeser/Pipit/releases</link>
+            <sparkle:channel>beta</sparkle:channel>
+            <sparkle:releaseNotesLink>https://github.com/Neeeser/Pipit/releases/tag/v0.1.14</sparkle:releaseNotesLink>
+            <sparkle:version>524</sparkle:version>
+            <sparkle:shortVersionString>0.1.14</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <enclosure url="https://github.com/Neeeser/Pipit/releases/download/v0.1.14/Pipit-0.1.14.zip" length="67045796" type="application/octet-stream" sparkle:edSignature="N0UOi0tyEFbyv5+Dt0dN75aGkb8woTp0P2IH3srkBeZc+T0PxifHgth8c/fK3fDt99+oD7T1DtMW+mDbYHuiDA=="/>
+        </item>
+        <item>
             <title>0.1.13</title>
             <pubDate>Mon, 23 Nov 2026 23:35:21 +0000</pubDate>
             <link>https://github.com/Neeeser/Pipit/releases</link>
@@ -25,18 +37,6 @@
             <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
             <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
             <enclosure url="https://github.com/Neeeser/Pipit/releases/download/v0.1.12/Pipit-0.1.12.zip" length="66089504" type="application/octet-stream" sparkle:edSignature="kHvqURvi6N3uvodKcPiOm0sWWRTjyl+Sr1lVEhZp+PB/Jd8YA47z2JijmG6NHRq1LC97nUNnXrX/6mrcSzfrCw=="/>
-        </item>
-        <item>
-            <title>0.1.11</title>
-            <pubDate>Fri, 06 Nov 2026 21:21:48 +0000</pubDate>
-            <link>https://github.com/Neeeser/Pipit/releases</link>
-            <sparkle:channel>beta</sparkle:channel>
-            <sparkle:releaseNotesLink>https://github.com/Neeeser/Pipit/releases/tag/v0.1.11</sparkle:releaseNotesLink>
-            <sparkle:version>465</sparkle:version>
-            <sparkle:shortVersionString>0.1.11</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
-            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <enclosure url="https://github.com/Neeeser/Pipit/releases/download/v0.1.11/Pipit-0.1.11.zip" length="65869100" type="application/octet-stream" sparkle:edSignature="sznHAxSqx5aLA6l3sKOCr3gncCHUnSCBqGihyg4Rc4FiLN2GC01L/3uqdxAJlkrmCWXgJkXjyCe/c72QE15vBA=="/>
         </item>
     </channel>
 </rss>
