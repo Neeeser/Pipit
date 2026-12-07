@@ -17,6 +17,10 @@ set -euo pipefail
 
 NAME="Pipit Development"
 KEYCHAIN="$HOME/Library/Keychains/login.keychain-db"
+# The system LibreSSL, not whichever openssl is first on PATH. OpenSSL 3 (from
+# Homebrew or conda) writes PKCS12 files with algorithms `security import`
+# cannot read, and the import fails with "MAC verification failed".
+OPENSSL=/usr/bin/openssl
 
 if security find-identity -v -p codesigning 2>/dev/null | grep -q "\"$NAME\""; then
     echo "==> \"$NAME\" is already in the login keychain"
@@ -27,13 +31,13 @@ WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
 echo "==> generating the certificate"
-openssl req -x509 -newkey rsa:2048 -sha256 -days 3650 -nodes \
+"$OPENSSL" req -x509 -newkey rsa:2048 -sha256 -days 3650 -nodes \
     -keyout "$WORK/key.pem" -out "$WORK/cert.pem" \
     -subj "/CN=$NAME" \
     -addext "keyUsage=critical,digitalSignature" \
     -addext "extendedKeyUsage=critical,codeSigning" \
     -addext "basicConstraints=critical,CA:false"
-openssl pkcs12 -export -inkey "$WORK/key.pem" -in "$WORK/cert.pem" \
+"$OPENSSL" pkcs12 -export -inkey "$WORK/key.pem" -in "$WORK/cert.pem" \
     -out "$WORK/identity.p12" -passout pass:pipit -name "$NAME"
 
 echo "==> importing it into the login keychain"
