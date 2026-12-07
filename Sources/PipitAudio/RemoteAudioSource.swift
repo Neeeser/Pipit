@@ -22,6 +22,14 @@ public final class RemoteAudioSource: ProcessTapController, Sendable {
         var format: AVAudioFormat?
         var tapUUID = UUID()
         var formatListener: AudioObjectPropertyListenerBlock?
+        var rateListener: AudioObjectPropertyListenerBlock?
+        /// Binds in a row whose IOProc never ran. Picks the next bind's clock:
+        /// a tap-only aggregate that never ticks is retried clocked by the
+        /// default output, and the other way round.
+        var bindsWithoutCallback = 0
+        /// Host time the current bind started, so a bind torn down before it
+        /// could have ticked does not count as one that never did.
+        var boundAt: Double = 0
     }
 
     private let state = LockedBox(State())
@@ -58,20 +66,35 @@ public final class RemoteAudioSource: ProcessTapController, Sendable {
     }
 
     public func teardown() {
-        let removed = state.withLock {
-            state -> (AudioObjectID, AudioObjectID, AudioDeviceIOProcID?, AudioObjectPropertyListenerBlock?) in
-            let values = (state.aggregateID, state.tapID, state.ioProcID, state.formatListener)
+        let delivered = firstCallbackBox.withLock { $0 != nil }
+        let removed = state.withLock { state -> Removed in
+            let values = Removed(
+                aggregateID: state.aggregateID, tapID: state.tapID, ioProcID: state.ioProcID,
+                formatListener: state.formatListener, rateListener: state.rateListener
+            )
+            if state.aggregateID != 0 {
+                if delivered {
+                    state.bindsWithoutCallback = 0
+                } else if HostTime.now - state.boundAt >= Self.minimumBindSecondsToJudge {
+                    state.bindsWithoutCallback += 1
+                }
+            }
             state.aggregateID = 0
             state.tapID = 0
             state.ioProcID = nil
             state.format = nil
             state.formatListener = nil
+            state.rateListener = nil
             return values
         }
-        let (aggregateID, tapID, ioProcID, formatListener) = removed
-        if let formatListener, tapID != 0 {
+        let (aggregateID, tapID, ioProcID) = (removed.aggregateID, removed.tapID, removed.ioProcID)
+        if let formatListener = removed.formatListener, tapID != 0 {
             var address = CoreAudioSystem.address(kAudioTapPropertyFormat)
             AudioObjectRemovePropertyListenerBlock(tapID, &address, nil, formatListener)
+        }
+        if let rateListener = removed.rateListener, aggregateID != 0 {
+            var address = CoreAudioSystem.address(kAudioDevicePropertyNominalSampleRate)
+            AudioObjectRemovePropertyListenerBlock(aggregateID, &address, nil, rateListener)
         }
         if let ioProcID, aggregateID != 0 {
             AudioDeviceStop(aggregateID, ioProcID)
@@ -82,6 +105,14 @@ public final class RemoteAudioSource: ProcessTapController, Sendable {
         // After the IOProc is gone, so a callback already running cannot write
         // this bind's reading back over the cleared box.
         firstCallbackBox.withLock { $0 = nil }
+    }
+
+    private struct Removed {
+        let aggregateID: AudioObjectID
+        let tapID: AudioObjectID
+        let ioProcID: AudioDeviceIOProcID?
+        let formatListener: AudioObjectPropertyListenerBlock?
+        let rateListener: AudioObjectPropertyListenerBlock?
     }
 
     public func firstCallback() -> TapCallbackReading? {
@@ -119,35 +150,11 @@ public final class RemoteAudioSource: ProcessTapController, Sendable {
             AudioHardwareDestroyProcessTap(tapID)
             throw CaptureError.tapFormatUnavailable
         }
-        guard
-            let format = CaptureFormat.make(
-                sampleRate: streamDescription.mSampleRate,
-                channelCount: Int(streamDescription.mChannelsPerFrame)
-            )
-        else {
-            AudioHardwareDestroyProcessTap(tapID)
-            throw CaptureError.tapFormatUnavailable
-        }
-
-        var aggregateDescription: [String: Any] = [
-            kAudioAggregateDeviceNameKey: "Pipit Capture",
-            kAudioAggregateDeviceUIDKey: "com.pipit.aggregate.\(uuid.uuidString)",
-            kAudioAggregateDeviceIsPrivateKey: true,
-            kAudioAggregateDeviceIsStackedKey: false,
-            kAudioAggregateDeviceTapAutoStartKey: true,
-            kAudioAggregateDeviceSubDeviceListKey: [[String: Any]](),
-            kAudioAggregateDeviceTapListKey: [
-                [
-                    kAudioSubTapUIDKey: uuid.uuidString,
-                    kAudioSubTapDriftCompensationKey: true,
-                ]
-            ],
-        ]
-        if let outputUID = CoreAudioSystem.defaultOutputDeviceUID() {
-            aggregateDescription[kAudioAggregateDeviceMainSubDeviceKey] = outputUID
-            aggregateDescription[kAudioAggregateDeviceSubDeviceListKey] = [[kAudioSubDeviceUIDKey: outputUID]]
-        }
-
+        let clock = Self.clock(afterBindsWithoutCallback: state.withLock { $0.bindsWithoutCallback })
+        let aggregateDescription = Self.aggregateDescription(
+            tapUUID: uuid, clock: clock,
+            outputUID: clock == .defaultOutput ? CoreAudioSystem.defaultOutputDeviceUID() : nil
+        )
         var aggregateID: AudioObjectID = 0
         let aggregateStatus = AudioHardwareCreateAggregateDevice(
             aggregateDescription as CFDictionary, &aggregateID
@@ -155,6 +162,25 @@ public final class RemoteAudioSource: ProcessTapController, Sendable {
         guard aggregateStatus == noErr, aggregateID != 0 else {
             AudioHardwareDestroyProcessTap(tapID)
             throw CaptureError.aggregateDeviceCreationFailed(status: aggregateStatus)
+        }
+
+        // Buffers arrive at the aggregate's rate, which is the rate of whatever
+        // clocks it. The tap's reported format is not that rate: with the
+        // default output as clock it stayed at 48 kHz while a Bluetooth headset
+        // ran the aggregate at 16 kHz, and the call was saved three times too
+        // fast.
+        let labelRate = Self.labelRate(
+            aggregateNominalRate: CoreAudioSystem.deviceSampleRate(aggregateID),
+            tapFormatRate: streamDescription.mSampleRate
+        )
+        guard
+            let format = CaptureFormat.make(
+                sampleRate: labelRate, channelCount: Int(streamDescription.mChannelsPerFrame)
+            )
+        else {
+            AudioHardwareDestroyAggregateDevice(aggregateID)
+            AudioHardwareDestroyProcessTap(tapID)
+            throw CaptureError.tapFormatUnavailable
         }
 
         // The tap's buffer is read from the final index, inferred from one Mac
@@ -240,13 +266,19 @@ public final class RemoteAudioSource: ProcessTapController, Sendable {
             throw CaptureError.ioProcCreationFailed(status: startStatus)
         }
 
-        // A tap whose format changes keeps delivering buffers that would be
+        // A source whose rate changes keeps delivering buffers that would be
         // written under the old label, at the wrong rate, with nothing in the
-        // health model able to notice.
+        // health model able to notice. The aggregate's nominal rate is the one
+        // that moves (measured: it fired at every headset profile switch while
+        // the tap's format listener never did); the tap's format is watched too
+        // for a channel-count change.
         let notifyFormatChanged = onFormatChanged
         let listener: AudioObjectPropertyListenerBlock = { _, _ in notifyFormatChanged() }
         var formatAddressForListener = CoreAudioSystem.address(kAudioTapPropertyFormat)
         AudioObjectAddPropertyListenerBlock(tapID, &formatAddressForListener, nil, listener)
+        let rateListener: AudioObjectPropertyListenerBlock = { _, _ in notifyFormatChanged() }
+        var rateAddress = CoreAudioSystem.address(kAudioDevicePropertyNominalSampleRate)
+        AudioObjectAddPropertyListenerBlock(aggregateID, &rateAddress, nil, rateListener)
 
         state.withLock { state in
             state.tapID = tapID
@@ -255,18 +287,64 @@ public final class RemoteAudioSource: ProcessTapController, Sendable {
             state.format = format
             state.tapUUID = uuid
             state.formatListener = listener
+            state.rateListener = rateListener
+            state.boundAt = HostTime.now
         }
 
         return RemoteTapBinding(
             format: AudioFormatDescriptor(
                 sampleRate: format.sampleRate, channelCount: Int(format.channelCount)
             ),
+            clock: clock,
             streamCount: streamCount,
             tapStreamIndex: tapStreamIndex
         )
     }
 
     public var activeFormat: AVAudioFormat? { state.withLock { $0.format } }
+
+    /// A bind shorter than this says nothing about whether its layout ticks.
+    static let minimumBindSecondsToJudge = 1.0
+
+    /// Tap-only first; after a bind whose IOProc never ran, alternate, so a
+    /// machine where one layout does not tick still records through the other.
+    static func clock(afterBindsWithoutCallback count: Int) -> TapClock {
+        count % 2 == 0 ? .tapOnly : .defaultOutput
+    }
+
+    /// The rate buffers are written under: the aggregate's own nominal rate,
+    /// which is the rate its IOProc runs at. The tap's format is used only when
+    /// the aggregate does not report one.
+    static func labelRate(aggregateNominalRate: Double, tapFormatRate: Double) -> Double {
+        aggregateNominalRate > 0 ? aggregateNominalRate : tapFormatRate
+    }
+
+    /// The private aggregate a tap is read through. Auto-start is off because
+    /// the IOProc is started explicitly, and with it on a tap whose process
+    /// already renders, or a headset switching profile as it starts, was
+    /// reported to leave the aggregate never running. The device's rate is never
+    /// set: Pipit writes no audio device property.
+    static func aggregateDescription(tapUUID: UUID, clock: TapClock, outputUID: String?) -> [String: Any] {
+        var description: [String: Any] = [
+            kAudioAggregateDeviceNameKey: "Pipit Capture",
+            kAudioAggregateDeviceUIDKey: "com.pipit.aggregate.\(tapUUID.uuidString)",
+            kAudioAggregateDeviceIsPrivateKey: true,
+            kAudioAggregateDeviceIsStackedKey: false,
+            kAudioAggregateDeviceTapAutoStartKey: false,
+            kAudioAggregateDeviceSubDeviceListKey: [[String: Any]](),
+            kAudioAggregateDeviceTapListKey: [
+                [
+                    kAudioSubTapUIDKey: tapUUID.uuidString,
+                    kAudioSubTapDriftCompensationKey: true,
+                ]
+            ],
+        ]
+        if clock == .defaultOutput, let outputUID {
+            description[kAudioAggregateDeviceMainSubDeviceKey] = outputUID
+            description[kAudioAggregateDeviceSubDeviceListKey] = [[kAudioSubDeviceUIDKey: outputUID]]
+        }
+        return description
+    }
 
     /// `bundleIDs` and `processRestoreEnabled` exist only on macOS 26 and later.
     /// They are set through key-value coding so the code still compiles against an

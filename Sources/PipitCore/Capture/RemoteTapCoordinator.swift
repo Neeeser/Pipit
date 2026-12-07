@@ -20,8 +20,26 @@ public protocol ProcessTapController: AnyObject, Sendable {
 ///
 /// The stream index is carried out of the audio layer so the manifest records
 /// which buffer of the aggregate was read as the meeting.
+/// What clocks the private aggregate device a process tap is read through.
+///
+/// `tapOnly` holds nothing but the tap, so the tap's own mix rate clocks it and no
+/// output device is in the path. Measured on macOS 27.2 with Bluetooth headphones
+/// switching between their 44.1 kHz listening profile and the 16 kHz headset
+/// profile: a tap-only aggregate delivered 48 000 frames a second of real audio
+/// throughout, while an aggregate clocked by the default output delivered 44 100,
+/// then 16 000, under a tap format that said 48 000 the whole time. Some reports
+/// describe tap-only aggregates that never tick, so a bind that delivers no
+/// callback falls back to `defaultOutput`, labelled by that aggregate's own rate.
+public enum TapClock: String, Sendable, Equatable {
+    case tapOnly = "tap_only"
+    case defaultOutput = "default_output"
+}
+
 public struct RemoteTapBinding: Sendable, Equatable {
     public let format: AudioFormatDescriptor
+    /// Which device clocks the aggregate this bind reads from. The format's rate
+    /// is that aggregate's nominal rate, not the tap's reported format.
+    public let clock: TapClock
     /// Input streams the aggregate device publishes. Nil when CoreAudio would
     /// not report it.
     public let streamCount: Int?
@@ -29,8 +47,11 @@ public struct RemoteTapBinding: Sendable, Equatable {
     /// was unavailable.
     public let tapStreamIndex: Int?
 
-    public init(format: AudioFormatDescriptor, streamCount: Int?, tapStreamIndex: Int?) {
+    public init(
+        format: AudioFormatDescriptor, clock: TapClock = .tapOnly, streamCount: Int?, tapStreamIndex: Int?
+    ) {
         self.format = format
+        self.clock = clock
         self.streamCount = streamCount
         self.tapStreamIndex = tapStreamIndex
     }

@@ -909,7 +909,8 @@ private final class CoordinatorRelay: CaptureCoordinatorDelegate, @unchecked Sen
                 .remoteBind(
                     .init(
                         reason: reason.label, targets: recorded, bindCount: bindCount,
-                        streamCount: binding.streamCount, tapStreamIndex: binding.tapStreamIndex
+                        streamCount: binding.streamCount, tapStreamIndex: binding.tapStreamIndex,
+                        clock: binding.clock.rawValue, sampleRate: binding.format.sampleRate
                     ))
             )
             // The tap is read through a private aggregate device Pipit builds,

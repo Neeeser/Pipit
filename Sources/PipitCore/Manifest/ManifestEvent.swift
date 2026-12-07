@@ -174,16 +174,23 @@ public enum ManifestEvent: Sendable, Equatable {
         /// tap was selected by index, so both decode as nil.
         public let streamCount: Int?
         public let tapStreamIndex: Int?
+        /// What clocked the aggregate (`TapClock`) and the rate its buffers were
+        /// labelled with. Absent in manifests written before the label came from
+        /// the aggregate rather than the tap's reported format.
+        public let clock: String?
+        public let sampleRate: Double?
 
         public init(
             reason: String, targets: [Target], bindCount: Int,
-            streamCount: Int?, tapStreamIndex: Int?
+            streamCount: Int?, tapStreamIndex: Int?, clock: String? = nil, sampleRate: Double? = nil
         ) {
             self.reason = reason
             self.targets = targets
             self.bindCount = bindCount
             self.streamCount = streamCount
             self.tapStreamIndex = tapStreamIndex
+            self.clock = clock
+            self.sampleRate = sampleRate
         }
 
         public init(from decoder: any Decoder) throws {
@@ -193,6 +200,8 @@ public enum ManifestEvent: Sendable, Equatable {
             bindCount = try container.decode(Int.self, forKey: .bindCount)
             streamCount = try container.decodeIfPresent(Int.self, forKey: .streamCount)
             tapStreamIndex = try container.decodeIfPresent(Int.self, forKey: .tapStreamIndex)
+            clock = try container.decodeIfPresent(String.self, forKey: .clock)
+            sampleRate = try container.decodeIfPresent(Double.self, forKey: .sampleRate)
         }
     }
 
