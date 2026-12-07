@@ -1870,7 +1870,10 @@ public actor ProcessingPipeline {
 
         let textOnly = output.segments.isEmpty && !output.text.isEmpty
         try Self.requireTranscribedOrSilent(
-            response: output, audio: audio, chunkID: chunkID, purpose: .words
+            response: output, audio: audio, chunkID: chunkID, purpose: .words,
+            microphoneIsMissing: Self.microphoneIsMissing(
+                track: track, timeline: timeline, metadata: metadata
+            )
         )
         let looping = try Self.dropIfLooping(
             response: output, chunkID: chunkID, purpose: .words,
@@ -1903,13 +1906,24 @@ public actor ProcessingPipeline {
     /// that keeps coming back empty is left failed, for Retry. A muted
     /// microphone transcribes to nothing legitimately and must not fail forever,
     /// so the level of the audio that was sent decides between the two.
+    ///
+    /// A microphone that recorded next to nothing, or that the capture warned it
+    /// could not recover, is the one track whose empty answer is accepted
+    /// whatever its level: the call audio carries the meeting, and failing the
+    /// stage would leave a whole recording with no transcript. See
+    /// `MissingMicrophonePolicy`.
     public static func requireTranscribedOrSilent(
         response: TranscriptionOutput, audio: URL, chunkID: String, purpose: RawChunkPurpose,
+        microphoneIsMissing: Bool = false,
         level measure: (URL) throws -> AudioLevel = MonoAudioDecoder.level
     ) throws {
         // A speakers chunk is asked for intervals, not words; an empty
         // transcript there is not a loss.
         guard purpose == .words else { return }
+        if microphoneIsMissing, response.segments.isEmpty, response.text.isEmpty {
+            Log.processing.notice("empty transcript accepted for a microphone that recorded almost nothing")
+            return
+        }
         // The level only decides between silence and a lost transcript, so a
         // chunk that came back with words is accepted before any decoding: at
         // the 1400 s chunk limit that read is 22M samples of AVAudioConverter
@@ -1936,6 +1950,17 @@ public actor ProcessingPipeline {
             "empty transcript for audible audio: peak \(level.peakDBFS, format: .fixed(precision: 1)) dBFS"
         )
         throw ProcessingError.emptyTranscript(chunk: chunkID)
+    }
+
+    /// Whether `track` is a microphone whose empty transcript is not a lost one.
+    static func microphoneIsMissing(
+        track: CaptureTrack, timeline: RecordingTimeline?, metadata: MeetingMetadata
+    ) -> Bool {
+        guard track == .mic, let timeline else { return false }
+        return MissingMicrophonePolicy.isMissing(
+            micSeconds: timeline.duration(track: .mic), remoteSeconds: timeline.duration(track: .remote),
+            captureWarnings: metadata.captureWarnings
+        )
     }
 
     /// Whether a response covers one window of a track or the whole track.
@@ -2686,7 +2711,9 @@ public actor ProcessingPipeline {
         // A chunk's start is a position inside this track's own audio. The tracks
         // do not begin at the same instant, so the track's lead-in is added to put
         // the chunk on the meeting timeline the same way the mixdown does.
-        let leadIn = (try? store.readTimeline())?.leadIn(track: track) ?? 0
+        let timeline = try? store.readTimeline()
+        let leadIn = timeline?.leadIn(track: track) ?? 0
+        let microphoneMissing = Self.microphoneIsMissing(track: track, timeline: timeline, metadata: metadata)
 
         var raw = try store.readRawTranscript()
         // A unique directory, not a predictable one: a same-user process could
@@ -2757,7 +2784,8 @@ public actor ProcessingPipeline {
                 let textOnly = response.segments.isEmpty && !response.text.isEmpty
                 try Self.requireTranscribedOrSilent(
                     response: response, audio: chunk.audioURL,
-                    chunkID: chunk.chunkID, purpose: purpose
+                    chunkID: chunk.chunkID, purpose: purpose,
+                    microphoneIsMissing: microphoneMissing
                 )
                 let looping = try Self.dropIfLooping(
                     response: response, chunkID: chunk.chunkID, purpose: purpose,

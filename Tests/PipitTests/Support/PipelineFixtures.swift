@@ -159,6 +159,7 @@ public enum PipelineFixtures {
     public static func makeRecordedMeeting(
         root: URL, source: MeetingSource = .googleMeet, seconds: Double = 6,
         remoteStartOffset: Double = 0, amplitude: Float = 0.5,
+        micSeconds: Double? = nil, micAmplitude: Float? = nil, micHostTime: Double = 100,
         cleaning: FixtureCleaning = .alreadyDecided
     ) throws -> (metadata: MeetingMetadata, store: MeetingStore, repository: MeetingRepository) {
         let repository = MeetingRepository(root: root)
@@ -183,8 +184,10 @@ public enum PipelineFixtures {
         )
         micWriter.enqueueSynchronously(
             AudioBufferPacket(
-                buffer: AudioFixtures.makeTone(seconds: seconds, sampleRate: 48_000, amplitude: amplitude),
-                hostTime: 100
+                buffer: AudioFixtures.makeTone(
+                    seconds: micSeconds ?? seconds, sampleRate: 48_000, amplitude: micAmplitude ?? amplitude
+                ),
+                hostTime: micHostTime
             ))
         micWriter.finish(reason: "test")
 
@@ -202,7 +205,7 @@ public enum PipelineFixtures {
                 ))
             remoteWriter.finish(reason: "test")
         }
-        manifest.append(.sessionEnd(.init(reason: "test", micSeconds: seconds, remoteSeconds: seconds)))
+        manifest.append(.sessionEnd(.init(reason: "test", micSeconds: micSeconds ?? seconds, remoteSeconds: seconds)))
         manifest.close()
 
         var metadata = created.metadata
