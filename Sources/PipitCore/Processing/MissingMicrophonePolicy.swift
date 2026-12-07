@@ -15,10 +15,9 @@ public enum MissingMicrophonePolicy {
     /// the length of the call, so it does not come this short.
     public static let sliverShare = 0.1
 
-    public static func isMissing(
-        micSeconds: Double, remoteSeconds: Double, captureWarnings: [String]
-    ) -> Bool {
-        if captureWarnings.contains(CaptureWarning.microphoneUnrecovered(seconds: 0).dedupKey) { return true }
+    /// Length alone decides. A dropout warning on a track that still ran most of
+    /// the call leaves the rest of it audible, so an empty chunk there is a lost one.
+    public static func isMissing(micSeconds: Double, remoteSeconds: Double) -> Bool {
         guard remoteSeconds > 0 else { return false }
         return micSeconds < remoteSeconds * sliverShare
     }

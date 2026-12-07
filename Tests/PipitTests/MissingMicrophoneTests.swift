@@ -55,12 +55,12 @@ struct MissingMicrophoneTests {
         #expect(finished.captureWarnings.contains("rebuild_loop"), "the capture warning stays")
     }
 
-    @Test("an unrecovered microphone can be empty at any length")
-    func unrecoveredMicrophone() async throws {
+    @Test("a dropout warning does not excuse an empty transcript for a full-length microphone")
+    func unrecoveredMicrophoneAtFullLength() async throws {
         let finished = try await Self.process(
             micSeconds: 40, remoteSeconds: 60, micHostTime: 100, warnings: ["microphone_unrecovered"]
         )
-        #expect(finished.processing.state == .complete)
+        #expect(finished.processing.state != .complete)
         #expect(finished.captureWarnings.contains("microphone_unrecovered"))
     }
 
@@ -72,14 +72,11 @@ struct MissingMicrophoneTests {
         #expect(finished.processing.state != .complete)
     }
 
-    @Test("the policy reads the recorded seconds and the warning")
+    @Test("the policy reads the recorded seconds")
     func policy() {
-        #expect(MissingMicrophonePolicy.isMissing(micSeconds: 15, remoteSeconds: 480, captureWarnings: []))
-        #expect(!MissingMicrophonePolicy.isMissing(micSeconds: 400, remoteSeconds: 480, captureWarnings: []))
-        #expect(
-            MissingMicrophonePolicy.isMissing(
-                micSeconds: 400, remoteSeconds: 480, captureWarnings: ["microphone_unrecovered"]))
-        #expect(!MissingMicrophonePolicy.isMissing(micSeconds: 0, remoteSeconds: 0, captureWarnings: []))
-        #expect(!MissingMicrophonePolicy.isMissing(micSeconds: 5, remoteSeconds: 0, captureWarnings: ["rebuild_loop"]))
+        #expect(MissingMicrophonePolicy.isMissing(micSeconds: 15, remoteSeconds: 480))
+        #expect(!MissingMicrophonePolicy.isMissing(micSeconds: 400, remoteSeconds: 480))
+        #expect(!MissingMicrophonePolicy.isMissing(micSeconds: 0, remoteSeconds: 0))
+        #expect(!MissingMicrophonePolicy.isMissing(micSeconds: 5, remoteSeconds: 0))
     }
 }
