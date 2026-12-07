@@ -13,15 +13,20 @@ import Testing
 @Suite("Processing settings drawing")
 @MainActor
 struct ProcessingSettingsRenderTests {
-    @Test("the engine picker lays out with Parakeet and with a Cohere model chosen")
+    @Test("the engine picker lays out with Parakeet and with a Cohere model chosen, in both wordings")
     func pickerLaysOut() async throws {
-        for (name, choice) in [("parakeet", LocalTranscriptionModel.parakeet), ("cohere-2-nano", .cohere2Nano)] {
+        let cases: [(String, LocalTranscriptionModel, TranscriptWording)] = [
+            ("parakeet", .parakeet, .verbatim), ("cohere-2-nano", .cohere2Nano, .verbatim),
+            ("cohere-2-nano-cleaned", .cohere2Nano, .clean),
+        ]
+        for (name, choice, wording) in cases {
             let root = try TestPaths.makeTemporaryDirectory()
             defer { try? FileManager.default.removeItem(at: root) }
             let runtime = RuntimeFixtures.makeRuntime(root: root)
             var settings = runtime.settings
             settings.processing.transcription = .local
             settings.processing.localTranscriptionModel = choice
+            settings.processing.localTranscriptWording = wording
             runtime.update(settings: settings)
             let model = SettingsModel(runtime: runtime, storedKeyLookup: { _ in false })
             model.pane = .processing
@@ -31,5 +36,19 @@ struct ProcessingSettingsRenderTests {
                     name: "processing-settings-\(name)-\(look)")
             }
         }
+    }
+}
+
+@Suite("Transcript wording example")
+struct TranscriptWordingExampleTests {
+    @Test("the cleaned-up example is the word-for-word one without the hesitations and repeats")
+    func examplesDifferOnlyByWhatCleaningDrops() {
+        let words = { (text: String) in
+            text.lowercased().split { !$0.isLetter }.map(String.init)
+        }
+        let verbatim = words(ProcessingSettingsPane.wordingExample(.verbatim))
+        let clean = words(ProcessingSettingsPane.wordingExample(.clean))
+        #expect(verbatim.filter { !["um", "uh"].contains($0) }.count == clean.count + 1)
+        #expect(Set(clean).isSubset(of: Set(verbatim)))
     }
 }

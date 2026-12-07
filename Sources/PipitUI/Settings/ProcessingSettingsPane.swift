@@ -67,22 +67,42 @@ struct ProcessingSettingsPane: View {
     }
 
     private var wordingPicker: some View {
-        Picker(
-            "Transcript",
-            selection: Binding(
-                get: { runtime.settings.processing.localTranscriptWording },
-                set: { newValue in
-                    var settings = runtime.settings
-                    settings.processing.localTranscriptWording = newValue
-                    runtime.update(settings: settings)
-                }
-            )
-        ) {
-            Text("Word for word").tag(TranscriptWording.verbatim)
-            Text("Cleaned up").tag(TranscriptWording.clean)
+        let wording = runtime.settings.processing.localTranscriptWording
+        return VStack(alignment: .leading, spacing: 8) {
+            Picker(
+                "Transcript",
+                selection: Binding(
+                    get: { wording },
+                    set: { newValue in
+                        var settings = runtime.settings
+                        settings.processing.localTranscriptWording = newValue
+                        withAnimation(.easeInOut(duration: 0.35)) { runtime.update(settings: settings) }
+                    }
+                )
+            ) {
+                Text("Word for word").tag(TranscriptWording.verbatim)
+                Text("Cleaned up").tag(TranscriptWording.clean)
+            }
+            .pickerStyle(.segmented)
+            // One sentence in the chosen style. The two cross-fade, so the
+            // words that drop out are what the eye catches.
+            ZStack(alignment: .topLeading) {
+                Text(Self.wordingExample(wording))
+                    .id(wording)
+                    .transition(.opacity)
+            }
+            .font(.callout)
+            .foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity, alignment: .trailing)
+            .accessibilityLabel("Example: \(Self.wordingExample(wording))")
         }
-        .pickerStyle(.segmented)
-        .help("Cleaned up leaves out ums, uhs and repeated words.")
+    }
+
+    static func wordingExample(_ wording: TranscriptWording) -> String {
+        switch wording {
+        case .verbatim: "“So, um, I think we, we should ship it on, uh, Friday.”"
+        case .clean: "“So I think we should ship it on Friday.”"
+        }
     }
 
     /// The sentinel the pickers use for a model identifier typed by hand.
