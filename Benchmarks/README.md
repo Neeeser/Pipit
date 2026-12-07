@@ -278,6 +278,9 @@ Useful options include:
 - `--engine parakeet-ultra` runs Parakeet Ultra, a post-trained Parakeet TDT v3
   that FluidAudio loads as `AsrModelVersion.ultra`. It is a bench candidate and
   the app does not offer it. The install is 603 MiB.
+- `--engine cohere-2-nano` and `--engine cohere-2` run Cohere Transcribe 2 the
+  way the app does, from FluidVoice's 8-bit Core ML builds (508 MB and 2.1 GB),
+  with the transcript wording the settings hold.
 - `--engine external:<name>` runs a speech model that has no Swift port
   through the rest of the pipeline. Each track goes to
   `engines/transcribe_file.py`, which runs the mlx-audio engine `<name>` from

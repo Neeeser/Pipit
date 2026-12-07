@@ -328,6 +328,8 @@ public struct ProcessingSettings: Codable, Sendable, Equatable {
     public var diarization: ProcessingBackendChoice
     /// Which engine runs when transcription is local.
     public var localTranscriptionModel: LocalTranscriptionModel
+    /// Which words the local engine keeps, where it can leave some out.
+    public var localTranscriptWording: TranscriptWording
     public var speakers: SpeakerRecognitionSettings
     /// The identity that represents the person using this Mac.
     public var localUserIdentityID: IdentityID?
@@ -340,6 +342,7 @@ public struct ProcessingSettings: Codable, Sendable, Equatable {
         transcription: ProcessingBackendChoice = .local,
         diarization: ProcessingBackendChoice = .local,
         localTranscriptionModel: LocalTranscriptionModel = .preferred,
+        localTranscriptWording: TranscriptWording = .verbatim,
         speakers: SpeakerRecognitionSettings = SpeakerRecognitionSettings(),
         localUserIdentityID: IdentityID? = nil,
         localUserOccurrencesBackfilled: Bool = false
@@ -347,6 +350,7 @@ public struct ProcessingSettings: Codable, Sendable, Equatable {
         self.transcription = transcription
         self.diarization = diarization
         self.localTranscriptionModel = localTranscriptionModel
+        self.localTranscriptWording = localTranscriptWording
         self.speakers = speakers
         self.localUserIdentityID = localUserIdentityID
         self.localUserOccurrencesBackfilled = localUserOccurrencesBackfilled
@@ -382,6 +386,9 @@ public struct ProcessingSettings: Codable, Sendable, Equatable {
         localTranscriptionModel =
             try container.decodeIfPresent(LocalTranscriptionModel.self, forKey: .localTranscriptionModel)
             ?? .whisper
+        localTranscriptWording =
+            try container.decodeIfPresent(TranscriptWording.self, forKey: .localTranscriptWording)
+            ?? defaults.localTranscriptWording
         speakers =
             try container.decodeIfPresent(SpeakerRecognitionSettings.self, forKey: .speakers)
             ?? defaults.speakers

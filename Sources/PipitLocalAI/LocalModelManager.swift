@@ -30,6 +30,7 @@ public actor LocalModelManager {
     private var parakeetManager: AsrManager?
     private var parakeetUltraManager: AsrManager?
     private var cohereModels: CoherePipeline.LoadedModels?
+    private var cohere2Engines: [LocalModelUnit: CohereTranscribe2Engine] = [:]
     private var canaryModels: CanaryModels?
     private var alignerModels: (models: CtcModels, tokenizer: CtcTokenizer)?
     private var voiceActivity: VadManager?
@@ -116,6 +117,7 @@ public actor LocalModelManager {
         if parakeetManager != nil { units.insert(.parakeet) }
         if parakeetUltraManager != nil { units.insert(.parakeetUltra) }
         if cohereModels != nil { units.insert(.cohere) }
+        units.formUnion(cohere2Engines.keys)
         if canaryModels != nil { units.insert(.canary) }
         if alignerModels != nil { units.insert(.ctcAligner) }
         if diarizerModels != nil { units.insert(.diarizer) }
@@ -210,6 +212,8 @@ public actor LocalModelManager {
             return ModelNames.CohereTranscribe.requiredModels.allSatisfy {
                 manager.fileExists(atPath: directory.appendingPathComponent($0).path)
             }
+        case .cohere2Nano, .cohere2:
+            return CohereTranscribe2Engine.filesPresent(in: directory)
         case .canary:
             return CanaryModels.modelsExist(at: directory, precision: .int4)
         case .ctcAligner:
@@ -432,6 +436,16 @@ public actor LocalModelManager {
                 encoderDir: directory, decoderDir: directory, vocabDir: directory
             )
 
+        case .cohere2Nano, .cohere2:
+            let name = Self.cohere2Name(unit)
+            if force { try? FileManager.default.removeItem(at: directory) }
+            try await Self.cohere2Snapshot(unit).download(to: directory) { fraction in
+                progress(fraction * 0.9, "Downloading \(name)")
+            }
+            // The first load compiles the models for this Mac's chips.
+            progress(0.9, "Preparing \(name)")
+            cohere2Engines[unit] = try CohereTranscribe2Engine(directory: directory)
+
         case .canary:
             // ModelHub appends the repository folder itself, and the variant
             // narrows the download to the INT4 build.
@@ -506,6 +520,7 @@ public actor LocalModelManager {
         case .parakeet: parakeetManager = nil
         case .parakeetUltra: parakeetUltraManager = nil
         case .cohere: cohereModels = nil
+        case .cohere2Nano, .cohere2: cohere2Engines[unit] = nil
         case .canary: canaryModels = nil
         case .ctcAligner: alignerModels = nil
         case .diarizer: diarizerModels = nil
@@ -764,6 +779,43 @@ public actor LocalModelManager {
         let pipeline = CoherePipeline()
         let result = try await pipeline.transcribeLong(audio: samples, models: models)
         return result.text
+    }
+
+    /// A whole track through Cohere Transcribe 2, with the model's own word
+    /// timings.
+    func transcribeCohere2(unit: LocalModelUnit, audio: URL, wording: TranscriptWording) async throws -> (
+        text: String, words: [CtcForcedAlignment.AlignedWord], durationSeconds: Double
+    ) {
+        let modelLease = lease()
+        defer { modelLease.release() }
+        let engine = try loadedCohere2(unit)
+        let samples = try MonoAudioDecoder.loadMono16k(audio)
+        let duration = Double(samples.count) / Double(engine.contract.sampleRate)
+        guard !samples.isEmpty else { return ("", [], 0) }
+        let result = try engine.transcribe(samples, mode: wording)
+        return (result.text, result.words, duration)
+    }
+
+    private func loadedCohere2(_ unit: LocalModelUnit) throws -> CohereTranscribe2Engine {
+        if let engine = cohere2Engines[unit] { return engine }
+        guard Self.filesPresent(unit, locations: locations, receipt: receipts[unit]) else {
+            throw LocalModelError.notInstalled
+        }
+        let engine = try CohereTranscribe2Engine(directory: locations.directory(for: unit))
+        cohere2Engines[unit] = engine
+        return engine
+    }
+
+    static func cohere2Snapshot(_ unit: LocalModelUnit) -> HuggingFaceSnapshot {
+        unit == .cohere2
+            ? HuggingFaceSnapshot(
+                repository: LocalSpeechStack.cohere2Repository, revision: LocalSpeechStack.cohere2Revision)
+            : HuggingFaceSnapshot(
+                repository: LocalSpeechStack.cohere2NanoRepository, revision: LocalSpeechStack.cohere2NanoRevision)
+    }
+
+    static func cohere2Name(_ unit: LocalModelUnit) -> String {
+        unit == .cohere2 ? "Cohere Transcribe 2" : "Cohere Transcribe 2 Nano"
     }
 
     /// One chunk through Canary. The chunk is one model window long, so the

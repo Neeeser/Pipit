@@ -44,7 +44,8 @@ reads. The skill is also in [`skills/pipit`](skills/pipit) for skill installers.
 
 - Detects Slack Huddles, Google Meet, and Zoom calls
 - Records the microphone and meeting application as separate audio tracks
-- Transcribes locally with Apple SpeechAnalyzer or Parakeet
+- Transcribes locally with Apple SpeechAnalyzer, Parakeet, or Cohere Transcribe 2,
+  word for word or without ums and repeated words
 - Separates speakers and recognizes voices across meetings
 - Imports WAV, M4A, MP3, CAF, AIFF, and MP4 recordings, filed under the date the
   recorder wrote
@@ -90,3 +91,7 @@ Application Support and are excluded from meeting folders and exports.
 ## License
 
 Pipit is available under the [MIT License](LICENSE).
+
+Cohere Transcribe 2 is built by Cohere and released under the Apache License
+2.0. Pipit downloads FluidVoice's 8-bit Core ML builds of it, with their license
+and notice: built by Cohere, quantized by FluidVoice.

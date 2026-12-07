@@ -298,6 +298,9 @@ enum BenchCommand {
                         if let external { return external }
                         return switch choice {
                         case .cohere: CohereTranscriptionBackend(models: models)
+                        case .cohere2Nano, .cohere2:
+                            CohereTranscribe2TranscriptionBackend(
+                                models: models, model: choice, wording: settings.processing.localTranscriptWording)
                         case .canary: CanaryTranscriptionBackend(models: models)
                         case .apple where liveEngine:
                             LiveEngineTranscriptionBackend(models: models, engine: .apple)

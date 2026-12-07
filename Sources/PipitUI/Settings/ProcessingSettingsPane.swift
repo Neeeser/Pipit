@@ -26,6 +26,9 @@ struct ProcessingSettingsPane: View {
                             Task { await runtime.chooseLocalTranscriptionModel(choice) }
                         }
                     )
+                    if TranscriptWording.isOffered(by: runtime.settings.processing.localTranscriptionModel) {
+                        wordingPicker
+                    }
                 } else {
                     cloudTranscriptionPicker
                 }
@@ -61,6 +64,25 @@ struct ProcessingSettingsPane: View {
             Text("On this Mac").tag(ProcessingBackendChoice.local)
         }
         .pickerStyle(.radioGroup)
+    }
+
+    private var wordingPicker: some View {
+        Picker(
+            "Transcript",
+            selection: Binding(
+                get: { runtime.settings.processing.localTranscriptWording },
+                set: { newValue in
+                    var settings = runtime.settings
+                    settings.processing.localTranscriptWording = newValue
+                    runtime.update(settings: settings)
+                }
+            )
+        ) {
+            Text("Word for word").tag(TranscriptWording.verbatim)
+            Text("Cleaned up").tag(TranscriptWording.clean)
+        }
+        .pickerStyle(.segmented)
+        .help("Cleaned up leaves out ums, uhs and repeated words.")
     }
 
     /// The sentinel the pickers use for a model identifier typed by hand.
@@ -295,6 +317,8 @@ struct ProcessingSettingsPane: View {
         case .parakeet: "Parakeet TDT v3"
         case .parakeetUltra: "Parakeet Ultra"
         case .cohere: "Cohere Transcribe"
+        case .cohere2Nano: "Cohere Transcribe 2 Nano"
+        case .cohere2: "Cohere Transcribe 2"
         case .canary: "Canary 1B v2"
         case .ctcAligner: "Timing aligner"
         case .diarizer: "Speaker models"
@@ -360,6 +384,8 @@ struct LocalModelChoicePicker: View {
         case .parakeet: "Parakeet TDT v3"
         case .parakeetUltra: "Parakeet Ultra"
         case .cohere: "Cohere Transcribe"
+        case .cohere2Nano: "Cohere Transcribe 2 Nano"
+        case .cohere2: "Cohere Transcribe 2"
         case .whisper: "Whisper Large-v3-Turbo"
         case .canary: "Canary 1B v2"
         case .apple: "Apple Speech"
@@ -371,7 +397,11 @@ struct LocalModelChoicePicker: View {
         case .apple:
             "Built in to your Mac"
         case .parakeet:
-            "Most accurate. 25 languages. 460 MB"
+            "25 languages. 460 MB"
+        case .cohere2Nano:
+            "More accurate. 14 languages. 508 MB"
+        case .cohere2:
+            "Most accurate. 14 languages. 2.1 GB"
         case .cohere:
             // Rendered only on installs that already have it selected.
             "Slower and larger than Parakeet. 2.1 GB plus 600 MB"
