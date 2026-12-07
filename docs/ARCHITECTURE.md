@@ -417,8 +417,9 @@ under Storage, which walks the meeting folders and counts every file in them.
 Local processing uses Apple SpeechAnalyzer on supported macOS versions,
 Parakeet through FluidAudio, or Cohere Transcribe 2 (Nano or 2B) from
 FluidVoice's 8-bit Core ML builds, run by `CohereTranscribe2Engine` in
-`PipitLocalAI`. Pipit downloads those builds itself at pinned revisions and
-checks each file against the repository's `SHA256SUMS` (`HuggingFaceSnapshot`).
+`PipitLocalAI`. Pipit downloads copies of those builds from the project's
+Hugging Face repositories at pinned revisions and checks each file against the
+repository's `SHA256SUMS` (`HuggingFaceSnapshot`).
 The Cohere engine cuts its own windows, times words with the model's own heads,
 and can leave out hesitations and repeated words. Speaker separation runs locally unless the selected
 cloud model returns words and speakers together. Voice matching stays local for

@@ -83,15 +83,19 @@ public enum LocalSpeechStack {
     /// calls, and put about 97% of call words under the right person against
     /// Parakeet's 88% (`Benchmarks/results/2026-12-07-cohere-transcribe-2-native`).
     ///
-    /// The revisions are pinned: the files at another revision are a
-    /// different measurement.
-    public static let cohere2NanoRepository = "FluidVoice-Labs/cohere-transcribe-2.0-nano-coreml-8bit"
-    public static let cohere2NanoRevision = "50e66994fb31ee6d32d3945ccde0690ecbdcb14f"
+    /// Pipit downloads them from copies of FluidVoice's repositories
+    /// (`FluidVoice-Labs/cohere-transcribe-2.0-nano-coreml-8bit` at
+    /// `50e66994`, `FluidVoice-Labs/cohere-transcribe-2.0-coreml-8bit` at
+    /// `59bc2dd5`), byte for byte but the model card, so the files it was
+    /// measured with stay fixed. The revisions are pinned: the files at
+    /// another revision are a different measurement.
+    public static let cohere2NanoRepository = "neeeeser/cohere-transcribe-2.0-nano-coreml-8bit"
+    public static let cohere2NanoRevision = "4a91eb814153320b5b35fc364cf41a549afcfafb"
     public static let cohere2NanoBackendIdentifier = "fluidvoice-cohere-transcribe-2-nano-coreml-8bit"
     /// 532,462,618 bytes on the model hub.
     public static let approximateCohere2NanoBytes: Int64 = 508 * 1_024 * 1_024
-    public static let cohere2Repository = "FluidVoice-Labs/cohere-transcribe-2.0-coreml-8bit"
-    public static let cohere2Revision = "59bc2dd5f886afe08c6554777625effbc7124f9e"
+    public static let cohere2Repository = "neeeeser/cohere-transcribe-2.0-coreml-8bit"
+    public static let cohere2Revision = "a835adff290e041fcd41d5841a80f88c75d77e6c"
     public static let cohere2BackendIdentifier = "fluidvoice-cohere-transcribe-2-coreml-8bit"
     /// 2,279,677,827 bytes on the model hub.
     public static let approximateCohere2Bytes: Int64 = 2_175 * 1_024 * 1_024
