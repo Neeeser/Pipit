@@ -107,8 +107,9 @@ public struct MicrophoneChoiceInput: Sendable, Equatable {
     /// The input device the meeting application is recording from, when that
     /// is known and unambiguous.
     public var meetingAppUID: String?
-    /// The device Pipit is recording from now, if any.
+    /// The device Pipit is recording from now, if any, and why it was chosen.
     public var currentUID: String?
+    public var currentReason: MicrophoneChoice.Reason?
     /// Devices that delivered only digital zero this session.
     public var excludedUIDs: Set<String>
     /// Whether the meeting is being recorded, as opposed to waiting armed for
@@ -117,12 +118,14 @@ public struct MicrophoneChoiceInput: Sendable, Equatable {
 
     public init(
         defaultUID: String?, devices: [InputDeviceState], meetingAppUID: String? = nil,
-        currentUID: String? = nil, excludedUIDs: Set<String> = [], isRecording: Bool
+        currentUID: String? = nil, currentReason: MicrophoneChoice.Reason? = nil,
+        excludedUIDs: Set<String> = [], isRecording: Bool
     ) {
         self.defaultUID = defaultUID
         self.devices = devices
         self.meetingAppUID = meetingAppUID
         self.currentUID = currentUID
+        self.currentReason = currentReason
         self.excludedUIDs = excludedUIDs
         self.isRecording = isRecording
     }
@@ -163,15 +166,16 @@ public enum MicrophoneChoice: Sendable, Equatable {
     }
 
     /// The rules, in order:
-    /// 1. The meeting application's own microphone, when it is known.
+    /// 1. The meeting application's own microphone, when it is known, and
+    ///    kept while the application briefly lets go of it, unless it is a
+    ///    headset.
     /// 2. The macOS default input, unless it is a costly device (a Bluetooth
     ///    headset) that no other process has open, or it delivered only zeros.
     /// 3. In that case a physical microphone: one another process already has
     ///    open first, then the built-in one, then any other.
     /// 4. With none, the costly default once the meeting is being recorded,
     ///    since its voice beats no voice; while armed, nothing.
-    /// 5. With no usable default at all, the first usable physical microphone,
-    ///    then any usable input.
+    /// 5. With no usable default at all, a physical microphone, else nothing.
     public static func choose(_ input: MicrophoneChoiceInput) -> MicrophoneChoice {
         let usable = input.devices.filter { $0.inputChannelCount > 0 }
         func find(_ uid: String?) -> InputDeviceState? {
@@ -182,6 +186,17 @@ public enum MicrophoneChoice: Sendable, Equatable {
         if let app = find(input.meetingAppUID) {
             return .device(uid: app.uid, reason: .meetingApp)
         }
+        // Some meeting apps let go of the microphone while the person is
+        // muted. Following that would rebuild twice a mute, and the second
+        // gap lands as they start to speak, so the app's device is kept. A
+        // headset is the exception: holding its microphone keeps the headset
+        // in its low-quality profile after the app has let it go.
+        if input.meetingAppUID == nil, input.currentReason == .meetingApp,
+            let current = find(input.currentUID), !current.isCostlyToOpenFirst,
+            !input.excludedUIDs.contains(current.uid)
+        {
+            return .device(uid: current.uid, reason: .meetingApp)
+        }
 
         let fallback = physicalFallback(
             usable.filter { !input.excludedUIDs.contains($0.uid) && $0.uid != input.defaultUID },
@@ -189,10 +204,10 @@ public enum MicrophoneChoice: Sendable, Equatable {
         )
 
         guard let preferred = find(input.defaultUID) else {
+            // With no default to honour, only a microphone wired to this Mac
+            // is opened. A virtual input here is as likely a loopback of the
+            // call as a microphone.
             if let fallback { return .device(uid: fallback.uid, reason: .defaultSilent) }
-            if let any = usable.first(where: { !input.excludedUIDs.contains($0.uid) }) {
-                return .device(uid: any.uid, reason: .systemDefault)
-            }
             return .none(reason: .noInputDevice)
         }
 
@@ -236,6 +251,19 @@ public struct InputRecorder: Sendable, Equatable {
     public init(target: RemoteAudioTarget, deviceUIDs: [String]) {
         self.target = target
         self.deviceUIDs = deviceUIDs
+    }
+
+    /// The devices a process really records from, given what it lists on each
+    /// side. A process doing echo cancellation lists the device it plays to
+    /// on its input side as well, and a headset is one device with input
+    /// channels, so taken at its word a meeting app on the built-in
+    /// microphone that plays through a headset would read as recording the
+    /// headset. A device the process also plays to counts only when it is the
+    /// process's one input.
+    public static func recordingInputs(inputSide: [String], outputSide: [String]) -> [String] {
+        let played = Set(outputSide)
+        let notPlayed = inputSide.filter { !played.contains($0) }
+        return notPlayed.isEmpty ? inputSide : notPlayed
     }
 }
 

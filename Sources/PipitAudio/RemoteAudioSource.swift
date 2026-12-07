@@ -30,6 +30,10 @@ public final class RemoteAudioSource: ProcessTapController, Sendable {
         /// Host time the current bind started, so a bind torn down before it
         /// could have ticked does not count as one that never did.
         var boundAt: Double = 0
+        /// Cleared before the bind is stopped. A stop that outlasts its
+        /// timeout leaves the IOProc running, and without this it would keep
+        /// writing beside the next bind.
+        var live: LiveFlag?
     }
 
     private let state = LockedBox(State())
@@ -67,6 +71,7 @@ public final class RemoteAudioSource: ProcessTapController, Sendable {
     }
 
     public func teardown() {
+        state.withLock { $0.live }?.end()
         let delivered = firstCallbackBox.withLock { $0 != nil }
         let removed = state.withLock { state -> Removed in
             let values = Removed(
@@ -86,6 +91,7 @@ public final class RemoteAudioSource: ProcessTapController, Sendable {
             state.format = nil
             state.formatListener = nil
             state.rateListener = nil
+            state.live = nil
             return values
         }
         let (aggregateID, tapID, ioProcID) = (removed.aggregateID, removed.tapID, removed.ioProcID)
@@ -203,6 +209,7 @@ public final class RemoteAudioSource: ProcessTapController, Sendable {
         let sink = self.sink
         var ioProcID: AudioDeviceIOProcID?
         let readingBox = firstCallbackBox
+        let live = LiveFlag()
         let fellBack = LockedBox(false)
         let ioStatus = AudioDeviceCreateIOProcIDWithBlock(&ioProcID, aggregateID, nil) {
             _, inputData, inputTime, _, _ in
@@ -250,7 +257,7 @@ public final class RemoteAudioSource: ProcessTapController, Sendable {
                     )
                 }
             }
-            guard let buffer = selection.buffer else { return }
+            guard live.isLive, let buffer = selection.buffer else { return }
             sink(
                 AudioBufferPacket(
                     buffer: buffer, hostTime: HostTime.seconds(inputTime.pointee.mHostTime)
@@ -296,6 +303,7 @@ public final class RemoteAudioSource: ProcessTapController, Sendable {
             state.formatListener = listener
             state.rateListener = rateListener
             state.boundAt = HostTime.now
+            state.live = live
         }
 
         return RemoteTapBinding(
@@ -334,7 +342,7 @@ public final class RemoteAudioSource: ProcessTapController, Sendable {
     static func aggregateDescription(tapUUID: UUID, clock: TapClock, outputUID: String?) -> [String: Any] {
         var description: [String: Any] = [
             kAudioAggregateDeviceNameKey: "Pipit Capture",
-            kAudioAggregateDeviceUIDKey: "com.pipit.aggregate.\(tapUUID.uuidString)",
+            kAudioAggregateDeviceUIDKey: "\(CoreAudioSystem.ownAggregateUIDPrefix)\(tapUUID.uuidString)",
             kAudioAggregateDeviceIsPrivateKey: true,
             kAudioAggregateDeviceIsStackedKey: false,
             kAudioAggregateDeviceTapAutoStartKey: false,
@@ -366,4 +374,12 @@ public final class RemoteAudioSource: ProcessTapController, Sendable {
             description.setValue(true, forKey: "processRestoreEnabled")
         }
     }
+}
+
+/// Whether one bind's IOProc may still deliver. Read on the audio thread, so
+/// it is an atomic rather than a lock.
+final class LiveFlag: Sendable {
+    private let value = Atomic<Bool>(true)
+    var isLive: Bool { value.load(ordering: .acquiring) }
+    func end() { value.store(false, ordering: .releasing) }
 }

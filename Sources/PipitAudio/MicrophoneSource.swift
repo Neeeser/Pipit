@@ -124,6 +124,7 @@ public final class MicrophoneSource: MicrophoneEngineController, Sendable {
                     inputUIDs: Set(devices.map(\.state.uid))
                 ),
                 currentUID: state.currentUID,
+                currentReason: state.currentReason,
                 excludedUIDs: state.excludedUIDs,
                 isRecording: state.isRecording
             )
@@ -159,8 +160,12 @@ public final class MicrophoneSource: MicrophoneEngineController, Sendable {
     public func currentInputDevice() -> MicrophoneDeviceDescription? {
         let (choice, devices) = currentChoice()
         guard let uid = choice.uid, let device = devices.first(where: { $0.state.uid == uid }) else { return nil }
-        return MicrophoneDeviceDescription(
-            uid: uid,
+        return Self.describe(device)
+    }
+
+    private static func describe(_ device: CoreAudioSystem.InputDevice) -> MicrophoneDeviceDescription {
+        MicrophoneDeviceDescription(
+            uid: device.state.uid,
             name: CoreAudioSystem.deviceName(device.id),
             sampleRate: CoreAudioSystem.deviceSampleRate(device.id),
             channelCount: device.state.inputChannelCount,
@@ -290,7 +295,8 @@ public final class MicrophoneSource: MicrophoneEngineController, Sendable {
                 sampleRate: Self.deliveredSampleRate, channelCount: chosen.state.inputChannelCount
             ),
             choice: choice.reason.rawValue,
-            transport: chosen.state.transport.rawValue
+            transport: chosen.state.transport.rawValue,
+            device: Self.describe(chosen)
         )
     }
 

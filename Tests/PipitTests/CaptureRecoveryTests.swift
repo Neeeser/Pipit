@@ -1287,6 +1287,63 @@ struct MicrophoneRecoveryCoordinatorTests {
         )
     }
 
+    @Test("waiting before a meeting starts to open a headset is not a rebuild loop once recording begins")
+    func waitingWhileArmedIsNotALoop() async throws {
+        // A Mac whose only input is a Bluetooth headset that nothing else has
+        // open: the controller offers no device while armed, so every retry
+        // fails. That is a deliberate wait, not a microphone that keeps
+        // disconnecting, and the recording must not open with that warning.
+        let engine = FakeMicrophoneEngine()
+        engine.setSteadyFormat(nil)
+        let clock = ManualClock()
+        let coordinator = MicrophoneRecoveryCoordinator(
+            controller: engine, clock: clock, delegate: RecordingCaptureDelegate()
+        )
+        coordinator.start()
+        for _ in 0..<120 {
+            clock.advance(0.5)
+            coordinator.tick()
+        }
+
+        engine.setSteadyFormat(AudioFormatDescriptor(sampleRate: 48_000, channelCount: 1))
+        coordinator.recordingDidStart()
+        coordinator.noteConfigurationChange()
+        clock.advance(0.5)
+        coordinator.tick()
+        coordinator.noteBufferArrived(hostTime: clock.monotonicSeconds)
+        #expect(coordinator.warnings() == [], "warnings: \(coordinator.warnings())")
+    }
+
+    @Test("a choice that moves while a build runs is rebuilt to, not taken for the build's footprint")
+    func choiceMovingDuringBuildIsFollowed() async throws {
+        let engine = FakeMicrophoneEngine()
+        engine.setReportsOpenedDevice(true)
+        let clock = ManualClock()
+        let coordinator = MicrophoneRecoveryCoordinator(
+            controller: engine, clock: clock, delegate: RecordingCaptureDelegate()
+        )
+        coordinator.start()
+        coordinator.noteBufferArrived(hostTime: clock.monotonicSeconds)
+
+        // The build opens "first", and while it runs the choice moves on.
+        engine.setDeviceUID("first")
+        engine.setDuringBuild { [engine] in
+            engine.setDeviceUID("second")
+            engine.setDuringBuild(nil)
+        }
+        coordinator.noteConfigurationChange()
+        clock.advance(0.5)
+        coordinator.tick()
+        coordinator.noteBufferArrived(hostTime: clock.monotonicSeconds)
+        #expect(engine.buildCount == 2)
+
+        // The change that names "second" is a real move, so it rebuilds.
+        coordinator.noteConfigurationChange()
+        clock.advance(0.5)
+        coordinator.tick()
+        #expect(engine.buildCount == 3, "builds: \(engine.buildCount)")
+    }
+
     @Test("an unrecovered microphone warns after five seconds")
     func anUnrecoveredMicrophoneWarnsAfterFiveSeconds() async throws {
         let engine = FakeMicrophoneEngine()

@@ -211,23 +211,31 @@ extension CoreAudioSystem {
                 guard let pid = processID(process), pid != ownProcessID,
                     (uint32(process, address(kAudioProcessPropertyIsRunningInput)) ?? 0) != 0
                 else { return nil }
-                let devices = objectIDs(
-                    process, address(kAudioProcessPropertyDevices, scope: kAudioObjectPropertyScopeInput)
-                )
+                func listed(_ scope: AudioObjectPropertyScope) -> [String] {
+                    objectIDs(process, address(kAudioProcessPropertyDevices, scope: scope))
+                        .compactMap { uids[$0] ?? deviceUID($0) }
+                }
                 return InputRecorder(
                     target: RemoteAudioTarget(
                         audioObjectID: process, processID: pid,
                         bundleIdentifier: string(process, address(kAudioProcessPropertyBundleID)) ?? "",
                         isRunningOutput: (uint32(process, address(kAudioProcessPropertyIsRunningOutput)) ?? 0) != 0
                     ),
-                    deviceUIDs: devices.compactMap { uids[$0] ?? deviceUID($0) }
+                    deviceUIDs: InputRecorder.recordingInputs(
+                        inputSide: listed(kAudioObjectPropertyScopeInput),
+                        outputSide: listed(kAudioObjectPropertyScopeOutput)
+                    )
                 )
             }
         let recorded = Set(recorders.flatMap(\.deviceUIDs))
 
         let devices: [InputDevice] = deviceIDs.compactMap { device in
             let channels = deviceChannelCount(device, scope: kAudioObjectPropertyScopeInput)
-            guard channels > 0, let uid = uids[device] else { return nil }
+            // Pipit's own call-audio aggregate publishes the tap as input
+            // channels. Recorded as the microphone, it would be the call.
+            guard channels > 0, let uid = uids[device], !uid.hasPrefix(Self.ownAggregateUIDPrefix) else {
+                return nil
+            }
             let transport = inputTransport(device)
             return InputDevice(
                 id: device,
@@ -240,6 +248,9 @@ extension CoreAudioSystem {
         }
         return InputSnapshot(devices: devices, recorders: recorders)
     }
+
+    /// The UID prefix of the private aggregates `RemoteAudioSource` creates.
+    public static let ownAggregateUIDPrefix = "com.pipit.aggregate."
 
     public static func inputTransport(_ device: AudioDeviceID) -> InputTransport {
         guard let value = uint32(device, address(kAudioDevicePropertyTransportType)) else { return .unknown }

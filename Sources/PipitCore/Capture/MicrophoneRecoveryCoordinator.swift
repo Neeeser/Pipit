@@ -37,13 +37,17 @@ public struct MicrophoneBuild: Sendable, Equatable {
     /// chooses one itself.
     public let choice: String?
     public let transport: String?
+    /// The device the build opened, when the controller knows it.
+    public let device: MicrophoneDeviceDescription?
 
     public init(
-        format: AudioFormatDescriptor, choice: String? = nil, transport: String? = nil
+        format: AudioFormatDescriptor, choice: String? = nil, transport: String? = nil,
+        device: MicrophoneDeviceDescription? = nil
     ) {
         self.format = format
         self.choice = choice
         self.transport = transport
+        self.device = device
     }
 }
 
@@ -290,11 +294,14 @@ public final class MicrophoneRecoveryCoordinator: Sendable {
 
     /// Writing began. Time the microphone spent without audio while armed,
     /// such as waiting to open a headset until the meeting started, is not
-    /// time the recording lost, so the unrecovered clock restarts here.
+    /// time the recording lost, so the unrecovered clock restarts here. The
+    /// retries of that wait are not a rebuild loop either: the loop warning
+    /// counts rebuilds made while recording.
     public func recordingDidStart() {
         let now = clock.monotonicSeconds
         state.withLock { state in
             if state.unhealthySince != nil { state.unhealthySince = now }
+            state.restartTimestamps.removeAll()
         }
     }
 
@@ -673,9 +680,12 @@ public final class MicrophoneRecoveryCoordinator: Sendable {
         do {
             let build = try controller.buildAndStart(preferred: format)
             let installed = build.format
-            // Read after the build, so it names the device the engine is on.
-            let deviceUID = controller.currentInputDeviceUID()
-            let device = controller.currentInputDevice()
+            // The device the build opened, when the controller names it. Read
+            // fresh instead, a choice that moved while the build ran would be
+            // recorded as the running device, and the change that should move
+            // to it would then read as this build's own footprint.
+            let device = build.device ?? controller.currentInputDevice()
+            let deviceUID = build.device?.uid ?? controller.currentInputDeviceUID()
             if let device {
                 // Both readings, because they answer different questions. The
                 // device is what this build asked for; the build's format is

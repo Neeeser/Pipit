@@ -46,6 +46,14 @@ struct TapClockTests {
         #expect(subDevices?.first?[kAudioSubDeviceUIDKey] as? String == "speakers")
     }
 
+    @Test("a bind's live flag stops delivery once ended")
+    func liveFlag() {
+        let flag = LiveFlag()
+        #expect(flag.isLive)
+        flag.end()
+        #expect(!flag.isLive)
+    }
+
     @Test("remote_bind keeps its clock and label rate through a round trip, and old lines still decode")
     func manifestRoundTrip() throws {
         let bind = ManifestEvent.RemoteBind(

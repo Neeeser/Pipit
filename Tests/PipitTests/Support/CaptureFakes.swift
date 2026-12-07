@@ -27,6 +27,7 @@ public final class FakeMicrophoneEngine: MicrophoneEngineController, Sendable {
         var installedFormat: AudioFormatDescriptor?
         var failEveryBuild: CaptureError?
         var deviceUID: String? = "fake-input"
+        var reportsOpenedDevice = false
         var deviceName = "Fake input"
         var deviceTransport = DiagnosticEvent.Transport.other
         /// Runs inside `buildAndStart`, before the build is decided. A driver
@@ -63,6 +64,12 @@ public final class FakeMicrophoneEngine: MicrophoneEngineController, Sendable {
 
     public func setDuringBuild(_ hook: (@Sendable () -> Void)?) {
         state.withLock { $0.duringBuild = hook }
+    }
+
+    /// Builds report the device they opened, read as the build starts, the
+    /// way `MicrophoneSource` does.
+    public func setReportsOpenedDevice(_ reports: Bool) {
+        state.withLock { $0.reportsOpenedDevice = reports }
     }
 
     public func setDuringTeardown(_ hook: (@Sendable () -> Void)?) {
@@ -142,6 +149,7 @@ public final class FakeMicrophoneEngine: MicrophoneEngineController, Sendable {
 
     @discardableResult
     public func buildAndStart(preferred: AudioFormatDescriptor) throws -> MicrophoneBuild {
+        let opened = state.withLock { $0.reportsOpenedDevice } ? currentInputDevice() : nil
         state.withLock { $0.duringBuild }?()
         let failure: CaptureError? = state.withLock { state in
             if let always = state.failEveryBuild {
@@ -156,7 +164,7 @@ public final class FakeMicrophoneEngine: MicrophoneEngineController, Sendable {
             let installed = state.installedFormat ?? preferred
             state.builds.append(Build(format: installed))
             state.running = true
-            return MicrophoneBuild(format: installed)
+            return MicrophoneBuild(format: installed, device: opened)
         }
     }
 }

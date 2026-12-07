@@ -135,6 +135,27 @@ struct MicrophoneChoiceTests {
             expected: .device(uid: "usb-mic", reason: .defaultSilent)
         ),
         Case(
+            name: "no default device and only a virtual input: open nothing rather than a loopback",
+            input: .init(defaultUID: nil, devices: [virtualMic], isRecording: true),
+            expected: .none(reason: .noInputDevice)
+        ),
+        Case(
+            name: "the meeting app lets go of its USB mic while muted: keep recording it",
+            input: .init(
+                defaultUID: "built-in", devices: [builtIn, usbMic], currentUID: "usb-mic",
+                currentReason: .meetingApp, isRecording: true
+            ),
+            expected: .device(uid: "usb-mic", reason: .meetingApp)
+        ),
+        Case(
+            name: "the meeting app lets go of a headset: release it so the headset can play at full quality",
+            input: .init(
+                defaultUID: "built-in", devices: [builtIn, headset], currentUID: "headset",
+                currentReason: .meetingApp, isRecording: true
+            ),
+            expected: .device(uid: "built-in", reason: .systemDefault)
+        ),
+        Case(
             name: "no inputs at all",
             input: .init(defaultUID: nil, devices: [outputOnly], isRecording: true),
             expected: .none(reason: .noInputDevice)
@@ -232,5 +253,27 @@ struct MeetingAppInputTests {
             scope: nil, ownProcessID: 1, inputUIDs: Self.inputs
         )
         #expect(uid == nil)
+    }
+}
+
+@Suite("Input devices a process records from")
+struct RecordingInputsTests {
+    @Test("an output device listed on the input side is not counted when the process has another input")
+    func echoCancellationListing() {
+        // A meeting app on the built-in microphone that plays through a
+        // headset can list the headset on its input side too.
+        #expect(
+            InputRecorder.recordingInputs(inputSide: ["built-in", "headset"], outputSide: ["headset"]) == ["built-in"])
+    }
+
+    @Test("a headset that is the process's only input is counted")
+    func headsetForBoth() {
+        #expect(InputRecorder.recordingInputs(inputSide: ["headset"], outputSide: ["headset"]) == ["headset"])
+    }
+
+    @Test("inputs the process does not play to are kept as listed")
+    func plainInputs() {
+        #expect(InputRecorder.recordingInputs(inputSide: ["usb-mic"], outputSide: ["speakers"]) == ["usb-mic"])
+        #expect(InputRecorder.recordingInputs(inputSide: [], outputSide: ["speakers"]).isEmpty)
     }
 }
