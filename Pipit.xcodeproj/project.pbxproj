@@ -75,6 +75,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		024159114AE95F125DDB5D28 /* code-auto-compact-session-toggle-c9300d */ = {isa = PBXFileReference; lastKnownFileType = folder; name = "code-auto-compact-session-toggle-c9300d"; path = .; sourceTree = SOURCE_ROOT; };
 		064FAC8B1390A57B8638A0FB /* pipit */ = {isa = PBXFileReference; lastKnownFileType = folder; name = pipit; path = skills/pipit; sourceTree = SOURCE_ROOT; };
 		0DB674F2B77DF780C7E40B1F /* pipit-bird.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "pipit-bird.png"; sourceTree = "<group>"; };
 		1285D5E7B50171265DD11DF8 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
@@ -94,7 +95,6 @@
 		CD6F58DFE74C9079257BC916 /* Pipit.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Pipit.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		CF162ACFBE7E6E8D288ED3AE /* main.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = main.swift; sourceTree = "<group>"; };
 		CF8423805ED90026CB9FE79F /* pipit-nativehost */ = {isa = PBXFileReference; includeInIndex = 0; path = "pipit-nativehost"; sourceTree = BUILT_PRODUCTS_DIR; };
-		E4C0F630C3F1C6FE35626584 /* main-build */ = {isa = PBXFileReference; lastKnownFileType = folder; name = "main-build"; path = .; sourceTree = SOURCE_ROOT; };
 		EE665BD0FBCB237C161ED197 /* pipit-recording.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "pipit-recording.png"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -243,7 +243,7 @@
 		C3F5AEB0AE40EB2D5EE6807D /* Packages */ = {
 			isa = PBXGroup;
 			children = (
-				E4C0F630C3F1C6FE35626584 /* main-build */,
+				024159114AE95F125DDB5D28 /* code-auto-compact-session-toggle-c9300d */,
 			);
 			name = Packages;
 			sourceTree = "<group>";
@@ -507,7 +507,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 0.1.13;
+				MARKETING_VERSION = 0.1.14;
 				PRODUCT_BUNDLE_IDENTIFIER = com.pipit.app;
 				PRODUCT_NAME = Pipit;
 				SDKROOT = macosx;
@@ -528,7 +528,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 0.1.13;
+				MARKETING_VERSION = 0.1.14;
 				PRODUCT_BUNDLE_IDENTIFIER = com.pipit.app;
 				PRODUCT_NAME = Pipit;
 				SDKROOT = macosx;

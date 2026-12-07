@@ -7,6 +7,23 @@ adds a thanks line for contributors and a link to the full comparison below it,
 and holds the notes for releases before 0.1.9. See [docs/RELEASING.md](docs/RELEASING.md) for
 how a section gets written.
 
+## 0.1.14
+
+<!-- One or two lines on what this release is, then rewrite the items below for the person updating. Cut fixes to things that were never released. -->
+
+### New
+- Group the meetings list by day, week or meeting name, with one filter menu
+
+### Fixes
+- Bring back a sidebar after dragging it shut, and slide the summary panel in and out
+- Stop Pipit using CPU after a call where the live transcript was open
+- Show meetings as soon as the meetings window opens, and keep clicks fast with thousands of meetings
+- Show Trim on a meeting opened from its ready notification without opening it again
+- Stop warning that a call isn't being recorded while you wait for others to speak
+- Finish Trim as soon as the meeting is cut, without waiting for the new summary
+- Keep folder tags lined up beside the faces when the sidebar is resized
+- Record your voice and the call at the right speed with Bluetooth headphones
+
 ## 0.1.13
 
 Pipit tells speakers apart more accurately and shows its progress while it processes a meeting.
