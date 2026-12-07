@@ -7,6 +7,27 @@ adds a thanks line for contributors and a link to the full comparison below it,
 and holds the notes for releases before 0.1.9. See [docs/RELEASING.md](docs/RELEASING.md) for
 how a section gets written.
 
+## 0.1.14
+
+Pipit records you and the call correctly with any headphones or microphone, and the meetings list can be grouped by day, week or meeting name.
+
+### New
+- Pipit records the microphone your meeting app is using, and follows it when you switch devices during a call.
+- You can group the meetings list by day, week or meeting name from one filter menu.
+
+### Fixes
+- Your voice is no longer missing from meetings recorded with Bluetooth headphones.
+- The other side of a call is no longer saved too fast when you wear Bluetooth headphones.
+- Pipit no longer switches Bluetooth headphones into their lower-quality call mode before you join a meeting.
+- A meeting where your microphone stopped recording now finishes with the other side's transcript instead of failing.
+- Pipit no longer keeps using CPU after a call where the live transcript was open.
+- The meetings window shows your meetings as soon as it opens and stays quick with thousands of them.
+- Pipit no longer warns that a call isn't being recorded while you wait for others to speak.
+- Trim finishes as soon as the meeting is cut, without waiting for the new summary.
+- Trim shows on a meeting you open from its ready notification.
+- A sidebar comes back after you drag it shut, and the summary panel slides in and out.
+- Folder tags stay lined up beside the faces when you resize the sidebar.
+
 ## 0.1.13
 
 Pipit tells speakers apart more accurately and shows its progress while it processes a meeting.
