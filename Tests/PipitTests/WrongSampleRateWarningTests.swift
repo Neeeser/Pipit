@@ -33,6 +33,10 @@ struct WrongSampleRateWarningTests {
         await pipeline.process(meetingID: meeting.metadata.id)
         let finished = try meeting.store.readMetadata()
         #expect(finished.captureWarnings == ["wrong_sample_rate_remote"])
+        // The stored length was measured at the label's rate. The call audio
+        // ran three times as long, which is what the meetings list must show.
+        #expect(abs(finished.durationSeconds - 18) < 0.5, "duration \(finished.durationSeconds)")
+        #expect(finished.runs.allSatisfy { abs($0.durationSeconds - 18) < 0.5 })
 
         // Processed again, the warning is not added twice.
         await pipeline.process(meetingID: meeting.metadata.id)

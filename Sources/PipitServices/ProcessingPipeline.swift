@@ -1956,6 +1956,13 @@ public actor ProcessingPipeline {
     /// Adds a capture warning for each track the timeline found recorded at a rate
     /// other than its label, so the meeting says so in diagnostics. The warning
     /// is kept once however many times the meeting is processed.
+    ///
+    /// The meeting's stored length was taken when recording stopped, and a
+    /// meeting recorded before the timeline measured rates took it at the
+    /// label's rate: a call heard for nineteen minutes was listed at eight. A
+    /// single-run meeting takes the measured length when the warning is first
+    /// added. A meeting of several runs keeps its own, which spans the gaps
+    /// between runs that the timeline does not.
     static func recordingWrongSampleRates(store: MeetingStore, metadata: MeetingMetadata) -> MeetingMetadata {
         guard let timeline = try? store.readTimeline() else { return metadata }
         let keys = timeline.tracksWithWrongSampleRate.map { CaptureWarning.wrongSampleRate(track: $0).dedupKey }
@@ -1964,7 +1971,13 @@ public actor ProcessingPipeline {
         Log.processing.notice(
             "recorded at a rate other than its label tracks=\(missing.count, privacy: .public)"
         )
-        let updated = try? store.updateMetadata { $0.captureWarnings.append(contentsOf: missing) }
+        let measured = timeline.duration
+        let updated = try? store.updateMetadata { metadata in
+            metadata.captureWarnings.append(contentsOf: missing)
+            guard metadata.runs.count <= 1, measured > 0 else { return }
+            metadata.durationSeconds = measured
+            for index in metadata.runs.indices { metadata.runs[index].durationSeconds = measured }
+        }
         return updated ?? metadata
     }
 
