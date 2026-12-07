@@ -33,20 +33,25 @@ public struct MicrophoneBuild: Sendable, Equatable {
     /// in. The hardware has the last word, so this is not always the format the
     /// coordinator asked for.
     public let format: AudioFormatDescriptor
-    /// The OSStatus from pointing the input unit at the system default input
-    /// device, present only when that set failed. The build then runs on
-    /// whatever device the unit already held, which is a real track from a
-    /// device nothing here named. Carried out of the audio layer so the
-    /// manifest records it.
-    public let deviceSelectionStatus: Int32?
+    /// Why the controller chose this device, and how it is attached, when it
+    /// chooses one itself.
+    public let choice: String?
+    public let transport: String?
+    /// The device the build opened, when the controller knows it.
+    public let device: MicrophoneDeviceDescription?
 
-    public init(format: AudioFormatDescriptor, deviceSelectionStatus: Int32?) {
+    public init(
+        format: AudioFormatDescriptor, choice: String? = nil, transport: String? = nil,
+        device: MicrophoneDeviceDescription? = nil
+    ) {
         self.format = format
-        self.deviceSelectionStatus = deviceSelectionStatus
+        self.choice = choice
+        self.transport = transport
+        self.device = device
     }
 }
 
-/// The AVAudioEngine operations the recovery coordinator needs. Implemented for
+/// The capture operations the recovery coordinator needs. Implemented for
 /// real in PipitAudio and by a fake in the regression tests, so the tests
 /// exercise the shipping algorithm rather than a copy of it.
 public protocol MicrophoneEngineController: AnyObject, Sendable {
@@ -74,11 +79,24 @@ public protocol MicrophoneEngineController: AnyObject, Sendable {
     /// something else by the time the engine is built, and the returned format
     /// is what segments must be written in.
     ///
-    /// Throwing means no engine. A build that could not open the device it
-    /// wanted still returns, because a track from another device beats no track
-    /// at all, and says so through `deviceSelectionStatus`.
+    /// Throwing means no engine.
     @discardableResult
     func buildAndStart(preferred: AudioFormatDescriptor) throws -> MicrophoneBuild
+    /// Capture is starting or has stopped. A controller that watches devices
+    /// does so only in between.
+    func captureDidStart()
+    func captureDidStop()
+    /// Whether the meeting is being written, as opposed to armed or paused.
+    func setRecording(_ recording: Bool)
+    /// The meeting application's processes, whose microphone is preferred.
+    func setMeetingAppScope(_ scope: RemoteTargetScope?)
+}
+
+extension MicrophoneEngineController {
+    public func captureDidStart() {}
+    public func captureDidStop() {}
+    public func setRecording(_ recording: Bool) {}
+    public func setMeetingAppScope(_ scope: RemoteTargetScope?) {}
 }
 
 public protocol CaptureCoordinatorDelegate: AnyObject, Sendable {
@@ -274,8 +292,22 @@ public final class MicrophoneRecoveryCoordinator: Sendable {
     /// on while that engine was delivering, and so rebuilt nothing.
     public var footprintChangesIgnored: Int { state.withLock { $0.footprintChangesIgnored } }
 
+    /// Writing began. Time the microphone spent without audio while armed,
+    /// such as waiting to open a headset until the meeting started, is not
+    /// time the recording lost, so the unrecovered clock restarts here. The
+    /// retries of that wait are not a rebuild loop either: the loop warning
+    /// counts rebuilds made while recording.
+    public func recordingDidStart() {
+        let now = clock.monotonicSeconds
+        state.withLock { state in
+            if state.unhealthySince != nil { state.unhealthySince = now }
+            state.restartTimestamps.removeAll()
+        }
+    }
+
     /// Starts capture. Safe to call once; further starts are rebuilds.
     public func start() {
+        controller.captureDidStart()
         rebuild(reason: .sessionStart, isInitial: true)
     }
 
@@ -296,12 +328,14 @@ public final class MicrophoneRecoveryCoordinator: Sendable {
             state.engineInstalled = false
         }
         controller.teardown()
+        controller.captureDidStop()
         setHealth(.idle, detail: nil)
     }
 
-    /// `AVAudioEngineConfigurationChange`. Does not rebuild on its own, because
-    /// the notification arrives in bursts and one of them can describe a device
-    /// that is mid-teardown.
+    /// A device or configuration change the controller reported: the chosen
+    /// device moved, or the capture session reported an error, interruption or
+    /// disconnect. Does not rebuild on its own, because such changes arrive in
+    /// bursts and one of them can describe a device that is mid-teardown.
     public func noteConfigurationChange() {
         let now = clock.monotonicSeconds
         state.withLock { state in
@@ -646,9 +680,12 @@ public final class MicrophoneRecoveryCoordinator: Sendable {
         do {
             let build = try controller.buildAndStart(preferred: format)
             let installed = build.format
-            // Read after the build, so it names the device the engine is on.
-            let deviceUID = controller.currentInputDeviceUID()
-            let device = controller.currentInputDevice()
+            // The device the build opened, when the controller names it. Read
+            // fresh instead, a choice that moved while the build ran would be
+            // recorded as the running device, and the change that should move
+            // to it would then read as this build's own footprint.
+            let device = build.device ?? controller.currentInputDevice()
+            let deviceUID = build.device?.uid ?? controller.currentInputDeviceUID()
             if let device {
                 // Both readings, because they answer different questions. The
                 // device is what this build asked for; the build's format is
@@ -733,6 +770,9 @@ public enum CaptureWarning: Sendable, Equatable {
     /// refused rather than started.
     case microphonePermissionMissing
     case storageUnavailable(path: String)
+    /// Part of a track's audio ran at a different sample rate than its files
+    /// say. Found when the recording is read, not while it is made.
+    case wrongSampleRate(track: CaptureTrack)
 
     /// Identifies the condition, not the moment. Two reports of the same problem
     /// are one warning however long it has lasted.
@@ -747,6 +787,7 @@ public enum CaptureWarning: Sendable, Equatable {
         case .systemAudioPermissionMissing: "system_audio_permission_missing"
         case .microphonePermissionMissing: "microphone_permission_missing"
         case .storageUnavailable: "storage_unavailable"
+        case .wrongSampleRate(let track): "wrong_sample_rate_\(track.rawValue)"
         }
     }
 
@@ -759,6 +800,7 @@ public enum CaptureWarning: Sendable, Equatable {
         if key.hasPrefix("permission_revoked_remote") {
             return CaptureWarning.permissionRevoked(track: .remote).message
         }
+        if key.hasPrefix("wrong_sample_rate") { return CaptureWarning.wrongSampleRate(track: .mic).message }
         if key.hasPrefix("segment_write_failed") { return CaptureWarning.segmentWriteFailed(track: .mic).message }
         return key
     }
@@ -818,6 +860,8 @@ public enum CaptureWarning: Sendable, Equatable {
             "Pipit does not have Microphone permission, so it cannot record. Grant it in System Settings, then record again."
         case .storageUnavailable:
             "Pipit has no writable location for recordings."
+        case .wrongSampleRate:
+            "Part of this recording was saved at the wrong speed. Pipit plays and transcribes it at the right one."
         }
     }
 }

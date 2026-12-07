@@ -388,8 +388,12 @@ struct AudioProcessMonitorTests {
         let monitor = CoreAudioProcessMonitor(source: server)
         monitor.start {}
         monitor.stop()
-        #expect(server.listenerCount == 0)
+        // `start` reads the list on the monitor's queue without waiting, and a
+        // read in flight when `stop` returns adds a listener and removes it
+        // again a moment later. Reading the processes waits on that queue, so
+        // the count below sees the finished state rather than the middle.
         #expect(monitor.processes(at: 0).isEmpty)
+        #expect(server.listenerCount == 0)
     }
 }
 

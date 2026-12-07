@@ -714,4 +714,59 @@ struct MeetingTrimDiskTests {
         _ = try MeetingTrimmer().finishInterrupted(store: store)
         #expect(!FileManager.default.fileExists(atPath: store.layout.trimStaging.path))
     }
+
+    // MARK: raw segments kept after compaction
+
+    /// Puts back a segment file for each track, as compaction leaves them for
+    /// a track found recorded at the wrong rate.
+    private static func keepRawSegments(_ store: MeetingStore) throws {
+        try FileManager.default.createDirectory(at: store.layout.segments, withIntermediateDirectories: true)
+        for track in CaptureTrack.allCases {
+            try Data("raw".utf8).write(to: store.layout.segmentFile(track: track, index: 1))
+        }
+    }
+
+    @Test("a meeting whose raw segments were kept can be trimmed, and the cut removes them")
+    func keptRawSegmentsGoWithTheCut() throws {
+        let root = try TestPaths.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = try TrimFixtures.makeCompacted(root: root, remoteStartOffset: 5)
+        try Self.keepRawSegments(store)
+
+        let range = try #require(TrimRange(start: 2, end: 12, duration: 20))
+        try Self.trimmer().trim(store: store, to: range, at: Self.at)
+
+        #expect(!FileManager.default.fileExists(atPath: store.layout.segments.path))
+        #expect(try store.readMetadata().trimmedAt == Self.at)
+    }
+
+    @Test("a trim that stops part way leaves the kept segments until launch finishes it")
+    func keptRawSegmentsStayUntilTheCutIsFinished() throws {
+        let root = try TestPaths.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = try TrimFixtures.makeCompacted(root: root, remoteStartOffset: 5)
+        try Self.keepRawSegments(store)
+
+        let range = try #require(TrimRange(start: 2, end: 12, duration: 20))
+        #expect(throws: TrimError.filesNotWritten) {
+            try Self.trimmer(stopAtSwap: 0).trim(store: store, to: range, at: Self.at)
+        }
+        #expect(FileManager.default.fileExists(atPath: store.layout.segments.path))
+
+        _ = try MeetingTrimmer().finishInterrupted(store: store)
+        #expect(!FileManager.default.fileExists(atPath: store.layout.segments.path))
+    }
+
+    @Test("segments of a track with no archive still stop the trim")
+    func segmentsOfAnUnarchivedTrackStopTheTrim() throws {
+        let root = try TestPaths.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = try TrimFixtures.makeCompacted(root: root, remoteStartOffset: 5)
+        try Self.keepRawSegments(store)
+        _ = try store.updateMetadata { $0.audioArchive?.remote = nil }
+
+        let range = try #require(TrimRange(start: 2, end: 12, duration: 20))
+        #expect(throws: TrimError.notArchived) { try Self.trimmer().trim(store: store, to: range, at: Self.at) }
+        #expect(FileManager.default.fileExists(atPath: store.layout.segments.path))
+    }
 }

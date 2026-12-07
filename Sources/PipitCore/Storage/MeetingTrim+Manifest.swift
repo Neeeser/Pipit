@@ -94,6 +94,10 @@ extension MeetingTrim {
                 if let described = moveDescription(line, startHost: startHost, endHost: endHost) {
                     output.append(described)
                 }
+            case .timingAnchors:
+                // Offsets and host times both move with a cut, and the trim
+                // does not rewrite them, so stale ones would misread the rate.
+                continue
             default:
                 guard line.hostTime >= startHost, line.hostTime <= endHost else { continue }
                 output.append(line)

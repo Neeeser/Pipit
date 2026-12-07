@@ -96,11 +96,24 @@ public struct MeetingTrimmer: Sendable {
         }
         // A mixdown from before the raw/ layout would be left whole beside the
         // cut recording.
-        guard metadata.audioArchive != nil,
-            !FileManager.default.fileExists(atPath: layout.segments.path),
+        guard let archive = metadata.audioArchive,
+            segmentsAreArchived(archive, layout: layout),
             !FileManager.default.fileExists(atPath: layout.legacyMixedAudio.path)
         else { throw TrimError.notArchived }
         guard metadata.runs.count <= 1 else { throw TrimError.severalRuns }
+    }
+
+    /// Whether no raw segment holds audio the archive lacks. Segments are
+    /// normally gone once archived. Compaction keeps those of a track found
+    /// recorded at the wrong rate, as the copy its measurement can be repaired
+    /// from; once every track with segments has an archive, the person's
+    /// confirmed cut is what removes them.
+    private static func segmentsAreArchived(_ archive: AudioArchive, layout: MeetingLayout) -> Bool {
+        guard FileManager.default.fileExists(atPath: layout.segments.path) else { return true }
+        guard let timeline = try? ManifestReader.timeline(contentsOf: layout.manifest) else { return false }
+        return CaptureTrack.allCases.allSatisfy {
+            timeline.segments(track: $0).isEmpty || archive.track($0) != nil
+        }
     }
 
     /// Cuts the recording and swaps the result in. Returns the journal, which
@@ -136,6 +149,8 @@ public struct MeetingTrimmer: Sendable {
         let audio = try stageAudio(store: store, metadata: metadata, archive: archive, range: range, staging: &staging)
         let clusterSeconds = try stageTimelineFiles(store: store, range: range, staging: &staging)
         staging.remove(layout.apiResponses)
+        // Raw segments kept for a mislabelled track are cut audio too.
+        staging.remove(layout.segments)
         // The folder suggestion quotes the speech it was made from.
         for url in [layout.summary, layout.structuredSummary, layout.transcriptMarkdown, layout.folderSuggestion] {
             staging.remove(url)

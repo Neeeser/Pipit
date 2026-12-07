@@ -114,6 +114,10 @@ public enum CoreAudioSystem {
         return deviceUID(device)
     }
 
+    public static func defaultOutputDevice() -> AudioDeviceID? {
+        uint32(AudioObjectID(kAudioObjectSystemObject), address(kAudioHardwarePropertyDefaultOutputDevice))
+    }
+
     public static func defaultInputDevice() -> AudioDeviceID? {
         uint32(AudioObjectID(kAudioObjectSystemObject), address(kAudioHardwarePropertyDefaultInputDevice))
     }
@@ -172,15 +176,97 @@ public enum CoreAudioSystem {
         return Int(size) / MemoryLayout<AudioStreamID>.size
     }
 
-    public static func fourCharCode(_ status: OSStatus) -> String {
-        let value = UInt32(bitPattern: status)
-        let bytes = [
-            UInt8((value >> 24) & 0xFF), UInt8((value >> 16) & 0xFF),
-            UInt8((value >> 8) & 0xFF), UInt8(value & 0xFF),
-        ]
-        if bytes.allSatisfy({ $0 >= 32 && $0 < 127 }) {
-            return "'\(String(bytes: bytes, encoding: .ascii) ?? "?")'"
+}
+
+// MARK: - Input devices, for choosing a microphone
+
+extension CoreAudioSystem {
+    /// One input device and the CoreAudio object it is.
+    public struct InputDevice: Sendable, Equatable {
+        public let id: AudioDeviceID
+        public let state: InputDeviceState
+    }
+
+    /// Every device that publishes input channels, and every other process
+    /// recording from one, read together so both describe one moment.
+    public struct InputSnapshot: Sendable, Equatable {
+        public let devices: [InputDevice]
+        public let recorders: [InputRecorder]
+    }
+
+    /// Reads only.
+    ///
+    /// Whether another process records from a device is read from the
+    /// processes, not the device: many headsets are one device with input and
+    /// output, and playback alone makes such a device "running somewhere".
+    /// A process counts only while it is running input.
+    public static func inputSnapshot(excludingProcess ownProcessID: pid_t) -> InputSnapshot {
+        let system = AudioObjectID(kAudioObjectSystemObject)
+        let deviceIDs = objectIDs(system, address(kAudioHardwarePropertyDevices))
+        var uids: [AudioDeviceID: String] = [:]
+        for device in deviceIDs { uids[device] = deviceUID(device) }
+
+        let recorders: [InputRecorder] = objectIDs(system, address(kAudioHardwarePropertyProcessObjectList))
+            .compactMap { process in
+                guard let pid = processID(process), pid != ownProcessID,
+                    (uint32(process, address(kAudioProcessPropertyIsRunningInput)) ?? 0) != 0
+                else { return nil }
+                func listed(_ scope: AudioObjectPropertyScope) -> [String] {
+                    objectIDs(process, address(kAudioProcessPropertyDevices, scope: scope))
+                        .compactMap { uids[$0] ?? deviceUID($0) }
+                }
+                return InputRecorder(
+                    target: RemoteAudioTarget(
+                        audioObjectID: process, processID: pid,
+                        bundleIdentifier: string(process, address(kAudioProcessPropertyBundleID)) ?? "",
+                        isRunningOutput: (uint32(process, address(kAudioProcessPropertyIsRunningOutput)) ?? 0) != 0
+                    ),
+                    deviceUIDs: InputRecorder.recordingInputs(
+                        inputSide: listed(kAudioObjectPropertyScopeInput),
+                        outputSide: listed(kAudioObjectPropertyScopeOutput)
+                    )
+                )
+            }
+        let recorded = Set(recorders.flatMap(\.deviceUIDs))
+
+        let devices: [InputDevice] = deviceIDs.compactMap { device in
+            let channels = deviceChannelCount(device, scope: kAudioObjectPropertyScopeInput)
+            // Pipit's own call-audio aggregate publishes the tap as input
+            // channels. Recorded as the microphone, it would be the call.
+            guard channels > 0, let uid = uids[device], !uid.hasPrefix(Self.ownAggregateUIDPrefix) else {
+                return nil
+            }
+            let transport = inputTransport(device)
+            return InputDevice(
+                id: device,
+                state: InputDeviceState(
+                    uid: uid, transport: transport,
+                    containsCostlyInput: transport == .aggregate && aggregateContainsCostlyInput(device),
+                    isInUseByOthers: recorded.contains(uid), inputChannelCount: channels
+                )
+            )
         }
-        return "\(status)"
+        return InputSnapshot(devices: devices, recorders: recorders)
+    }
+
+    /// The UID prefix of the private aggregates `RemoteAudioSource` creates.
+    public static let ownAggregateUIDPrefix = "com.pipit.aggregate."
+
+    public static func inputTransport(_ device: AudioDeviceID) -> InputTransport {
+        guard let value = uint32(device, address(kAudioDevicePropertyTransportType)) else { return .unknown }
+        return InputTransport(coreAudioTransportType: value)
+    }
+
+    /// The device with this UID, if it exists now.
+    public static func device(uid: String) -> AudioDeviceID? {
+        objectIDs(AudioObjectID(kAudioObjectSystemObject), address(kAudioHardwarePropertyDevices))
+            .first { deviceUID($0) == uid }
+    }
+
+    private static func aggregateContainsCostlyInput(_ aggregate: AudioDeviceID) -> Bool {
+        objectIDs(aggregate, address(kAudioAggregateDevicePropertyActiveSubDeviceList)).contains { sub in
+            deviceChannelCount(sub, scope: kAudioObjectPropertyScopeInput) > 0
+                && inputTransport(sub).isCostlyToOpenFirst
+        }
     }
 }

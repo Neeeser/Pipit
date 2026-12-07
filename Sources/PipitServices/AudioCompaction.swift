@@ -90,7 +90,10 @@ public struct AudioCompactor: Sendable {
         // a directory listing keeps the per-launch cost at a stat instead of
         // decoding both archives.
         let needsMixdown = !FileManager.default.fileExists(atPath: store.layout.recordingAudio.path)
-        let needsDeletion = hasDeletionWork(store: store, archive: archive, timeline: timeline)
+        let keepingRaw = Self.tracksKeepingRawSegments(timeline: timeline)
+        let needsDeletion = hasDeletionWork(
+            store: store, archive: archive, timeline: timeline, keepingRaw: keepingRaw
+        )
         guard needsMixdown || needsDeletion else { return .alreadyCompacted }
 
         // Verified first on both paths. For deletion this is the guard that
@@ -110,19 +113,31 @@ public struct AudioCompactor: Sendable {
         }
         guard needsDeletion else { return .alreadyCompacted }
         let removedAnything = try deleteReplacedAudio(
-            store: store, archive: archive, timeline: timeline
+            store: store, archive: archive, timeline: timeline, keepingRaw: keepingRaw
         )
         return removedAnything ? .compacted : .alreadyCompacted
     }
 
+    /// Tracks whose raw segments stay after the archive is made: those the
+    /// timeline found recorded at a rate other than their label. The archive is
+    /// read at the measured rate, and if that measurement was wrong the
+    /// segments are the one copy it can be repaired from.
+    ///
+    /// Nothing else keeps them. A capture warning such as an unrecovered
+    /// microphone describes audio that is missing, which keeping the segments
+    /// does not bring back. Trim removes the kept segments with the cut.
+    static func tracksKeepingRawSegments(timeline: RecordingTimeline) -> Set<CaptureTrack> {
+        Set(timeline.tracksWithWrongSampleRate)
+    }
+
     /// Filenames of the segments each archived track replaced: the closed
     /// segments the manifest names. Open segments never reached the archive
-    /// and are not covered.
+    /// and are not covered, and neither are those of a track kept raw.
     private func coveredSegmentFiles(
-        archive: AudioArchive, timeline: RecordingTimeline
+        archive: AudioArchive, timeline: RecordingTimeline, keepingRaw: Set<CaptureTrack>
     ) -> Set<String> {
         var covered: Set<String> = []
-        for track in CaptureTrack.allCases where archive.track(track) != nil {
+        for track in CaptureTrack.allCases where archive.track(track) != nil && !keepingRaw.contains(track) {
             for segment in timeline.segments(track: track) where segment.isClosed {
                 covered.insert(segment.file)
             }
@@ -132,10 +147,11 @@ public struct AudioCompactor: Sendable {
 
     /// Whether `deleteReplacedAudio` would remove anything right now.
     private func hasDeletionWork(
-        store: MeetingStore, archive: AudioArchive, timeline: RecordingTimeline
+        store: MeetingStore, archive: AudioArchive, timeline: RecordingTimeline,
+        keepingRaw: Set<CaptureTrack>
     ) -> Bool {
         let fileManager = FileManager.default
-        let covered = coveredSegmentFiles(archive: archive, timeline: timeline)
+        let covered = coveredSegmentFiles(archive: archive, timeline: timeline, keepingRaw: keepingRaw)
         for directory in [store.layout.segments, store.layout.legacySegments] {
             guard
                 let contents = try? fileManager.contentsOfDirectory(
@@ -302,11 +318,12 @@ public struct AudioCompactor: Sendable {
     /// audio never reached the archive. Idempotent, so an interrupted deletion
     /// resumes. Returns whether anything was removed.
     private func deleteReplacedAudio(
-        store: MeetingStore, archive: AudioArchive, timeline: RecordingTimeline
+        store: MeetingStore, archive: AudioArchive, timeline: RecordingTimeline,
+        keepingRaw: Set<CaptureTrack>
     ) throws -> Bool {
         let fileManager = FileManager.default
         var removedAnything = false
-        let covered = coveredSegmentFiles(archive: archive, timeline: timeline)
+        let covered = coveredSegmentFiles(archive: archive, timeline: timeline, keepingRaw: keepingRaw)
 
         for directory in [store.layout.segments, store.layout.legacySegments] {
             guard

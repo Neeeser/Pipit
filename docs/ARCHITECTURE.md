@@ -62,12 +62,24 @@ audio.
 Pipit records two sources against the same host clock:
 
 ```text
-microphone       -> AVAudioEngine -> SegmentWriter(mic)
-meeting process  -> CoreAudio tap -> SegmentWriter(system)
+microphone       -> AVCaptureSession -> SegmentWriter(mic)
+meeting process  -> CoreAudio tap    -> SegmentWriter(system)
 ```
 
 The streams stay separate during capture. Pipit aligns and mixes them after the
 meeting using the host timestamps stored with each segment.
+
+Neither source passes through the output device. The process tap is read through
+a private aggregate that holds only the tap, so headphones, speakers, displays
+and Bluetooth profile changes do not change its rate; buffers are labelled with
+the aggregate's nominal rate. The microphone is captured from one device at
+48 kHz Float32 with that device's own channels. `MicrophoneChoice` picks the
+device, in order: the input the meeting application records from, when that is
+unambiguous; the macOS default input; and, when the default is a Bluetooth
+headset no other process has open, a wired microphone instead, because opening a
+headset's microphone drops every application's output to its low-rate headset
+profile. A device that delivers only digital zero is set aside for the meeting.
+`mic_bind` and `remote_bind` in the manifest record what was chosen and why.
 
 Audio callbacks copy buffers onto a private serial queue. File creation,
 manifest writes, device rebuilds, and teardown run on the capture control queue.
@@ -87,7 +99,12 @@ began while the session waited out a reconnect: the engine holds the rebuild it
 saw while no writer existed and reports it when the memory ring is flushed.
 
 Capture writes 30-second CAF segments and appends lifecycle records to
-`raw/manifest.jsonl`. Each segment records its own sample rate and frame count.
+`raw/manifest.jsonl`. Each segment records its own sample rate and frame count,
+and timing anchors pair frame positions with capture-clock times. Reading a
+track measures the rate each stretch really ran at from those anchors and reads
+it at that rate, so a mislabelled stretch plays at its true speed; the meeting
+then carries a `wrong_sample_rate` capture warning and keeps that track's raw
+segments.
 Recovery reads the manifest and file lengths, adopts complete audio after a
 crash, and resumes the meeting from its last durable state.
 

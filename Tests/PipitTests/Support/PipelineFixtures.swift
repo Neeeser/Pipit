@@ -159,6 +159,7 @@ public enum PipelineFixtures {
     public static func makeRecordedMeeting(
         root: URL, source: MeetingSource = .googleMeet, seconds: Double = 6,
         remoteStartOffset: Double = 0, amplitude: Float = 0.5,
+        micSeconds: Double? = nil, micAmplitude: Float? = nil, micHostTime: Double = 100,
         cleaning: FixtureCleaning = .alreadyDecided
     ) throws -> (metadata: MeetingMetadata, store: MeetingStore, repository: MeetingRepository) {
         let repository = MeetingRepository(root: root)
@@ -183,8 +184,10 @@ public enum PipelineFixtures {
         )
         micWriter.enqueueSynchronously(
             AudioBufferPacket(
-                buffer: AudioFixtures.makeTone(seconds: seconds, sampleRate: 48_000, amplitude: amplitude),
-                hostTime: 100
+                buffer: AudioFixtures.makeTone(
+                    seconds: micSeconds ?? seconds, sampleRate: 48_000, amplitude: micAmplitude ?? amplitude
+                ),
+                hostTime: micHostTime
             ))
         micWriter.finish(reason: "test")
 
@@ -202,7 +205,7 @@ public enum PipelineFixtures {
                 ))
             remoteWriter.finish(reason: "test")
         }
-        manifest.append(.sessionEnd(.init(reason: "test", micSeconds: seconds, remoteSeconds: seconds)))
+        manifest.append(.sessionEnd(.init(reason: "test", micSeconds: micSeconds ?? seconds, remoteSeconds: seconds)))
         manifest.close()
 
         var metadata = created.metadata
@@ -221,6 +224,27 @@ public enum PipelineFixtures {
         }
         try created.store.writeMetadata(metadata)
         return (metadata, created.store, repository)
+    }
+
+    /// Adds timing anchors saying a track's frames ran at `rate`, whatever its
+    /// segments are labelled, as a recording from a source that delivered at
+    /// another rate would carry.
+    public static func declareTrueRate(store: MeetingStore, track: CaptureTrack, rate: Double) throws {
+        let timeline = try store.readTimeline()
+        let manifest = try ManifestWriter(url: store.layout.manifest)
+        defer { manifest.close() }
+        for segment in timeline.segments(track: track) {
+            guard let frames = segment.frameCount, let start = segment.resolvedFirstFrameHostTime else { continue }
+            manifest.append(
+                .timingAnchors(
+                    .init(
+                        track: track, index: segment.index,
+                        anchors: [
+                            TimingAnchor(frame: 0, hostTime: start),
+                            TimingAnchor(frame: frames, hostTime: start + Double(frames) / rate),
+                        ]
+                    )))
+        }
     }
 
     /// Whether a fixture meeting still has the echo canceller ahead of it.

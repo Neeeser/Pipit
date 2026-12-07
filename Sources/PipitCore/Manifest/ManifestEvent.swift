@@ -31,6 +31,7 @@ public enum ManifestEvent: Sendable, Equatable {
     case remoteBind(RemoteBind)
     case remoteStream(RemoteStream)
     case micBind(MicBind)
+    case timingAnchors(TimingAnchors)
 
     public struct SessionStart: Codable, Sendable, Equatable {
         public let meetingID: String
@@ -86,6 +87,24 @@ public enum ManifestEvent: Sendable, Equatable {
 
         public var format: AudioFormatDescriptor {
             AudioFormatDescriptor(sampleRate: sampleRate, channelCount: channelCount)
+        }
+    }
+
+    /// Frame positions and the host times they arrived at, for one segment.
+    ///
+    /// Written once as the segment closes, so a segment costs one more
+    /// manifest line however long it ran. The rate a segment's frames really
+    /// ran at is read back from these. Absent in manifests written before they
+    /// existed, and in a segment that was never closed.
+    public struct TimingAnchors: Codable, Sendable, Equatable {
+        public let track: CaptureTrack
+        public let index: Int
+        public let anchors: [TimingAnchor]
+
+        public init(track: CaptureTrack, index: Int, anchors: [TimingAnchor]) {
+            self.track = track
+            self.index = index
+            self.anchors = anchors
         }
     }
 
@@ -174,16 +193,23 @@ public enum ManifestEvent: Sendable, Equatable {
         /// tap was selected by index, so both decode as nil.
         public let streamCount: Int?
         public let tapStreamIndex: Int?
+        /// What clocked the aggregate (`TapClock`) and the rate its buffers were
+        /// labelled with. Absent in manifests written before the label came from
+        /// the aggregate rather than the tap's reported format.
+        public let clock: String?
+        public let sampleRate: Double?
 
         public init(
             reason: String, targets: [Target], bindCount: Int,
-            streamCount: Int?, tapStreamIndex: Int?
+            streamCount: Int?, tapStreamIndex: Int?, clock: String? = nil, sampleRate: Double? = nil
         ) {
             self.reason = reason
             self.targets = targets
             self.bindCount = bindCount
             self.streamCount = streamCount
             self.tapStreamIndex = tapStreamIndex
+            self.clock = clock
+            self.sampleRate = sampleRate
         }
 
         public init(from decoder: any Decoder) throws {
@@ -193,6 +219,8 @@ public enum ManifestEvent: Sendable, Equatable {
             bindCount = try container.decode(Int.self, forKey: .bindCount)
             streamCount = try container.decodeIfPresent(Int.self, forKey: .streamCount)
             tapStreamIndex = try container.decodeIfPresent(Int.self, forKey: .tapStreamIndex)
+            clock = try container.decodeIfPresent(String.self, forKey: .clock)
+            sampleRate = try container.decodeIfPresent(Double.self, forKey: .sampleRate)
         }
     }
 
@@ -255,7 +283,7 @@ public enum ManifestEvent: Sendable, Equatable {
     /// held, so the track is real audio and `deviceUID` names the wrong
     /// microphone.
     public struct MicBind: Codable, Sendable, Equatable {
-        /// The device the build asked for, which is the system default input.
+        /// The device the build opened (see `choice` for why).
         public let deviceUID: String
         public let deviceName: String
         public let deviceSampleRate: Double
@@ -264,18 +292,28 @@ public enum ManifestEvent: Sendable, Equatable {
         /// written in.
         public let trackSampleRate: Double
         public let trackChannelCount: Int
-        /// The OSStatus from pointing the input unit at that device, written
-        /// only when the set failed. Absent on every build that got the device
+        /// No longer written. Builds before capture moved to a capture session
+        /// wrote the OSStatus from pointing the input unit at the device, only
+        /// when the set failed. Absent on every build that got the device
         /// it asked for, which is the ordinary case. Present means the track
         /// came from whatever device the unit already held, and `deviceUID`
         /// names a device the recording is not from.
         public let deviceSelectionStatus: Int32?
         public let reason: String
+        /// Why this device was chosen (`MicrophoneChoice.Reason`), its
+        /// transport, and the default output's rate and transport at the time.
+        /// The microphone once failed only when the output ran at a different
+        /// rate, which no other field showed. Absent in older manifests.
+        public let choice: String?
+        public let deviceTransport: String?
+        public let outputSampleRate: Double?
+        public let outputTransport: String?
 
         public init(
             deviceUID: String, deviceName: String, deviceSampleRate: Double,
             deviceChannelCount: Int, trackSampleRate: Double, trackChannelCount: Int,
-            deviceSelectionStatus: Int32?, reason: String
+            deviceSelectionStatus: Int32?, reason: String, choice: String? = nil,
+            deviceTransport: String? = nil, outputSampleRate: Double? = nil, outputTransport: String? = nil
         ) {
             self.deviceUID = deviceUID
             self.deviceName = deviceName
@@ -285,6 +323,10 @@ public enum ManifestEvent: Sendable, Equatable {
             self.trackChannelCount = trackChannelCount
             self.deviceSelectionStatus = deviceSelectionStatus
             self.reason = reason
+            self.choice = choice
+            self.deviceTransport = deviceTransport
+            self.outputSampleRate = outputSampleRate
+            self.outputTransport = outputTransport
         }
 
         public init(from decoder: any Decoder) throws {
@@ -299,6 +341,10 @@ public enum ManifestEvent: Sendable, Equatable {
                 Int32.self, forKey: .deviceSelectionStatus
             )
             reason = try container.decode(String.self, forKey: .reason)
+            choice = try container.decodeIfPresent(String.self, forKey: .choice)
+            deviceTransport = try container.decodeIfPresent(String.self, forKey: .deviceTransport)
+            outputSampleRate = try container.decodeIfPresent(Double.self, forKey: .outputSampleRate)
+            outputTransport = try container.decodeIfPresent(String.self, forKey: .outputTransport)
         }
     }
 
@@ -379,6 +425,7 @@ public enum ManifestEvent: Sendable, Equatable {
         case .remoteBind: "remote_bind"
         case .remoteStream: "remote_stream"
         case .micBind: "mic_bind"
+        case .timingAnchors: "timing_anchors"
         }
     }
 }
@@ -411,6 +458,7 @@ extension ManifestLine: Codable {
         case .remoteBind(let payload): try payload.encode(to: encoder)
         case .remoteStream(let payload): try payload.encode(to: encoder)
         case .micBind(let payload): try payload.encode(to: encoder)
+        case .timingAnchors(let payload): try payload.encode(to: encoder)
         }
     }
 
@@ -433,6 +481,7 @@ extension ManifestLine: Codable {
         case "remote_bind": event = .remoteBind(try .init(from: decoder))
         case "remote_stream": event = .remoteStream(try .init(from: decoder))
         case "mic_bind": event = .micBind(try .init(from: decoder))
+        case "timing_anchors": event = .timingAnchors(try .init(from: decoder))
         default:
             throw DecodingError.dataCorruptedError(
                 forKey: .event, in: container, debugDescription: "unknown manifest event \(name)"
