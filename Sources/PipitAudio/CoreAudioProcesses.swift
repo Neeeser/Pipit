@@ -176,17 +176,6 @@ public enum CoreAudioSystem {
         return Int(size) / MemoryLayout<AudioStreamID>.size
     }
 
-    public static func fourCharCode(_ status: OSStatus) -> String {
-        let value = UInt32(bitPattern: status)
-        let bytes = [
-            UInt8((value >> 24) & 0xFF), UInt8((value >> 16) & 0xFF),
-            UInt8((value >> 8) & 0xFF), UInt8(value & 0xFF),
-        ]
-        if bytes.allSatisfy({ $0 >= 32 && $0 < 127 }) {
-            return "'\(String(bytes: bytes, encoding: .ascii) ?? "?")'"
-        }
-        return "\(status)"
-    }
 }
 
 // MARK: - Input devices, for choosing a microphone

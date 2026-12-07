@@ -289,7 +289,6 @@ public final class MicrophoneSource: MicrophoneEngineController, Sendable {
             format: AudioFormatDescriptor(
                 sampleRate: Self.deliveredSampleRate, channelCount: chosen.state.inputChannelCount
             ),
-            deviceSelectionStatus: nil,
             choice: choice.reason.rawValue,
             transport: chosen.state.transport.rawValue
         )

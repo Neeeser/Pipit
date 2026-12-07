@@ -965,7 +965,7 @@ private final class CoordinatorRelay: CaptureCoordinatorDelegate, @unchecked Sen
                         deviceSampleRate: device.sampleRate, deviceChannelCount: device.channelCount,
                         trackSampleRate: build.format.sampleRate,
                         trackChannelCount: build.format.channelCount,
-                        deviceSelectionStatus: build.deviceSelectionStatus,
+                        deviceSelectionStatus: nil,
                         reason: reason.label, choice: build.choice, deviceTransport: build.transport,
                         outputSampleRate: output.map(CoreAudioSystem.deviceSampleRate),
                         outputTransport: output.map { CoreAudioSystem.inputTransport($0).rawValue }

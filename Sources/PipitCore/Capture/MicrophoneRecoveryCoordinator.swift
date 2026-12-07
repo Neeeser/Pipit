@@ -33,29 +33,21 @@ public struct MicrophoneBuild: Sendable, Equatable {
     /// in. The hardware has the last word, so this is not always the format the
     /// coordinator asked for.
     public let format: AudioFormatDescriptor
-    /// The OSStatus from pointing the input unit at the system default input
-    /// device, present only when that set failed. The build then runs on
-    /// whatever device the unit already held, which is a real track from a
-    /// device nothing here named. Carried out of the audio layer so the
-    /// manifest records it.
-    public let deviceSelectionStatus: Int32?
     /// Why the controller chose this device, and how it is attached, when it
     /// chooses one itself.
     public let choice: String?
     public let transport: String?
 
     public init(
-        format: AudioFormatDescriptor, deviceSelectionStatus: Int32?, choice: String? = nil,
-        transport: String? = nil
+        format: AudioFormatDescriptor, choice: String? = nil, transport: String? = nil
     ) {
         self.format = format
-        self.deviceSelectionStatus = deviceSelectionStatus
         self.choice = choice
         self.transport = transport
     }
 }
 
-/// The AVAudioEngine operations the recovery coordinator needs. Implemented for
+/// The capture operations the recovery coordinator needs. Implemented for
 /// real in PipitAudio and by a fake in the regression tests, so the tests
 /// exercise the shipping algorithm rather than a copy of it.
 public protocol MicrophoneEngineController: AnyObject, Sendable {
@@ -83,9 +75,7 @@ public protocol MicrophoneEngineController: AnyObject, Sendable {
     /// something else by the time the engine is built, and the returned format
     /// is what segments must be written in.
     ///
-    /// Throwing means no engine. A build that could not open the device it
-    /// wanted still returns, because a track from another device beats no track
-    /// at all, and says so through `deviceSelectionStatus`.
+    /// Throwing means no engine.
     @discardableResult
     func buildAndStart(preferred: AudioFormatDescriptor) throws -> MicrophoneBuild
     /// Capture is starting or has stopped. A controller that watches devices
@@ -335,8 +325,10 @@ public final class MicrophoneRecoveryCoordinator: Sendable {
         setHealth(.idle, detail: nil)
     }
 
-    /// `AVAudioEngineConfigurationChange`. Does not rebuild on its own, because
-    /// the notification arrives in bursts and one of them can describe a device
+    /// A device or configuration change the controller reported: the chosen
+    /// device moved, or the capture session reported an error, interruption or
+    /// disconnect. Does not rebuild on its own, because such changes arrive in
+    /// bursts and one of them can describe a device
     /// that is mid-teardown.
     public func noteConfigurationChange() {
         let now = clock.monotonicSeconds

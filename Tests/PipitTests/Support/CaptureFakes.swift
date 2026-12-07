@@ -29,11 +29,6 @@ public final class FakeMicrophoneEngine: MicrophoneEngineController, Sendable {
         var deviceUID: String? = "fake-input"
         var deviceName = "Fake input"
         var deviceTransport = DiagnosticEvent.Transport.other
-        /// The OSStatus a build reports for a device it could not open. A
-        /// build that reports one still succeeds, which is the real shape:
-        /// `MicrophoneSource` keeps the engine it built on whatever device the
-        /// input unit already held.
-        var deviceSelectionStatus: Int32?
         /// Runs inside `buildAndStart`, before the build is decided. A driver
         /// that flushes a buffer while the device is being opened delivers it
         /// here, on the coordinator's own call stack, which is the only place
@@ -64,11 +59,6 @@ public final class FakeMicrophoneEngine: MicrophoneEngineController, Sendable {
     /// renegotiating.
     public func setDeviceUID(_ uid: String?) {
         state.withLock { $0.deviceUID = uid }
-    }
-
-    /// Makes every build report that it could not open the device it asked for.
-    public func setDeviceSelectionStatus(_ status: Int32?) {
-        state.withLock { $0.deviceSelectionStatus = status }
     }
 
     public func setDuringBuild(_ hook: (@Sendable () -> Void)?) {
@@ -166,9 +156,7 @@ public final class FakeMicrophoneEngine: MicrophoneEngineController, Sendable {
             let installed = state.installedFormat ?? preferred
             state.builds.append(Build(format: installed))
             state.running = true
-            return MicrophoneBuild(
-                format: installed, deviceSelectionStatus: state.deviceSelectionStatus
-            )
+            return MicrophoneBuild(format: installed)
         }
     }
 }

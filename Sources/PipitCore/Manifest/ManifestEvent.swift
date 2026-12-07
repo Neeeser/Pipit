@@ -273,8 +273,9 @@ public enum ManifestEvent: Sendable, Equatable {
         /// written in.
         public let trackSampleRate: Double
         public let trackChannelCount: Int
-        /// The OSStatus from pointing the input unit at that device, written
-        /// only when the set failed. Absent on every build that got the device
+        /// No longer written. Builds before capture moved to a capture session
+        /// wrote the OSStatus from pointing the input unit at the device, only
+        /// when the set failed. Absent on every build that got the device
         /// it asked for, which is the ordinary case. Present means the track
         /// came from whatever device the unit already held, and `deviceUID`
         /// names a device the recording is not from.
