@@ -90,7 +90,7 @@ public struct AudioCompactor: Sendable {
         // a directory listing keeps the per-launch cost at a stat instead of
         // decoding both archives.
         let needsMixdown = !FileManager.default.fileExists(atPath: store.layout.recordingAudio.path)
-        let keepingRaw = Self.tracksKeepingRawSegments(timeline: timeline, metadata: metadata)
+        let keepingRaw = Self.tracksKeepingRawSegments(timeline: timeline)
         let needsDeletion = hasDeletionWork(
             store: store, archive: archive, timeline: timeline, keepingRaw: keepingRaw
         )
@@ -118,24 +118,16 @@ public struct AudioCompactor: Sendable {
         return removedAnything ? .compacted : .alreadyCompacted
     }
 
-    /// Tracks whose raw segments stay after the archive is made, because what
-    /// the manifest says about them is in doubt.
+    /// Tracks whose raw segments stay after the archive is made: those the
+    /// timeline found recorded at a rate other than their label. The archive is
+    /// read at the measured rate, and if that measurement was wrong the
+    /// segments are the one copy it can be repaired from.
     ///
-    /// A track the timeline found recorded at a rate other than its label can
-    /// only be read correctly by measuring it, and a measurement that was wrong
-    /// is repaired from the segments, so they are the one copy worth keeping.
-    /// The same goes for a track a capture warning names (see
-    /// `CaptureWarning.track(forKey:)`): the microphone that could not be
-    /// recovered or kept disconnecting is where audio went missing and the
-    /// timing is least trustworthy. Other tracks compact as usual.
-    static func tracksKeepingRawSegments(
-        timeline: RecordingTimeline, metadata: MeetingMetadata
-    ) -> Set<CaptureTrack> {
-        var tracks = Set(timeline.tracksWithWrongSampleRate)
-        for key in metadata.captureWarnings {
-            if let track = CaptureWarning.track(forKey: key) { tracks.insert(track) }
-        }
-        return tracks
+    /// Nothing else keeps them. Trim needs the segments gone, and a capture
+    /// warning such as an unrecovered microphone describes audio that is
+    /// missing, which keeping the segments does not bring back.
+    static func tracksKeepingRawSegments(timeline: RecordingTimeline) -> Set<CaptureTrack> {
+        Set(timeline.tracksWithWrongSampleRate)
     }
 
     /// Filenames of the segments each archived track replaced: the closed

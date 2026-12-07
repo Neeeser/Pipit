@@ -41,9 +41,9 @@ struct CompactionKeepsRawTests {
     }
 
     @Test(
-        "a capture warning about the microphone keeps its segments",
+        "a capture warning about the microphone does not keep its segments, so Trim stays available",
         arguments: ["microphone_unrecovered", "rebuild_loop"])
-    func microphoneWarningKeepsSegments(warning: String) throws {
+    func microphoneWarningCompacts(warning: String) throws {
         let root = try TestPaths.makeTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
         let store = try Self.makeCompleteMeeting(root: root)
@@ -51,19 +51,7 @@ struct CompactionKeepsRawTests {
 
         #expect(try AudioCompactor().compact(store: store) == .compacted)
 
-        #expect(!Self.segmentFiles(store, prefix: CaptureTrack.mic.segmentPrefix).isEmpty, "microphone kept")
+        #expect(Self.segmentFiles(store, prefix: CaptureTrack.mic.segmentPrefix).isEmpty, "microphone compacted")
         #expect(Self.segmentFiles(store, prefix: CaptureTrack.remote.segmentPrefix).isEmpty, "call audio compacted")
-        // A second pass has nothing more to do and does not fail on the kept files.
-        #expect(try AudioCompactor().compact(store: store) == .alreadyCompacted)
-    }
-
-    @Test("a warning does not name a track by accident")
-    func warningTracks() {
-        #expect(CaptureWarning.track(forKey: "microphone_unrecovered") == .mic)
-        #expect(CaptureWarning.track(forKey: "rebuild_loop") == .mic)
-        #expect(CaptureWarning.track(forKey: "wrong_sample_rate_remote") == .remote)
-        #expect(CaptureWarning.track(forKey: "segment_write_failed_remote") == .remote)
-        #expect(CaptureWarning.track(forKey: "remote_silent_while_producing") == nil)
-        #expect(CaptureWarning.track(forKey: "capture ended in state failed") == nil)
     }
 }
