@@ -48,6 +48,16 @@ public final class SegmentWriter: Sendable {
         /// track: a transiently full disk should cost seconds, not the meeting.
         var openFailedAt: Double?
         var lastFailureLoggedAt: Double?
+        /// Frame/host-time pairs for the open segment, written to the manifest
+        /// in one line as it closes.
+        var anchors: [TimingAnchor] = []
+        var lastAnchorHostTime: Double?
+        /// The latest packet's own position, kept so the segment closes on an
+        /// anchor even when the last one is seconds old.
+        var lastPacketAnchor: TimingAnchor?
+        /// `breakContinuity` was called, so the next packet is not the one that
+        /// follows the last in time.
+        var seamPending = false
     }
 
     private let state: LockedBox<State>
@@ -139,6 +149,7 @@ public final class SegmentWriter: Sendable {
             state.withLock {
                 $0.suspendedExpectedHostTime = $0.nextExpectedHostTime
                 $0.nextExpectedHostTime = nil
+                $0.seamPending = true
             }
         }
     }
@@ -229,7 +240,16 @@ public final class SegmentWriter: Sendable {
             return
         }
 
+        let expectedHostTime = state.withLock { $0.nextExpectedHostTime }
+        let seamPending = state.withLock { state -> Bool in
+            defer { state.seamPending = false }
+            return state.seamPending
+        }
         fillGapIfNeeded(before: hostTime, file: file, format: format)
+        // Anything that makes this packet's host time unrelated to the frames
+        // before it, so the interval ending here is not a measure of the rate.
+        let outOfStep = expectedHostTime.map { abs(hostTime - $0) >= SegmentWriter.gapFloorSeconds } ?? false
+        let interrupted = seamPending || outOfStep
 
         do {
             try file.write(from: buffer)
@@ -266,6 +286,16 @@ public final class SegmentWriter: Sendable {
             // reconnect window that came before it.
             state.suspendedExpectedHostTime = nil
             if state.firstFrameHostTime == nil { state.firstFrameHostTime = hostTime }
+            let packetAnchor = TimingAnchor(
+                frame: state.framesInSegment, hostTime: hostTime, interrupted: interrupted
+            )
+            if state.anchors.isEmpty || interrupted
+                || hostTime - (state.lastAnchorHostTime ?? hostTime) >= SegmentWriter.anchorIntervalSeconds
+            {
+                state.anchors.append(packetAnchor)
+                state.lastAnchorHostTime = hostTime
+            }
+            state.lastPacketAnchor = packetAnchor
             state.framesInSegment += Int64(buffer.frameLength)
             state.totalFrames += Int64(buffer.frameLength)
             if state.format.sampleRate > 0 {
@@ -280,6 +310,11 @@ public final class SegmentWriter: Sendable {
             openSegment(reason: "rotate")
         }
     }
+
+    /// Host seconds between timing anchors inside a segment. Long enough that
+    /// packet jitter is a small share of a measurement, short enough that a
+    /// mid-segment rate change is pinned to a few seconds.
+    private static let anchorIntervalSeconds = 5.0
 
     /// Below this a late packet is the clock, not lost audio.
     ///
@@ -415,6 +450,9 @@ public final class SegmentWriter: Sendable {
             state.index += 1
             state.framesInSegment = 0
             state.firstFrameHostTime = nil
+            state.anchors = []
+            state.lastAnchorHostTime = nil
+            state.lastPacketAnchor = nil
             state.startFrameOfSegment = state.totalFrames
             return (state.format, state.index, state.totalFrames)
         }
@@ -464,7 +502,10 @@ public final class SegmentWriter: Sendable {
         // Releasing the AVAudioFile finalises the container, so the URL is read
         // out first and the reference dropped inside the lock.
         let closing = state.withLock {
-            state -> (index: Int, frames: Int64, seconds: Double, firstFrame: Double, url: URL)? in
+            state -> (
+                index: Int, frames: Int64, seconds: Double, firstFrame: Double, url: URL,
+                anchors: [TimingAnchor]
+            )? in
             guard let file = state.file else { return nil }
             let url = file.url
             let seconds =
@@ -477,9 +518,23 @@ public final class SegmentWriter: Sendable {
             // Reset so `stats` never counts a closed segment twice: after finish()
             // the total is completedSeconds alone.
             state.framesInSegment = 0
-            return (state.index, frames, seconds, state.firstFrameHostTime ?? -1, url)
+            var anchors = state.anchors
+            if let last = state.lastPacketAnchor, last.frame > (anchors.last?.frame ?? -1) {
+                anchors.append(last)
+            }
+            state.anchors = []
+            state.lastAnchorHostTime = nil
+            state.lastPacketAnchor = nil
+            return (state.index, frames, seconds, state.firstFrameHostTime ?? -1, url, anchors)
         }
         guard let closing else { return }
+
+        if !closing.anchors.isEmpty {
+            manifest.append(
+                .timingAnchors(.init(track: track, index: closing.index, anchors: closing.anchors)),
+                hostTime: clock.monotonicSeconds, wallClock: clock.now
+            )
+        }
 
         let attributes = try? FileManager.default.attributesOfItem(atPath: closing.url.path)
         let byteCount = (attributes?[.size] as? NSNumber)?.int64Value ?? 0

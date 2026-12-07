@@ -288,7 +288,6 @@ public final class MicrophoneRecoveryCoordinator: Sendable {
     /// on while that engine was delivering, and so rebuilt nothing.
     public var footprintChangesIgnored: Int { state.withLock { $0.footprintChangesIgnored } }
 
-    /// Starts capture. Safe to call once; further starts are rebuilds.
     /// Writing began. Time the microphone spent without audio while armed,
     /// such as waiting to open a headset until the meeting started, is not
     /// time the recording lost, so the unrecovered clock restarts here.
@@ -299,6 +298,7 @@ public final class MicrophoneRecoveryCoordinator: Sendable {
         }
     }
 
+    /// Starts capture. Safe to call once; further starts are rebuilds.
     public func start() {
         controller.captureDidStart()
         rebuild(reason: .sessionStart, isInitial: true)
@@ -328,8 +328,7 @@ public final class MicrophoneRecoveryCoordinator: Sendable {
     /// A device or configuration change the controller reported: the chosen
     /// device moved, or the capture session reported an error, interruption or
     /// disconnect. Does not rebuild on its own, because such changes arrive in
-    /// bursts and one of them can describe a device
-    /// that is mid-teardown.
+    /// bursts and one of them can describe a device that is mid-teardown.
     public func noteConfigurationChange() {
         let now = clock.monotonicSeconds
         state.withLock { state in
@@ -761,6 +760,9 @@ public enum CaptureWarning: Sendable, Equatable {
     /// refused rather than started.
     case microphonePermissionMissing
     case storageUnavailable(path: String)
+    /// Part of a track's audio ran at a different sample rate than its files
+    /// say. Found when the recording is read, not while it is made.
+    case wrongSampleRate(track: CaptureTrack)
 
     /// Identifies the condition, not the moment. Two reports of the same problem
     /// are one warning however long it has lasted.
@@ -775,6 +777,7 @@ public enum CaptureWarning: Sendable, Equatable {
         case .systemAudioPermissionMissing: "system_audio_permission_missing"
         case .microphonePermissionMissing: "microphone_permission_missing"
         case .storageUnavailable: "storage_unavailable"
+        case .wrongSampleRate(let track): "wrong_sample_rate_\(track.rawValue)"
         }
     }
 
@@ -787,6 +790,7 @@ public enum CaptureWarning: Sendable, Equatable {
         if key.hasPrefix("permission_revoked_remote") {
             return CaptureWarning.permissionRevoked(track: .remote).message
         }
+        if key.hasPrefix("wrong_sample_rate") { return CaptureWarning.wrongSampleRate(track: .mic).message }
         if key.hasPrefix("segment_write_failed") { return CaptureWarning.segmentWriteFailed(track: .mic).message }
         return key
     }
@@ -846,6 +850,8 @@ public enum CaptureWarning: Sendable, Equatable {
             "Pipit does not have Microphone permission, so it cannot record. Grant it in System Settings, then record again."
         case .storageUnavailable:
             "Pipit has no writable location for recordings."
+        case .wrongSampleRate:
+            "Part of this recording was captured at the wrong sample rate. Pipit corrected the playback speed."
         }
     }
 }

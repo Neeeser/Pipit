@@ -22,6 +22,12 @@ public struct RecordedSegment: Sendable, Equatable {
     /// Host time of this segment's first frame. Only known once a buffer has
     /// arrived, so the close record carries it and the open record cannot.
     public private(set) var resolvedFirstFrameHostTime: Double?
+    /// Where inside this segment the manifest pinned frames to host times. Empty
+    /// for a manifest written before anchors, and for a segment never closed.
+    public internal(set) var anchors: [TimingAnchor] = []
+    /// The rates this segment's frames really ran at, set when the timeline is
+    /// built. Nil where nothing was worked out, which reads as the label.
+    public internal(set) var measuredRegions: [RateRegion]?
 
     public init(
         track: CaptureTrack, index: Int, file: String, format: AudioFormatDescriptor,
@@ -42,10 +48,23 @@ public struct RecordedSegment: Sendable, Equatable {
 
     public var isClosed: Bool { frameCount != nil }
 
-    /// Duration of this segment alone, at the rate this segment was recorded at.
+    /// The stretches of this segment and the rate each really ran at. One region
+    /// at the label unless the timeline measured otherwise. Empty while the
+    /// segment is open, since its length is not known.
+    public var rateRegions: [RateRegion] {
+        if let measuredRegions { return measuredRegions }
+        guard let frameCount, frameCount > 0 else { return [] }
+        return [RateRegion(startFrame: 0, endFrame: frameCount, sampleRate: format.sampleRate)]
+    }
+
+    /// Whether any of this segment's frames ran at a rate other than the label.
+    public var hasWrongSampleRate: Bool {
+        rateRegions.contains { $0.sampleRate != format.sampleRate }
+    }
+
+    /// Duration of this segment alone, at the rates its frames really ran at.
     public var seconds: Double {
-        guard let frameCount, format.sampleRate > 0 else { return 0 }
-        return Double(frameCount) / format.sampleRate
+        rateRegions.reduce(0) { $0 + $1.seconds }
     }
 
     mutating func close(
@@ -127,6 +146,13 @@ public struct RecordingTimeline: Sendable, Equatable {
     public let hasTruncatedTail: Bool
 
     public var isComplete: Bool { endedAt != nil }
+
+    /// Tracks with a stretch recorded at a rate other than its label. Every
+    /// duration here and every read of the audio already uses the true rate; this
+    /// says it had to.
+    public var tracksWithWrongSampleRate: [CaptureTrack] {
+        CaptureTrack.allCases.filter { track in segments.contains { $0.track == track && $0.hasWrongSampleRate } }
+    }
 
     public func segments(track: CaptureTrack) -> [RecordedSegment] {
         segments.filter { $0.track == track }.sorted { $0.index < $1.index }
@@ -394,6 +420,9 @@ public enum ManifestReader {
             case .sessionEnd(let payload):
                 endedAt = line.wallClock
                 endReason = payload.reason
+            case .timingAnchors(let payload):
+                let key = SegmentKey(track: payload.track, index: payload.index)
+                segmentsByKey[key]?.anchors.append(contentsOf: payload.anchors)
             case .sourceHealth, .remoteBind, .remoteStream, .micBind:
                 // Provenance for reading the recording afterwards. None of them
                 // places audio on the timeline.
@@ -401,7 +430,8 @@ public enum ManifestReader {
             }
         }
 
-        let segments = order.compactMap { segmentsByKey[$0] }
+        var segments = order.compactMap { segmentsByKey[$0] }
+        resolveRates(&segments, restartMoments: restartMoments)
         return RecordingTimeline(
             meetingID: meetingID, source: source, diagnosticSession: diagnosticSession,
             startedAt: startedAt, endedAt: endedAt,
@@ -410,6 +440,52 @@ public enum ManifestReader {
             formatChanges: formatChanges, markers: markers, preRollFlushes: preRolls,
             hasTruncatedTail: result.hasTruncatedTail
         )
+    }
+
+    /// Measures each track's segments against the capture clock and records the
+    /// rate each stretch really ran at. See `SampleRateRegions`.
+    ///
+    /// A manifest with no anchors still gives one measurement per segment: a
+    /// rotation hands over to the next segment on the very next frame, so the
+    /// gap between two first-frame times is the segment's length.
+    private static func resolveRates(
+        _ segments: inout [RecordedSegment], restartMoments: [(track: CaptureTrack, hostTime: Double)]
+    ) {
+        for track in CaptureTrack.allCases {
+            let positions = segments.indices.filter { segments[$0].track == track }
+                .sorted { segments[$0].index < segments[$1].index }
+            var evidence: [SegmentRateEvidence] = []
+            for (offset, position) in positions.enumerated() {
+                let segment = segments[position]
+                var anchors = segment.anchors
+                let anchored = !anchors.isEmpty
+                let next = offset + 1 < positions.count ? segments[positions[offset + 1]] : nil
+                if let frameCount = segment.frameCount, segment.closeReason == "rotate",
+                    let next, next.run == segment.run, next.index == segment.index + 1,
+                    let nextStart = next.resolvedFirstFrameHostTime
+                {
+                    // The segment ran on into the next one, so the next one's
+                    // first frame is this one's end.
+                    let seam = next.anchors.first.map { $0.frame == 0 && $0.interrupted } ?? false
+                    if !anchored, let start = segment.resolvedFirstFrameHostTime {
+                        anchors = [TimingAnchor(frame: 0, hostTime: start)]
+                    }
+                    if !anchors.isEmpty {
+                        anchors.append(TimingAnchor(frame: frameCount, hostTime: nextStart, interrupted: seam))
+                    }
+                }
+                evidence.append(
+                    SegmentRateEvidence(
+                        labelRate: segment.format.sampleRate, frameCount: segment.frameCount,
+                        anchors: anchors, trustsUnstandardRates: anchored,
+                        restartHostTimes: restartMoments.filter { $0.track == track }.map(\.hostTime)
+                    ))
+            }
+            let regions = SampleRateRegions.resolve(evidence)
+            for (offset, position) in positions.enumerated() where segments[position].isClosed {
+                segments[position].measuredRegions = regions[offset].isEmpty ? nil : regions[offset]
+            }
+        }
     }
 
     public static func timeline(contentsOf url: URL) throws -> RecordingTimeline {
