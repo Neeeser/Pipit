@@ -9,19 +9,39 @@ import PipitCore
 /// goes and never materialises the whole meeting: two hours at 16 kHz float32
 /// would be well over 400 MB.
 ///
-/// The resampler is kept alive across segments that share a format, so a boundary
+/// A file's label is not always the rate its frames ran at. The timeline measures
+/// that from the capture clock and splits each segment into regions of one true
+/// rate, and each region is read at its own rate here, so what comes out plays
+/// at the speed it was recorded.
+///
+/// The resampler is kept alive across regions that share a rate, so a boundary
 /// between two 30-second files costs nothing. It is only drained and rebuilt where
-/// the format actually changes.
+/// the rate or channel count actually changes.
 public final class TrackAudioReader {
+    /// One stretch of one segment's file, read at one rate.
+    private struct Piece {
+        let segment: Int
+        let startFrame: Int64
+        let endFrame: Int64
+        let sampleRate: Double
+        let channelCount: Int
+    }
+
     private let segments: [RecordedSegment]
+    private let pieces: [Piece]
     private let segmentsDirectory: URL
     public let targetFormat: AVAudioFormat
 
-    private var segmentIndex = 0
+    private var pieceIndex = 0
+    private var currentSegment: Int?
     private var currentFile: AVAudioFile?
+    private var framesLeftInPiece: Int64 = 0
     private var currentSourceFormat: AVAudioFormat?
     private var converter: AVAudioConverter?
     private var inputBuffer: AVAudioPCMBuffer?
+    /// Where frames are read in the file's own format before being handed to the
+    /// converter under the region's true rate. Nil when the two agree.
+    private var stagingBuffer: AVAudioPCMBuffer?
     private var isDrained = false
     /// Linear gain applied to the output of the current segment group, which is
     /// 1 for everything except a track captured from the bare microphone array.
@@ -30,7 +50,22 @@ public final class TrackAudioReader {
     public private(set) var timelinePosition: Double = 0
 
     public init(segments: [RecordedSegment], segmentsDirectory: URL, targetFormat: AVAudioFormat) {
-        self.segments = segments.sorted { $0.index < $1.index }
+        let ordered = segments.sorted { $0.index < $1.index }
+        self.segments = ordered
+        self.pieces = ordered.enumerated().flatMap { position, segment -> [Piece] in
+            // A segment whose length is only known from disk has no regions, and
+            // is read whole at its label.
+            let regions =
+                segment.rateRegions.isEmpty
+                ? [RateRegion(startFrame: 0, endFrame: .max, sampleRate: segment.format.sampleRate)]
+                : segment.rateRegions
+            return regions.map {
+                Piece(
+                    segment: position, startFrame: $0.startFrame, endFrame: $0.endFrame,
+                    sampleRate: $0.sampleRate, channelCount: segment.format.channelCount
+                )
+            }
+        }
         self.segmentsDirectory = segmentsDirectory
         self.targetFormat = targetFormat
     }
@@ -90,7 +125,7 @@ public final class TrackAudioReader {
                     return lifted(output)
                 }
                 self.converter = nil
-                if segmentIndex >= segments.count { return nil }
+                if pieceIndex >= pieces.count { return nil }
                 continue
             case .error:
                 self.converter = nil
@@ -115,7 +150,7 @@ public final class TrackAudioReader {
     }
 
     /// Supplies the resampler with the next block of source audio, moving between
-    /// segments that share a format without interrupting it.
+    /// regions that share a rate without interrupting it.
     private func nextInputBuffer(
         _ statusPointer: UnsafeMutablePointer<AVAudioConverterInputStatus>
     ) -> AVAudioPCMBuffer? {
@@ -124,33 +159,84 @@ public final class TrackAudioReader {
             return nil
         }
         while true {
-            guard let file = currentFile else {
-                statusPointer.pointee = .endOfStream
-                return nil
-            }
-            if file.framePosition < file.length {
+            if framesLeftInPiece > 0, let file = currentFile {
+                let wanted = AVAudioFrameCount(min(Int64(buffer.frameCapacity), framesLeftInPiece))
                 buffer.frameLength = 0
                 do {
-                    try file.read(into: buffer)
+                    if let staging = stagingBuffer {
+                        staging.frameLength = 0
+                        try file.read(into: staging, frameCount: wanted)
+                        Self.copy(staging, into: buffer)
+                    } else {
+                        try file.read(into: buffer, frameCount: wanted)
+                    }
                 } catch {
+                    framesLeftInPiece = 0
                     currentFile = nil
+                    currentSegment = nil
                     continue
                 }
                 if buffer.frameLength > 0 {
+                    framesLeftInPiece -= Int64(buffer.frameLength)
                     statusPointer.pointee = .haveData
                     return buffer
                 }
-                currentFile = nil
+                framesLeftInPiece = 0
                 continue
             }
-            // Segment exhausted: continue into the next one if the format matches.
-            guard let next = openSegment(at: segmentIndex, matching: sourceFormat) else {
+            // Region exhausted: continue into the next one if its rate matches.
+            guard advance(matching: sourceFormat) else {
                 statusPointer.pointee = .endOfStream
                 return nil
             }
-            currentFile = next
-            segmentIndex += 1
         }
+    }
+
+    /// Re-labels frames read in the file's format as the region's true rate.
+    private static func copy(_ source: AVAudioPCMBuffer, into destination: AVAudioPCMBuffer) {
+        guard let from = source.floatChannelData, let to = destination.floatChannelData else { return }
+        let frames = min(source.frameLength, destination.frameCapacity)
+        for channel in 0..<Int(min(source.format.channelCount, destination.format.channelCount)) {
+            to[channel].update(from: from[channel], count: Int(frames))
+        }
+        destination.frameLength = frames
+    }
+
+    /// The file's format at a different sample rate: same layout, same samples.
+    private static func format(_ format: AVAudioFormat, rate: Double) -> AVAudioFormat? {
+        guard format.sampleRate != rate else { return format }
+        var description = format.streamDescription.pointee
+        description.mSampleRate = rate
+        return AVAudioFormat(streamDescription: &description, channelLayout: format.channelLayout)
+    }
+
+    private func sameFormat(_ piece: Piece, as format: AVAudioFormat) -> Bool {
+        piece.sampleRate == format.sampleRate && piece.channelCount == Int(format.channelCount)
+    }
+
+    /// Moves to the next region when it runs at the rate the converter is built
+    /// for. False at the end of the track, at a rate change, and where a file
+    /// cannot be read; the caller then drains the converter and starts a new
+    /// group.
+    private func advance(matching format: AVAudioFormat) -> Bool {
+        while pieceIndex < pieces.count {
+            let piece = pieces[pieceIndex]
+            guard sameFormat(piece, as: format) else { return false }
+            if currentSegment != piece.segment {
+                let url = segmentsDirectory.appendingPathComponent(segments[piece.segment].file)
+                guard let file = try? AVAudioFile(forReading: url), file.length > 0 else { return false }
+                currentFile = file
+                currentSegment = piece.segment
+            }
+            guard let file = currentFile else { return false }
+            let end = min(piece.endFrame, file.length)
+            pieceIndex += 1
+            guard end > piece.startFrame else { continue }
+            file.framePosition = piece.startFrame
+            framesLeftInPiece = end - piece.startFrame
+            return true
+        }
+        return false
     }
 
     /// A file that reads back with no frames is expected when the manifest says
@@ -159,15 +245,16 @@ public final class TrackAudioReader {
         (manifestFrameCount ?? 0) > 0
     }
 
-    /// Opens the next run of segments that share one source format.
+    /// Opens the next run of regions that share one rate and channel count.
     private func openNextSegmentGroup() -> Bool {
         guard !isDrained else { return false }
-        while segmentIndex < segments.count {
-            let segment = segments[segmentIndex]
+        while pieceIndex < pieces.count {
+            let piece = pieces[pieceIndex]
+            let segment = segments[piece.segment]
             let url = segmentsDirectory.appendingPathComponent(segment.file)
             guard let file = try? AVAudioFile(forReading: url) else {
                 Log.processing.notice("skipping unreadable segment \(segment.file, privacy: .public)")
-                segmentIndex += 1
+                skipSegment(piece.segment)
                 continue
             }
             guard file.length > 0 else {
@@ -177,12 +264,16 @@ public final class TrackAudioReader {
                 } else {
                     Log.processing.debug("skipping empty segment \(segment.file, privacy: .public)")
                 }
-                segmentIndex += 1
+                skipSegment(piece.segment)
                 continue
             }
-            segmentIndex += 1
-            let sourceFormat = file.processingFormat
-            guard let converter = AVAudioConverter(from: sourceFormat, to: targetFormat) else {
+            let first = pieceIndex
+            pieceIndex += 1
+            let end = min(piece.endFrame, file.length)
+            guard end > piece.startFrame else { continue }
+            guard let sourceFormat = Self.format(file.processingFormat, rate: piece.sampleRate),
+                let converter = AVAudioConverter(from: sourceFormat, to: targetFormat)
+            else {
                 continue
             }
             converter.sampleRateConverterQuality = AVAudioQuality.high.rawValue
@@ -198,7 +289,7 @@ public final class TrackAudioReader {
             // meeting recorded that way transcribed badly from end to end.
             gain = 1
             if sourceFormat.channelCount > 2 {
-                let levels = groupLevels(from: segmentIndex - 1, matching: sourceFormat)
+                let levels = groupLevels(from: first, matching: sourceFormat)
                 let chosen = levels.dominant
                 converter.channelMap = Array(
                     repeating: NSNumber(value: chosen), count: Int(targetFormat.channelCount)
@@ -223,11 +314,22 @@ public final class TrackAudioReader {
             self.converter = converter
             currentSourceFormat = sourceFormat
             currentFile = file
+            currentSegment = piece.segment
+            file.framePosition = piece.startFrame
+            framesLeftInPiece = end - piece.startFrame
             inputBuffer = AVAudioPCMBuffer(pcmFormat: sourceFormat, frameCapacity: 16_384)
+            stagingBuffer =
+                sourceFormat.sampleRate == file.processingFormat.sampleRate
+                ? nil : AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: 16_384)
             return inputBuffer != nil
         }
         isDrained = true
         return false
+    }
+
+    /// Steps past every region of a segment that cannot be read.
+    private func skipSegment(_ segment: Int) {
+        while pieceIndex < pieces.count, pieces[pieceIndex].segment == segment { pieceIndex += 1 }
     }
 
     /// What each channel was doing over the measured audio, and which one won.
@@ -279,17 +381,16 @@ public final class TrackAudioReader {
             energy: [Double](repeating: 0, count: channels),
             peak: [Float](repeating: 0, count: channels), frames: 0
         )
+        var seen: Set<Int> = []
         var index = start
-        while index < segments.count {
-            let segment = segments[index]
-            guard segment.format.sampleRate == format.sampleRate,
-                segment.format.channelCount == channels
-            else { break }
-            let url = segmentsDirectory.appendingPathComponent(segment.file)
+        while index < pieces.count, sameFormat(pieces[index], as: format) {
+            let position = pieces[index].segment
+            index += 1
+            guard seen.insert(position).inserted else { continue }
+            let url = segmentsDirectory.appendingPathComponent(segments[position].file)
             if let file = try? AVAudioFile(forReading: url), file.length > 0 {
                 combined.add(channelLevels(of: file))
             }
-            index += 1
         }
         return combined
     }
@@ -361,17 +462,6 @@ public final class TrackAudioReader {
         let decibels = min(targetLevel - measured, headroom, limit)
         guard decibels > 0 else { return 1 }
         return Float(pow(10, decibels / 20))
-    }
-
-    private func openSegment(at index: Int, matching format: AVAudioFormat) -> AVAudioFile? {
-        guard index < segments.count else { return nil }
-        let segment = segments[index]
-        guard segment.format.sampleRate == format.sampleRate,
-            segment.format.channelCount == Int(format.channelCount)
-        else { return nil }
-        let url = segmentsDirectory.appendingPathComponent(segment.file)
-        guard let file = try? AVAudioFile(forReading: url), file.length > 0 else { return nil }
-        return file
     }
 }
 

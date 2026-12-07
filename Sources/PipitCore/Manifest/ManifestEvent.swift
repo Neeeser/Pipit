@@ -31,6 +31,7 @@ public enum ManifestEvent: Sendable, Equatable {
     case remoteBind(RemoteBind)
     case remoteStream(RemoteStream)
     case micBind(MicBind)
+    case timingAnchors(TimingAnchors)
 
     public struct SessionStart: Codable, Sendable, Equatable {
         public let meetingID: String
@@ -86,6 +87,24 @@ public enum ManifestEvent: Sendable, Equatable {
 
         public var format: AudioFormatDescriptor {
             AudioFormatDescriptor(sampleRate: sampleRate, channelCount: channelCount)
+        }
+    }
+
+    /// Frame positions and the host times they arrived at, for one segment.
+    ///
+    /// Written once as the segment closes, so a segment costs one more
+    /// manifest line however long it ran. The rate a segment's frames really
+    /// ran at is read back from these. Absent in manifests written before they
+    /// existed, and in a segment that was never closed.
+    public struct TimingAnchors: Codable, Sendable, Equatable {
+        public let track: CaptureTrack
+        public let index: Int
+        public let anchors: [TimingAnchor]
+
+        public init(track: CaptureTrack, index: Int, anchors: [TimingAnchor]) {
+            self.track = track
+            self.index = index
+            self.anchors = anchors
         }
     }
 
@@ -379,6 +398,7 @@ public enum ManifestEvent: Sendable, Equatable {
         case .remoteBind: "remote_bind"
         case .remoteStream: "remote_stream"
         case .micBind: "mic_bind"
+        case .timingAnchors: "timing_anchors"
         }
     }
 }
@@ -411,6 +431,7 @@ extension ManifestLine: Codable {
         case .remoteBind(let payload): try payload.encode(to: encoder)
         case .remoteStream(let payload): try payload.encode(to: encoder)
         case .micBind(let payload): try payload.encode(to: encoder)
+        case .timingAnchors(let payload): try payload.encode(to: encoder)
         }
     }
 
@@ -433,6 +454,7 @@ extension ManifestLine: Codable {
         case "remote_bind": event = .remoteBind(try .init(from: decoder))
         case "remote_stream": event = .remoteStream(try .init(from: decoder))
         case "mic_bind": event = .micBind(try .init(from: decoder))
+        case "timing_anchors": event = .timingAnchors(try .init(from: decoder))
         default:
             throw DecodingError.dataCorruptedError(
                 forKey: .event, in: container, debugDescription: "unknown manifest event \(name)"
