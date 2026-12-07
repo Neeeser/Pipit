@@ -32,7 +32,13 @@ struct RecordingDotTests {
         WindowRender.orderInOutOfSight(panel)
         defer { panel.orderOut(nil) }
 
-        try await Task.sleep(for: .milliseconds(500))
+        // A hosted CI runner draws far fewer frames than a desktop, so the
+        // pulse is given until a deadline to show it is running rather than a
+        // fixed half second, which drew only three frames on one.
+        let deadline = ContinuousClock.now + .seconds(5)
+        while host.layouts <= 5, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(100))
+        }
         let whileLive = host.layouts
 
         host.rootView = RecordingDot(isLive: false)
