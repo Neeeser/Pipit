@@ -77,11 +77,11 @@ public enum LocalSpeechStack {
 
     /// Cohere Transcribe 2 Nano and Cohere Transcribe 2, run from FluidVoice's
     /// 8-bit Core ML builds, which keep the model's own word timing heads. The
-    /// Nano build runs on the Neural Engine, the 2B build on the GPU. Measured
-    /// through this pipeline with the same models' 8-bit MLX weights, both
+    /// Nano build runs on the Neural Engine; the 2B build's encoder runs on the
+    /// GPU and its decoder on the Neural Engine. Through this pipeline both
     /// scored lower tcpWER than Parakeet on every one of the 30 simulated
     /// calls, and put about 97% of call words under the right person against
-    /// Parakeet's 88% (`Benchmarks/results/2026-12-07-cohere-transcribe-2-quantized`).
+    /// Parakeet's 88% (`Benchmarks/results/2026-12-07-cohere-transcribe-2-native`).
     ///
     /// The revisions are pinned: the files at another revision are a
     /// different measurement.

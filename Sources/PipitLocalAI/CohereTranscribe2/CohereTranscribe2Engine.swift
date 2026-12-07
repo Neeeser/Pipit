@@ -62,9 +62,9 @@ final class CohereTranscribe2Engine {
         }
         let units = contract.computeUnits
         // The 2B build names no units. Its encoder runs on the GPU, as its
-        // author measured it. Its decoder gave the same words on the Neural
-        // Engine over the 11 engine benchmark tracks and took 4.0 ms a token
-        // there against 7.7 ms on the GPU, so the decoder goes there.
+        // author measured it. Its decoder gave the same word error on the
+        // Neural Engine as on the GPU over the 11 engine benchmark tracks, and
+        // the whole run went from 51x to 107x realtime, so it goes there.
         encoders = try contract.files.encoderFiles.map { try load($0, units?.encoder, fallback: .cpuAndGPU) }
         guard !encoders.isEmpty else { throw CohereTranscribe2Error.badFile("no encoder") }
         timingHeads = try load(contract.files.timingHeads.file, units?.timingHeads, fallback: .cpuOnly)
