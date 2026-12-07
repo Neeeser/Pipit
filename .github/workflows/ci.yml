@@ -365,7 +365,7 @@ jobs:
     # and closes it when CI passes again. A failure here does not fail the
     # run, which the release workflow waits on.
     needs: [plan, build-and-test, package, extension, hygiene]
-    if: ${{ always() && github.event_name == 'push' }}
+    if: ${{ always() && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
