@@ -1873,7 +1873,7 @@ public actor ProcessingPipeline {
         try Self.requireTranscribedOrSilent(
             response: output, audio: audio, chunkID: chunkID, purpose: .words,
             microphoneIsMissing: Self.microphoneIsMissing(
-                track: track, timeline: timeline, metadata: metadata
+                track: track, timeline: timeline
             )
         )
         let looping = try Self.dropIfLooping(
@@ -1983,12 +1983,11 @@ public actor ProcessingPipeline {
 
     /// Whether `track` is a microphone whose empty transcript is not a lost one.
     static func microphoneIsMissing(
-        track: CaptureTrack, timeline: RecordingTimeline?, metadata: MeetingMetadata
+        track: CaptureTrack, timeline: RecordingTimeline?
     ) -> Bool {
         guard track == .mic, let timeline else { return false }
         return MissingMicrophonePolicy.isMissing(
-            micSeconds: timeline.duration(track: .mic), remoteSeconds: timeline.duration(track: .remote),
-            captureWarnings: metadata.captureWarnings
+            micSeconds: timeline.duration(track: .mic), remoteSeconds: timeline.duration(track: .remote)
         )
     }
 
@@ -2742,7 +2741,7 @@ public actor ProcessingPipeline {
         // the chunk on the meeting timeline the same way the mixdown does.
         let timeline = try? store.readTimeline()
         let leadIn = timeline?.leadIn(track: track) ?? 0
-        let microphoneMissing = Self.microphoneIsMissing(track: track, timeline: timeline, metadata: metadata)
+        let microphoneMissing = Self.microphoneIsMissing(track: track, timeline: timeline)
 
         var raw = try store.readRawTranscript()
         // A unique directory, not a predictable one: a same-user process could

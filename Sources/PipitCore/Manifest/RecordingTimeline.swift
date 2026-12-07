@@ -359,6 +359,7 @@ public enum ManifestReader {
         var order: [SegmentKey] = []
         var restarts: [ManifestEvent.CaptureRestart] = []
         var restartMoments: [(track: CaptureTrack, hostTime: Double)] = []
+        var gapFillMoments: [(track: CaptureTrack, hostTime: Double)] = []
         var formatChanges: [ManifestEvent.FormatChange] = []
         var markers: [(date: Date, label: String)] = []
         var preRolls: [ManifestEvent.PreRollFlushed] = []
@@ -423,7 +424,15 @@ public enum ManifestReader {
             case .timingAnchors(let payload):
                 let key = SegmentKey(track: payload.track, index: payload.index)
                 segmentsByKey[key]?.anchors.append(contentsOf: payload.anchors)
-            case .sourceHealth, .remoteBind, .remoteStream, .micBind:
+            case .sourceHealth(let payload):
+                // "gap filled 10000 ms": the writer's own wording, in milliseconds.
+                if let detail = payload.detail, detail.hasPrefix("gap filled "),
+                    let millis = Double(detail.dropFirst("gap filled ".count).prefix { $0.isNumber }),
+                    millis / 1000 >= SampleRateRegions.cappedFillSeconds
+                {
+                    gapFillMoments.append((track: payload.track, hostTime: line.hostTime))
+                }
+            case .remoteBind, .remoteStream, .micBind:
                 // Provenance for reading the recording afterwards. None of them
                 // places audio on the timeline.
                 break
@@ -431,7 +440,7 @@ public enum ManifestReader {
         }
 
         var segments = order.compactMap { segmentsByKey[$0] }
-        resolveRates(&segments, restartMoments: restartMoments)
+        resolveRates(&segments, restartMoments: restartMoments, gapFillMoments: gapFillMoments)
         return RecordingTimeline(
             meetingID: meetingID, source: source, diagnosticSession: diagnosticSession,
             startedAt: startedAt, endedAt: endedAt,
@@ -449,7 +458,8 @@ public enum ManifestReader {
     /// rotation hands over to the next segment on the very next frame, so the
     /// gap between two first-frame times is the segment's length.
     private static func resolveRates(
-        _ segments: inout [RecordedSegment], restartMoments: [(track: CaptureTrack, hostTime: Double)]
+        _ segments: inout [RecordedSegment], restartMoments: [(track: CaptureTrack, hostTime: Double)],
+        gapFillMoments: [(track: CaptureTrack, hostTime: Double)]
     ) {
         for track in CaptureTrack.allCases {
             let positions = segments.indices.filter { segments[$0].track == track }
@@ -478,7 +488,8 @@ public enum ManifestReader {
                     SegmentRateEvidence(
                         labelRate: segment.format.sampleRate, frameCount: segment.frameCount,
                         anchors: anchors, trustsUnstandardRates: anchored,
-                        restartHostTimes: restartMoments.filter { $0.track == track }.map(\.hostTime)
+                        restartHostTimes: restartMoments.filter { $0.track == track }.map(\.hostTime),
+                        gapFilledHostTimes: gapFillMoments.filter { $0.track == track }.map(\.hostTime)
                     ))
             }
             let regions = SampleRateRegions.resolve(evidence)

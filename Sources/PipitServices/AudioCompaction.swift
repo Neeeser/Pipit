@@ -123,9 +123,9 @@ public struct AudioCompactor: Sendable {
     /// read at the measured rate, and if that measurement was wrong the
     /// segments are the one copy it can be repaired from.
     ///
-    /// Nothing else keeps them. Trim needs the segments gone, and a capture
-    /// warning such as an unrecovered microphone describes audio that is
-    /// missing, which keeping the segments does not bring back.
+    /// Nothing else keeps them. A capture warning such as an unrecovered
+    /// microphone describes audio that is missing, which keeping the segments
+    /// does not bring back. Trim removes the kept segments with the cut.
     static func tracksKeepingRawSegments(timeline: RecordingTimeline) -> Set<CaptureTrack> {
         Set(timeline.tracksWithWrongSampleRate)
     }
