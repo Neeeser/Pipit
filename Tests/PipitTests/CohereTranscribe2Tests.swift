@@ -287,3 +287,150 @@ struct CohereTranscribe2Tests {
         #expect(nano.limits == .none)
     }
 }
+
+@Suite("CohereTranscribe2 review fixes")
+struct CohereTranscribe2ReviewFixTests {
+    private static func tokenizer() throws -> CohereTranscribe2Tokenizer {
+        let json = """
+            {"model": {"type": "BPE", "vocab": {"<unk>": 0, "▁hi": 1, "▁there": 2, ",": 3}, "merges": []},
+             "added_tokens": [{"id": 4, "content": "<|endoftext|>", "special": true}]}
+            """
+        return try CohereTranscribe2Tokenizer(data: Data(json.utf8))
+    }
+
+    @Test("a window the timing heads cannot place keeps its words, spread over the window")
+    func evenlySpacedFallback() throws {
+        let tokenizer = try Self.tokenizer()
+        let aligner = try CohereTranscribe2Aligner(
+            tokenizer: tokenizer, ctcVocabulary: ["<unk>", "▁hi"],
+            timing: .init(
+                ctcClasses: 3, blank: 2, ctcVocab: "", boundaryWindowFrames: 48, boundaryPenalty: 0.05,
+                boundaryMinDurationFrames: 6))
+        let words = aligner.evenlySpaced(tokens: [1, 3, 2, 4], noSpaces: false, from: 10, to: 12)
+        #expect(words.map(\.text) == ["hi,", "there"])
+        #expect(words.map(\.start) == [10, 11])
+        #expect(words.map(\.end) == [11, 12])
+        #expect(aligner.evenlySpaced(tokens: [4], noSpaces: false, from: 0, to: 1).isEmpty)
+    }
+
+    @Test("a checksum line marked binary keeps its path")
+    func binaryMarker() throws {
+        let digest = String(repeating: "cd", count: 32)
+        let entries = try HuggingFaceSnapshot.parseChecksums("\(digest) *weights/weight.bin\n")
+        #expect(entries == [.init(path: "weights/weight.bin", sha256: digest)])
+    }
+
+    @Test("an unknown transcript wording falls back without resetting the other settings")
+    func unknownWording() throws {
+        let json =
+            #"{"localTranscriptionModel": "parakeet", "localTranscriptWording": "poetic", "transcription": "openai"}"#
+        let decoded = try JSONDecoder().decode(ProcessingSettings.self, from: Data(json.utf8))
+        #expect(decoded.localTranscriptWording == .verbatim)
+        #expect(decoded.localTranscriptionModel == .parakeet)
+        #expect(decoded.transcription == .openAI)
+    }
+}
+
+/// Serves a fixed set of files for the downloader, and counts requests.
+final class SnapshotStubProtocol: URLProtocol, @unchecked Sendable {
+    nonisolated(unsafe) static var files: [String: Data] = [:]
+    nonisolated(unsafe) static var requested: [String] = []
+    static let lock = NSLock()
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        let path = request.url?.path ?? ""
+        let body: Data? = Self.lock.withLock {
+            Self.requested.append(path)
+            if path.contains("/api/models/") {
+                let items = Self.files.map {
+                    ["type": "file", "path": $0.key, "size": $0.value.count] as [String: Any]
+                }
+                return try? JSONSerialization.data(withJSONObject: items)
+            }
+            return Self.files.first { path.hasSuffix("/" + $0.key) }?.value
+        }
+        let status = body == nil ? 404 : 200
+        let response = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: body ?? Data())
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    override func stopLoading() {}
+}
+
+@Suite("HuggingFaceSnapshot download", .serialized)
+struct HuggingFaceSnapshotDownloadTests {
+    private static func session() -> URLSession {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [SnapshotStubProtocol.self]
+        return URLSession(configuration: configuration)
+    }
+
+    private static func sha(_ data: Data) -> String {
+        SHA256Digest.hex(of: data)
+    }
+
+    @Test("files are fetched and checked, a good file on disk is kept, and progress reaches the end")
+    func downloadsAndResumes() async throws {
+        let model = Data("model weights".utf8)
+        let config = Data("{}".utf8)
+        let sums = "\(Self.sha(model))  weights/model.bin\n\(Self.sha(config))  config.json\n"
+        SnapshotStubProtocol.lock.withLock {
+            SnapshotStubProtocol.files = [
+                "SHA256SUMS": Data(sums.utf8), "weights/model.bin": model, "config.json": config,
+            ]
+            SnapshotStubProtocol.requested = []
+        }
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        // Already on disk with the right digest: not fetched again.
+        try config.write(to: folder.appendingPathComponent("config.json"))
+        let snapshot = HuggingFaceSnapshot(repository: "owner/model", revision: "abc")
+        let reports = ProgressLog()
+        try await snapshot.download(to: folder, session: Self.session()) { reports.add($0) }
+        #expect(try Data(contentsOf: folder.appendingPathComponent("weights/model.bin")) == model)
+        #expect(CohereTranscribe2Engine.filesPresent(in: folder))
+        let requested = SnapshotStubProtocol.lock.withLock { SnapshotStubProtocol.requested }
+        #expect(requested.contains { $0.hasSuffix("/weights/model.bin") })
+        #expect(!requested.contains { $0.hasSuffix("/config.json") })
+        #expect(reports.values.last == 1)
+    }
+
+    @Test("a file that does not match its checksum is refused and not moved into place")
+    func mismatchIsRefused() async throws {
+        let sums = "\(Self.sha(Data("expected".utf8)))  model.bin\n"
+        SnapshotStubProtocol.lock.withLock {
+            SnapshotStubProtocol.files = ["SHA256SUMS": Data(sums.utf8), "model.bin": Data("tampered".utf8)]
+            SnapshotStubProtocol.requested = []
+        }
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let snapshot = HuggingFaceSnapshot(repository: "owner/model", revision: "abc")
+        await #expect(throws: HuggingFaceSnapshot.SnapshotError.self) {
+            try await snapshot.download(to: folder, session: Self.session()) { _ in }
+        }
+        #expect(!FileManager.default.fileExists(atPath: folder.appendingPathComponent("model.bin").path))
+        #expect(!CohereTranscribe2Engine.filesPresent(in: folder))
+    }
+}
+
+final class ProgressLog: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stored: [Double] = []
+    func add(_ value: Double) { lock.withLock { stored.append(value) } }
+    var values: [Double] { lock.withLock { stored } }
+}
+
+enum SHA256Digest {
+    static func hex(of data: Data) -> String {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try? data.write(to: folder)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        return (try? HuggingFaceSnapshot.digest(of: folder)) ?? ""
+    }
+}

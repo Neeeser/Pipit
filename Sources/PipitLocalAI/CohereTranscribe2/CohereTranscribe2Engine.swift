@@ -1,6 +1,7 @@
 import Accelerate
 import CoreML
 import Foundation
+import PipitAudio
 import PipitCore
 
 enum CohereTranscribe2Error: Error, CustomStringConvertible {
@@ -102,12 +103,17 @@ final class CohereTranscribe2Engine {
         var texts: [String] = []
         var words: [CtcForcedAlignment.AlignedWord] = []
         for span in Self.windows(samples, rate: contract.sampleRate, windowSeconds: contract.largestWindow.seconds) {
+            // Between windows, so a cancelled meeting stops within one window.
+            try Task.checkCancellation()
             for result in try transcribeGuarded(samples, span: span, mode: mode) where !result.text.isEmpty {
                 texts.append(result.text)
                 words += result.words
             }
         }
-        return (texts.joined(separator: " "), words)
+        // Chinese and Japanese are written without spaces between words, so
+        // their windows join without one too.
+        let separator = CohereTranscribe2Aligner.isNoSpaceScript(texts.joined()) ? "" : " "
+        return (texts.joined(separator: separator), words)
     }
 
     private func transcribeGuarded(_ samples: [Float], span: Range<Int>, mode: TranscriptWording) throws
@@ -176,7 +182,7 @@ final class CohereTranscribe2Engine {
 
         let tokens = try decode(
             encoded: encoded, validFrames: encoderValid, encoderFrames: window.encoderFrames, mode: mode)
-        let text = tokenizer.decode(tokens).trimmingCharacters(in: .whitespaces)
+        let text = tokenizer.decode(tokens).trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return ("", []) }
 
         let heads = try timingHeads.prediction(
@@ -195,12 +201,18 @@ final class CohereTranscribe2Engine {
         let ctcReader = FloatReader(ctc)
         let boundaryReader = FloatReader(boundary)
         let offset = Double(span.lowerBound) / Double(contract.sampleRate)
-        let words = try aligner.align(
-            tokens: tokens, noSpaces: CohereTranscribe2Aligner.isNoSpaceScript(text),
+        let noSpaces = CohereTranscribe2Aligner.isNoSpaceScript(text)
+        // A window the timing heads cannot place, such as a fraction of a
+        // second left at the end of a recording, keeps its words with times
+        // spread over the window rather than failing the whole recording.
+        let aligned = try? aligner.align(
+            tokens: tokens, noSpaces: noSpaces,
             ctcScore: { frame, label in ctcReader.value(0, frame, label) },
             boundary: { frame in (boundaryReader.value(0, frame, 0), boundaryReader.value(0, frame, 1)) },
             melFrames: computed.validFrames, offset: offset)
-        return (text, words)
+        if let aligned, !aligned.isEmpty { return (text, aligned) }
+        let end = Double(span.upperBound) / Double(contract.sampleRate)
+        return (text, aligner.evenlySpaced(tokens: tokens, noSpaces: noSpaces, from: offset, to: end))
     }
 
     /// Greedy decoding with the build's fixed-length key and value cache.
@@ -443,5 +455,39 @@ struct FloatReader {
             return Double(array.dataPointer.assumingMemoryBound(to: Float16.self)[offset])
         }
         return Double(array.dataPointer.assumingMemoryBound(to: Float.self)[offset])
+    }
+}
+
+/// One Cohere Transcribe 2 build on its own actor.
+///
+/// Loading compiles the models for this Mac's chips the first time, and a
+/// long track takes tens of seconds to transcribe. Both run here rather than
+/// on `LocalModelManager`'s actor, which would otherwise make every other
+/// call to the manager wait, a recording's own model use included. The
+/// engine never leaves this actor, so it is used by one transcription at a
+/// time.
+actor CohereTranscribe2Runner {
+    private let directory: URL
+    private var engine: CohereTranscribe2Engine?
+
+    init(directory: URL) {
+        self.directory = directory
+    }
+
+    func load() throws {
+        if engine == nil { engine = try CohereTranscribe2Engine(directory: directory) }
+    }
+
+    /// A whole file: decoded to 16 kHz mono here too, so a long file's decode
+    /// does not hold the manager either.
+    func transcribe(audio: URL, mode: TranscriptWording) throws -> (
+        text: String, words: [CtcForcedAlignment.AlignedWord], durationSeconds: Double
+    ) {
+        try load()
+        guard let engine else { throw LocalModelError.notInstalled }
+        let samples = try MonoAudioDecoder.loadMono16k(audio)
+        guard !samples.isEmpty else { return ("", [], 0) }
+        let result = try engine.transcribe(samples, mode: mode)
+        return (result.text, result.words, Double(samples.count) / Double(engine.contract.sampleRate))
     }
 }

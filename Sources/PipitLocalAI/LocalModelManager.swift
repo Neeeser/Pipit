@@ -30,7 +30,7 @@ public actor LocalModelManager {
     private var parakeetManager: AsrManager?
     private var parakeetUltraManager: AsrManager?
     private var cohereModels: CoherePipeline.LoadedModels?
-    private var cohere2Engines: [LocalModelUnit: CohereTranscribe2Engine] = [:]
+    private var cohere2Engines: [LocalModelUnit: CohereTranscribe2Runner] = [:]
     private var canaryModels: CanaryModels?
     private var alignerModels: (models: CtcModels, tokenizer: CtcTokenizer)?
     private var voiceActivity: VadManager?
@@ -438,13 +438,17 @@ public actor LocalModelManager {
 
         case .cohere2Nano, .cohere2:
             let name = Self.cohere2Name(unit)
-            if force { try? FileManager.default.removeItem(at: directory) }
+            // No delete first, even when forced: every file is checked against
+            // its digest and only a wrong or missing one is fetched again, so a
+            // failed re-download leaves the working files in place.
             try await Self.cohere2Snapshot(unit).download(to: directory) { fraction in
                 progress(fraction * 0.9, "Downloading \(name)")
             }
             // The first load compiles the models for this Mac's chips.
             progress(0.9, "Preparing \(name)")
-            cohere2Engines[unit] = try CohereTranscribe2Engine(directory: directory)
+            let runner = CohereTranscribe2Runner(directory: directory)
+            try await runner.load()
+            cohere2Engines[unit] = runner
 
         case .canary:
             // ModelHub appends the repository folder itself, and the variant
@@ -788,22 +792,18 @@ public actor LocalModelManager {
     ) {
         let modelLease = lease()
         defer { modelLease.release() }
-        let engine = try loadedCohere2(unit)
-        let samples = try MonoAudioDecoder.loadMono16k(audio)
-        let duration = Double(samples.count) / Double(engine.contract.sampleRate)
-        guard !samples.isEmpty else { return ("", [], 0) }
-        let result = try engine.transcribe(samples, mode: wording)
-        return (result.text, result.words, duration)
+        // The work runs on the runner's actor; this one is free meanwhile.
+        return try await loadedCohere2(unit).transcribe(audio: audio, mode: wording)
     }
 
-    private func loadedCohere2(_ unit: LocalModelUnit) throws -> CohereTranscribe2Engine {
-        if let engine = cohere2Engines[unit] { return engine }
+    private func loadedCohere2(_ unit: LocalModelUnit) throws -> CohereTranscribe2Runner {
+        if let runner = cohere2Engines[unit] { return runner }
         guard Self.filesPresent(unit, locations: locations, receipt: receipts[unit]) else {
             throw LocalModelError.notInstalled
         }
-        let engine = try CohereTranscribe2Engine(directory: locations.directory(for: unit))
-        cohere2Engines[unit] = engine
-        return engine
+        let runner = CohereTranscribe2Runner(directory: locations.directory(for: unit))
+        cohere2Engines[unit] = runner
+        return runner
     }
 
     static func cohere2Snapshot(_ unit: LocalModelUnit) -> HuggingFaceSnapshot {

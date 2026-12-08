@@ -386,8 +386,10 @@ public struct ProcessingSettings: Codable, Sendable, Equatable {
         localTranscriptionModel =
             try container.decodeIfPresent(LocalTranscriptionModel.self, forKey: .localTranscriptionModel)
             ?? .whisper
+        // An unknown value, from a later build, falls back to the default
+        // rather than failing the whole settings file.
         localTranscriptWording =
-            try container.decodeIfPresent(TranscriptWording.self, forKey: .localTranscriptWording)
+            (try? container.decodeIfPresent(TranscriptWording.self, forKey: .localTranscriptWording))
             ?? defaults.localTranscriptWording
         speakers =
             try container.decodeIfPresent(SpeakerRecognitionSettings.self, forKey: .speakers)

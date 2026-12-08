@@ -99,8 +99,6 @@ public struct CohereTranscriptionBackend: TranscriptionBackend {
     }
 }
 
-/// Canary-1B-v2 behind the transcription protocol.
-///
 /// Cohere Transcribe 2 or its Nano model behind the transcription protocol.
 /// Takes a whole track, cuts its own windows, and returns word timings from
 /// the model's own heads, so like Parakeet it needs no alignment stage.
@@ -144,6 +142,8 @@ public struct CohereTranscribe2TranscriptionBackend: TranscriptionBackend {
     }
 }
 
+/// Canary-1B-v2 behind the transcription protocol.
+///
 /// A benchmark candidate, beta in the pinned FluidAudio, constructed only for
 /// a meeting whose settings name it, which no settings surface offers yet.
 /// Text-only like Cohere, so the alignment stage supplies its timings, and

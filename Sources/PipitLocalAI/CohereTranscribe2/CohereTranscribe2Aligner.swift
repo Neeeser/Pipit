@@ -110,6 +110,23 @@ struct CohereTranscribe2Aligner: Sendable {
         }
     }
 
+    /// The window's words with times spread evenly from `start` to `end`,
+    /// for a window the timing heads could not place.
+    func evenlySpaced(tokens: [Int], noSpaces: Bool, from start: Double, to end: Double)
+        -> [CtcForcedAlignment.AlignedWord]
+    {
+        let texts = Self.wordGroups(tokens: tokens, tokenizer: tokenizer, noSpaces: noSpaces)
+            .map { tokenizer.decode($0) }
+            .filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        guard !texts.isEmpty, end > start else { return [] }
+        let step = (end - start) / Double(texts.count)
+        return texts.enumerated().map { index, text in
+            CtcForcedAlignment.AlignedWord(
+                text: text, start: Self.round(start + Double(index) * step),
+                end: Self.round(start + Double(index + 1) * step))
+        }
+    }
+
     private static func round(_ seconds: Double) -> Double { (seconds * 1000).rounded() / 1000 }
 
     private static func logSigmoid(_ x: Double) -> Double {

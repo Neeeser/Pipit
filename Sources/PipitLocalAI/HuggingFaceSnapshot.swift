@@ -5,9 +5,9 @@ import Foundation
 /// file and checked against the `SHA256SUMS` list the repository carries.
 ///
 /// For model builds FluidAudio's downloader does not know. A file already on
-/// disk with the right digest is kept, so an interrupted download resumes
-/// where it stopped, and a file that fails its check is never moved into
-/// place.
+/// disk with the right digest is kept, so an interrupted download fetches only
+/// the files it had not finished, and a file that fails its check is never
+/// moved into place.
 struct HuggingFaceSnapshot: Sendable {
     let repository: String
     let revision: String
@@ -23,14 +23,16 @@ struct HuggingFaceSnapshot: Sendable {
             .appendingPathComponent(revision).appendingPathComponent(path)
     }
 
-    /// `SHA256SUMS` lines: a hex digest, two spaces, a relative path.
+    /// `SHA256SUMS` lines: a hex digest, two spaces, a relative path, which
+    /// `shasum` marks with a leading `*` when it read the file as binary.
     static func parseChecksums(_ text: String) throws -> [Entry] {
         var entries: [Entry] = []
         for line in text.split(whereSeparator: \.isNewline) where !line.trimmingCharacters(in: .whitespaces).isEmpty {
             let parts = line.split(separator: " ", maxSplits: 1, omittingEmptySubsequences: true)
             guard parts.count == 2 else { throw SnapshotError.badChecksums(String(line)) }
             let digest = parts[0].lowercased()
-            let path = parts[1].trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "*", with: "")
+            var path = parts[1].trimmingCharacters(in: .whitespaces)
+            if path.hasPrefix("*") { path.removeFirst() }
             guard digest.count == 64, digest.allSatisfy(\.isHexDigit), !path.isEmpty, !path.contains(".."),
                 !path.hasPrefix("/")
             else { throw SnapshotError.badChecksums(String(line)) }
@@ -70,24 +72,62 @@ struct HuggingFaceSnapshot: Sendable {
             let size = sizes[entry.path] ?? 1
             if (try? Self.digest(of: target)) != entry.sha256 {
                 let base = done
-                let delegate = ProgressDelegate { written in
-                    progress(Double(base + min(written, size)) / Double(total))
+                let staged = directory.appendingPathComponent(".download-\(UUID().uuidString)")
+                defer { try? manager.removeItem(at: staged) }
+                try await fetch(resolveURL(entry.path), to: staged, session: session) { received in
+                    progress(Double(base + min(received, size)) / Double(total))
                 }
-                let (temporary, response) = try await session.download(
-                    from: resolveURL(entry.path), delegate: delegate)
-                defer { try? manager.removeItem(at: temporary) }
-                try Self.check(response, path: entry.path)
-                guard try Self.digest(of: temporary) == entry.sha256 else {
+                guard try Self.digest(of: staged) == entry.sha256 else {
                     throw SnapshotError.checksumMismatch(entry.path)
                 }
                 try manager.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
                 if manager.fileExists(atPath: target.path) { try manager.removeItem(at: target) }
-                try manager.moveItem(at: temporary, to: target)
+                try manager.moveItem(at: staged, to: target)
             }
             done += size
             progress(Double(done) / Double(total))
         }
         try Data(listData).write(to: directory.appendingPathComponent("SHA256SUMS"), options: .atomic)
+    }
+
+    /// One file to `destination`, reporting the bytes received as they arrive.
+    ///
+    /// A download task with a completion handler, watched by a polling task:
+    /// the delegate passed to the async `download(from:delegate:)` was never
+    /// told about written bytes, so a 2 GB file showed no progress until it
+    /// ended.
+    private func fetch(
+        _ url: URL, to destination: URL, session: URLSession, received: @escaping @Sendable (Int64) -> Void
+    ) async throws {
+        let box = TaskBox()
+        let watcher = Task {
+            while !Task.isCancelled {
+                if let bytes = box.task?.countOfBytesReceived { received(bytes) }
+                try? await Task.sleep(for: .milliseconds(250))
+            }
+        }
+        defer { watcher.cancel() }
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+                let task = session.downloadTask(with: url) { temporary, response, error in
+                    // The temporary file is removed when this handler returns,
+                    // so it is moved out here.
+                    do {
+                        if let error { throw error }
+                        guard let temporary, let response else { throw URLError(.badServerResponse) }
+                        try Self.check(response, path: url.lastPathComponent)
+                        try FileManager.default.moveItem(at: temporary, to: destination)
+                        continuation.resume()
+                    } catch {
+                        continuation.resume(throwing: error)
+                    }
+                }
+                box.task = task
+                task.resume()
+            }
+        } onCancel: {
+            box.task?.cancel()
+        }
     }
 
     /// File sizes from the model hub's tree listing, for progress only.
@@ -119,9 +159,13 @@ struct HuggingFaceSnapshot: Sendable {
         let handle = try FileHandle(forReadingFrom: url)
         defer { try? handle.close() }
         var hasher = SHA256()
-        while let chunk = try handle.read(upToCount: 4 << 20), !chunk.isEmpty {
+        // Each block is released before the next is read; without the pool a
+        // 2 GB file stayed in memory until the loop ended.
+        while try autoreleasepool(invoking: {
+            guard let chunk = try handle.read(upToCount: 4 << 20), !chunk.isEmpty else { return false }
             hasher.update(data: chunk)
-        }
+            return true
+        }) {}
         return hasher.finalize().map { String(format: "%02x", $0) }.joined()
     }
 
@@ -139,22 +183,15 @@ struct HuggingFaceSnapshot: Sendable {
         }
     }
 
-    private final class ProgressDelegate: NSObject, URLSessionDownloadDelegate, Sendable {
-        let report: @Sendable (Int64) -> Void
+    /// The running download task, shared with the progress watcher and the
+    /// cancellation handler.
+    private final class TaskBox: @unchecked Sendable {
+        private let lock = NSLock()
+        private var stored: URLSessionDownloadTask?
 
-        init(report: @escaping @Sendable (Int64) -> Void) {
-            self.report = report
+        var task: URLSessionDownloadTask? {
+            get { lock.withLock { stored } }
+            set { lock.withLock { stored = newValue } }
         }
-
-        func urlSession(
-            _ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData bytesWritten: Int64,
-            totalBytesWritten: Int64, totalBytesExpectedToWrite: Int64
-        ) {
-            report(totalBytesWritten)
-        }
-
-        func urlSession(
-            _ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL
-        ) {}
     }
 }
