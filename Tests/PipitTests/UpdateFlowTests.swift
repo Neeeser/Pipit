@@ -207,6 +207,21 @@ struct LaunchAfterUpdateTests {
         #expect(!UpdateController.isFirstLaunchAfterUpdate(previous: "0.1.2", running: "", existingInstall: true))
     }
 
+    @Test("the agent skill is refreshed only when a newer version launches")
+    func theAgentSkillIsRefreshedOnlyWhenANewerVersionLaunches() {
+        #expect(UpdateController.shouldRefreshAgentSkills(previous: "0.1.14", running: "0.1.15"))
+        #expect(
+            UpdateController.shouldRefreshAgentSkills(previous: nil, running: "0.1.15"),
+            "an install from before the version record may hold an old skill"
+        )
+        #expect(!UpdateController.shouldRefreshAgentSkills(previous: "0.1.15", running: "0.1.15"))
+        // An older copy run beside a newer one must not put its skill back,
+        // or the two would swap the installed skill on every launch.
+        #expect(!UpdateController.shouldRefreshAgentSkills(previous: "0.1.15", running: "0.1.14"))
+        #expect(!UpdateController.shouldRefreshAgentSkills(previous: "0.1.15", running: "0.1.15-dev.6e26185"))
+        #expect(!UpdateController.shouldRefreshAgentSkills(previous: "0.1.14", running: ""))
+    }
+
     @Test("an install that predates the version record still gets the add-on step")
     @MainActor
     func anInstallThatPredatesTheVersionRecordStillGetsTheAddOnStep() async throws {

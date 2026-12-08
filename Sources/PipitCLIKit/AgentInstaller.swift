@@ -225,7 +225,8 @@ public struct AgentInstaller: Sendable {
     /// An agent without the skill stays without it. A folder that links to
     /// another installer's copy, as `npx skills add` makes, is that installer's
     /// to update, so it is passed over. A copy that cannot be replaced is
-    /// reported in `failed` and left as it was.
+    /// reported in `failed` and left as it was. Edits made by hand to an
+    /// installed copy are replaced along with the rest of it.
     public func refreshInstalledSkills() -> (refreshed: [SkillTarget], failed: [SkillTarget]) {
         guard canInstallSkill else { return ([], []) }
         var refreshed: [SkillTarget] = []
