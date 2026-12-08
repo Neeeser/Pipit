@@ -43,8 +43,9 @@ public struct RemoteRecoveryPolicy: Sendable {
     /// only means anything while a target reports output, and `clearSilenceRun`
     /// says what ends it.
     private var silentSince: Double?
-    /// Whether the tap has been rebound because of that run.
-    private var reboundForSilence = false
+    /// When the tap was last rebound because of that run, or nil before the
+    /// first such rebind.
+    private var lastSilenceRebindAt: Double?
     /// Set by `evaluate` when it calls the tap degraded for that run. The
     /// health state and the warning read this one flag, so a poll can never
     /// warn the user about a run it has not yet called degraded.
@@ -91,7 +92,7 @@ public struct RemoteRecoveryPolicy: Sendable {
     /// does the same to that process's replacement.
     private mutating func clearSilenceRun() {
         silentSince = nil
-        reboundForSilence = false
+        lastSilenceRebindAt = nil
         silenceDeclared = false
         talkingSecondsInRun = 0
     }
@@ -239,16 +240,19 @@ public struct RemoteRecoveryPolicy: Sendable {
         }
 
         // Buffers are arriving and every one of them is digital zero while the
-        // target says it is playing. Rebinding is worth one try, because the
-        // tap may be reading the wrong stream of the aggregate. Silence that
-        // outlives the rebind is a recording losing its far side, and the user
-        // is the only one who can do anything about it. It is called that
-        // sooner while the person is talking to people the tap cannot hear,
-        // and only after a long wait while they are quiet, which is how
-        // waiting for a call to start looks.
+        // target says it is playing. The tap may be reading the wrong stream
+        // of the aggregate, or it may have stopped carrying audio when the
+        // application reconfigured its own, which a new tap recovers. So it is
+        // rebound soon after the run starts and again at an interval for as
+        // long as the run lasts. Silence that outlives the rebinds is a
+        // recording losing its far side, and the user is the only one who can
+        // do anything about it. It is called that sooner while the person is
+        // talking to people the tap cannot hear, and only after a long wait
+        // while they are quiet, which is how waiting for a call to start looks.
         if let silentSince, now - silentSince >= thresholds.remoteSilenceRebindAfter {
-            guard reboundForSilence else {
-                reboundForSilence = true
+            let dueAt = lastSilenceRebindAt.map { $0 + thresholds.remoteSilenceRebindInterval }
+            if dueAt.map({ now >= $0 }) ?? true {
+                lastSilenceRebindAt = now
                 return .bind(.silentWhileProducing)
             }
             let run = now - silentSince

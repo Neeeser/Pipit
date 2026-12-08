@@ -1804,8 +1804,8 @@ struct RemoteTapCoordinatorTests {
         #expect(delegate.healthChanges.count <= 2, "one settled state, not a transition per buffer")
     }
 
-    @Test("a tap delivering silence under a producing target is rebound once")
-    func aTapDeliveringSilenceUnderAProducingTargetIsReboundOnce() async throws {
+    @Test("a tap delivering silence under a producing target is rebound at an interval, not every poll")
+    func aTapDeliveringSilenceUnderAProducingTargetIsReboundAtAnInterval() async throws {
         // Three recordings on this machine hold 2 to 41 minutes of
         // exactly-zero call audio while the manifest shows the bound
         // Slack helper reporting output the whole time and health
@@ -1819,10 +1819,11 @@ struct RemoteTapCoordinatorTests {
 
         Self.deliverSilence(to: coordinator, clock: clock, seconds: 25)
 
-        #expect(tap.bindCount == 2, "one rebind, not one per poll")
+        // At 3 s, then every 10 s: 3, 13 and 23.
+        #expect(tap.bindCount == 4, "a rebind every interval, not one per poll")
         #expect(
-            delegate.restarts.map(\.reason) == ["silent_while_producing"],
-            "the rebind is recorded as what caused it"
+            delegate.restarts.map(\.reason) == Array(repeating: "silent_while_producing", count: 3),
+            "each rebind is recorded as what caused it"
         )
         #expect(
             !coordinator.health.isLosingAudio,
@@ -1850,7 +1851,39 @@ struct RemoteTapCoordinatorTests {
         // told only once the run has lasted as long as it did before.
         Self.deliverSilence(to: coordinator, clock: clock, seconds: 30)
         #expect(coordinator.warnings() == [])
-        #expect(tap.bindCount == 2)
+        #expect(tap.bindCount == 5, "rebound at 3, 13, 23 and 33 s while the run lasts")
+    }
+
+    @Test("a tap still silent after its rebind is rebound again until audio returns")
+    func aTapStillSilentAfterItsRebindIsReboundAgainUntilAudioReturns() async throws {
+        // A browser meeting is detected in its waiting room, where the
+        // browser plays digital zero, so the one quick rebind is spent
+        // there. When the call is admitted the browser reconfigures its
+        // audio, and a tap made before that reads exact zero for the rest
+        // of the call while a fresh tap on the same process hears it.
+        // Measured on a Google Meet call in Chrome: the waiting-room tap
+        // read zero after admission; a new tap read -20 dBFS.
+        let tap = FakeProcessTap()
+        let clock = ManualClock()
+        let delegate = RecordingCaptureDelegate()
+        let coordinator = RemoteTapCoordinator(controller: tap, clock: clock, delegate: delegate)
+        tap.setTargets([makeTarget(pid: 79_590, bundle: "com.google.Chrome.helper", producing: true)])
+        coordinator.start(scope: .bundlePrefixes(["com.google.Chrome"]))
+
+        // The waiting room, then the call, all still zero on this tap.
+        Self.deliverSilence(to: coordinator, clock: clock, seconds: 30)
+        let rebinds = delegate.restarts.filter { $0.reason == "silent_while_producing" }.count
+        #expect(rebinds >= 2, "a tap that a rebind did not fix is tried again, got \(rebinds)")
+        #expect(rebinds <= 4, "rebinding is paced, not done on every poll, got \(rebinds)")
+
+        // A later rebind reaches the call's audio.
+        for _ in 0..<10 {
+            coordinator.noteBufferArrived(hostTime: clock.monotonicSeconds, peak: 0.4)
+            clock.advance(0.1)
+        }
+        coordinator.tick()
+        #expect(coordinator.health == .healthy)
+        #expect(coordinator.warnings() == [])
     }
 
     @Test("silence that survives the rebind is degraded and warned about")
@@ -1865,7 +1898,7 @@ struct RemoteTapCoordinatorTests {
         Self.deliverSilence(to: coordinator, clock: clock, seconds: 45, micRMS: Self.talking)
 
         #expect(coordinator.health == .degraded)
-        #expect(tap.bindCount == 2, "a rebind that changed nothing is not repeated")
+        #expect(tap.bindCount == 6, "rebinds continue at the interval while the silence lasts")
         #expect(coordinator.warnings().count == 1, "one condition, one warning")
         guard case .remoteSilentWhileProducing(let seconds)? = coordinator.warnings().first else {
             Issue.record("expected a silence warning, got \(coordinator.warnings())")
@@ -1896,7 +1929,7 @@ struct RemoteTapCoordinatorTests {
         Self.deliverSilence(to: coordinator, clock: clock, seconds: 45, micRMS: Self.quietRoom)
         #expect(coordinator.warnings() == [], "waiting for others to speak is not a lost call")
         #expect(coordinator.health != .degraded)
-        #expect(tap.bindCount == 2, "the quick rebind still happens")
+        #expect(tap.bindCount == 6, "the quick rebind happens, then one every interval")
 
         Self.deliverSilence(to: coordinator, clock: clock, seconds: 300, micRMS: Self.quietRoom)
         #expect(coordinator.warnings() == [], "still inside the quiet wait at 5 min 45 s")
@@ -2071,7 +2104,7 @@ struct RemoteTapCoordinatorTests {
 
         #expect(coordinator.warnings() == [])
         #expect(coordinator.health == .healthy)
-        #expect(tap.bindCount == 2, "audio arriving is not a reason to rebind")
+        #expect(tap.bindCount == 6, "audio arriving is not a reason to rebind")
     }
 
     @Test("the silence warning waits for the poll that declares it")

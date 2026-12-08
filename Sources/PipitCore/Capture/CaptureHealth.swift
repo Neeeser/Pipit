@@ -79,7 +79,7 @@ public struct CaptureThresholds: Sendable, Equatable {
     /// Remote tap fault threshold, applied only while a target is producing output.
     public var remoteCallbackTimeout: Double
     /// How long every buffer may be exactly zero while a target reports output
-    /// before the tap is rebound, once per run of silence.
+    /// before the tap is first rebound in a run of silence.
     ///
     /// While the tap is dead the echo canceller has no reference, so the far
     /// side's voices reach the cleaned microphone and are transcribed as the
@@ -91,6 +91,19 @@ public struct CaptureThresholds: Sendable, Equatable {
     /// about five times an hour, so a working call pays a few such rebinds an
     /// hour, against seconds of misattributed speech each time a tap dies.
     public var remoteSilenceRebindAfter: Double
+    /// How long a run of exact zero continues after a rebind before the tap is
+    /// rebound again.
+    ///
+    /// A tap can stop carrying audio without anything about the tapped
+    /// process changing. A Google Meet call in Chrome is detected in its
+    /// waiting room, where Chrome plays digital zero, so the first rebind is
+    /// spent there; admission then reconfigures Chrome's audio, and the tap
+    /// made before it read exact zero for the rest of the call while a new tap
+    /// on the same process read -20 dBFS. Rebinding again bounds that loss to
+    /// this interval. Chosen rather than measured: each rebind in a stretch
+    /// that is really quiet costs a rebuild's half second of silence, and ten
+    /// seconds keeps that to a few rebuilds a minute.
+    public var remoteSilenceRebindInterval: Double
     /// How long a run of exact zero must last, with the rebind behind it,
     /// before the tap is called degraded and the user is warned, when the
     /// person has been talking through it (`talkingSecondsBeforeSilenceWarning`).
@@ -166,6 +179,7 @@ public struct CaptureThresholds: Sendable, Equatable {
         micCallbackTimeout: Double = 2.0,
         remoteCallbackTimeout: Double = 5.0,
         remoteSilenceRebindAfter: Double = 3,
+        remoteSilenceRebindInterval: Double = 10,
         remoteSilenceTimeout: Double = 40,
         remoteSilenceTimeoutWhileQuiet: Double = 360,
         talkingSecondsBeforeSilenceWarning: Double = 15,
@@ -181,6 +195,7 @@ public struct CaptureThresholds: Sendable, Equatable {
         self.micCallbackTimeout = micCallbackTimeout
         self.remoteCallbackTimeout = remoteCallbackTimeout
         self.remoteSilenceRebindAfter = remoteSilenceRebindAfter
+        self.remoteSilenceRebindInterval = remoteSilenceRebindInterval
         self.remoteSilenceTimeout = remoteSilenceTimeout
         self.remoteSilenceTimeoutWhileQuiet = remoteSilenceTimeoutWhileQuiet
         self.talkingSecondsBeforeSilenceWarning = talkingSecondsBeforeSilenceWarning
