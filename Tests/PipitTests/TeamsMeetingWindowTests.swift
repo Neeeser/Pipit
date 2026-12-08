@@ -226,3 +226,18 @@ struct TeamsTabTitleTests {
         #expect(BrowserWindowTitle.meetingName("Meet | Weekly planning | Microsoft Teams") == "Weekly planning")
     }
 }
+
+@Suite("Slack tab titles")
+struct SlackTabTitleTests {
+    @Test("a huddle window is named by its conversation, without Slack's decorations")
+    func huddleNames() {
+        #expect(BrowserWindowTitle.meetingName("Marlow Fenn - Northwind - Slack") == "Marlow Fenn")
+        #expect(BrowserWindowTitle.meetingName("Marlow Fenn (DM) - Northwind - Slack 🎤") == "Marlow Fenn")
+        #expect(BrowserWindowTitle.meetingName("launch-room (Channel) - Northwind - Slack [Main] 🏠") == "launch-room")
+    }
+
+    @Test("the huddle window before the huddle starts names nothing")
+    func previewNamesNothing() {
+        #expect(BrowserWindowTitle.meetingName("- Northwind - Slack") == nil)
+    }
+}

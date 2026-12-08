@@ -15,7 +15,8 @@
     "https://*.zoom.us/*",
     "https://teams.microsoft.com/*",
     "https://teams.live.com/*",
-    "https://teams.cloud.microsoft/*"
+    "https://teams.cloud.microsoft/*",
+    "https://app.slack.com/*"
   ],
   "background": {
     "scripts": [
@@ -29,14 +30,16 @@
         "https://*.zoom.us/*",
         "https://teams.microsoft.com/*",
         "https://teams.live.com/*",
-        "https://teams.cloud.microsoft/*"
+        "https://teams.cloud.microsoft/*",
+        "https://app.slack.com/*"
       ],
       "js": [
         "shared/provider.js",
         "shared/content.js"
       ],
       "run_at": "document_idle",
-      "all_frames": false
+      "all_frames": false,
+      "match_about_blank": true
     }
   ],
   "browser_specific_settings": {

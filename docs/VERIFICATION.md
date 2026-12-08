@@ -135,6 +135,12 @@ The following paths have been exercised outside unit tests:
   temporarily: Pipit recorded it from admission as Microsoft Teams and paused
   when the guest left. Teams' guest page in Firefox draws its tiles without
   the labels the add-on reads, so that call has no roster.
+- A Slack huddle on the web in Chrome on macOS 26, between two accounts of one
+  workspace: the add-on reported the huddle from its own window, Pipit
+  recorded it as a Slack Huddle under the other person's name, saved both
+  participants, and ended within five seconds of leaving. Slack draws the
+  huddle in a window it opens blank and fills from the main window, so the
+  add-on reads it only with `match_about_blank` in its manifest.
 - The Swift diagnostic log, report builder, Keychain secret store, and sender
   sent a synthetic failure to the production website, replayed the same body,
   looked up its receipt, and deleted it. A separate database check confirmed
@@ -246,7 +252,10 @@ These paths still need direct observation:
 - A full Google Meet join, refresh, leave, and reconnect through the sensor
 - Other participants' names in the Teams desktop app with a signed-in account,
   which Teams shows a guest as "Unknown user"
-- Speaker turns from Teams on the web saved with a recording
+- Speaker turns from Teams or Slack on the web saved with a recording: both
+  play exact silence after you leave, the call audio's capture restarts in
+  it, and the turns are dropped
+- Slack huddles in Firefox and Safari
 - Sleep, wake, screen lock, and Bluetooth device changes during capture
 - Other applications' playback level is unchanged from the moment recording starts
 - A call taken on speakers: `raw/audio/mic.cleaned.m4a` holds the local user and

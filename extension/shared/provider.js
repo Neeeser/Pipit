@@ -9,7 +9,7 @@ import { providerForURL, meetingIdForURL } from './sites.js';
 export { providerForURL, meetingIdForURL };
 
 // A control is described by the text a screen reader would announce for it.
-const LEAVE_PATTERN = /leave call|end call|leave meeting|hang up|leave the meeting/;
+const LEAVE_PATTERN = /leave call|end call|leave meeting|hang up|leave the meeting|leave huddle/;
 // Zoom's web client labels its leave button with the bare word, in both the
 // accessible label and the text. Its waiting room shows the same button, so
 // this one counts only when the attendee's waiting text is absent. That check
@@ -467,6 +467,33 @@ export function teamsParticipantFromLabel(label) {
   name = name.trim();
   if (!name || TEAMS_PLACEHOLDER_NAMES.has(name)) return null;
   return { name: name.slice(0, 80), isSelf, muted };
+}
+
+// Slack's huddle tiles carry the account in their element id, the same id
+// Slack's desktop app shows to accessibility, so one person reads the same in
+// both: `huddle-grid-gridcell-self_U0…` for your own tile and
+// `huddle-grid-gridcell-<session>_U0…` for anyone else's. See
+// SlackHuddleTileParser in the app for what each part has been measured to be.
+const SLACK_TILE_PREFIX = 'huddle-grid-gridcell';
+const SLACK_TILE_DESCRIPTION = 'a11y_huddle_peer_tile_description';
+// Accounts are `U`, bots `B`, Enterprise Grid accounts `W`. A tile drawn
+// before its session resolves has `pending` where the account goes.
+const SLACK_ACCOUNT = /^[UWB][A-Z0-9]{8,}$/;
+const SLACK_PROFILE_LABEL = /^View (.+)'s profile$/;
+
+/// One person from a Slack huddle tile's element id and label, or null for a
+/// node that is not a person.
+export function slackParticipantFromTile(identifier, label) {
+  const id = String(identifier || '');
+  if (!id.startsWith(SLACK_TILE_PREFIX) || id.includes(SLACK_TILE_DESCRIPTION)) return null;
+  const account = id.split('_').pop();
+  if (!SLACK_ACCOUNT.test(account)) return null;
+  const named = SLACK_PROFILE_LABEL.exec(String(label || '').trim());
+  return {
+    id: account,
+    name: named ? named[1].trim().slice(0, 80) : undefined,
+    isSelf: id.includes('-self_'),
+  };
 }
 
 /// The identifier a Teams participant gets, here and in the desktop app's

@@ -13,6 +13,7 @@ import {
   zoomParticipantFromLabel,
   teamsParticipantFromLabel,
   teamsParticipantID,
+  slackParticipantFromTile,
   createSpeakingTracker,
   meetTileName,
   controlsFromDocuments,
@@ -639,4 +640,43 @@ test('page text comes from every document, top first', () => {
   const top = fakeDocument([], 'chrome');
   const frame = fakeDocument([], 'Please wait');
   assert.match(pageTextFromDocuments([top, frame]), /chrome[\s\S]*Please wait/);
+});
+
+test('a Slack huddle is a call while its Leave Huddle button shows', () => {
+  // The huddle window and the main window's huddle bar both carry one.
+  assert.equal(stateFromControls([{ ariaLabel: 'Leave Huddle' }, { ariaLabel: 'Mute microphone' }]), 'in_call');
+  assert.equal(stateFromControls([{ ariaLabel: 'Leave huddle' }]), 'in_call');
+  // Someone else's huddle in a conversation, and the window before a huddle
+  // starts, are not a call.
+  assert.equal(stateFromControls([{ ariaLabel: 'Join Huddle', text: 'Join Huddle' }]), 'browsing');
+  assert.equal(stateFromControls([{ text: 'Start Huddle' }]), 'browsing');
+});
+
+test('Slack huddle tiles name the account, and mark your own', () => {
+  assert.deepEqual(
+    slackParticipantFromTile('huddle-grid-gridcell-self_U0SYNTH0001', "View Marlow Fenn's profile"),
+    { id: 'U0SYNTH0001', name: 'Marlow Fenn', isSelf: true },
+  );
+  assert.deepEqual(
+    slackParticipantFromTile(
+      'huddle-grid-gridcell-d1655d88-02f1-133d-b642-4ce4d33a1720_U0SYNTH0002', "View Rowan Ashby's profile",
+    ),
+    { id: 'U0SYNTH0002', name: 'Rowan Ashby', isSelf: false },
+  );
+  // A tile whose label says something else still names the account.
+  assert.deepEqual(
+    slackParticipantFromTile('huddle-grid-gridcell-self_U0SYNTH0001', 'Audio'),
+    { id: 'U0SYNTH0001', name: undefined, isSelf: true },
+  );
+});
+
+test('Slack tiles that are not a person are skipped', () => {
+  // Slack draws a tile before its session resolves and writes `pending` where
+  // the account goes, and each tile has an offscreen description node.
+  assert.equal(slackParticipantFromTile('huddle-grid-gridcell-U0SYNTH0002_pending', null), null);
+  assert.equal(
+    slackParticipantFromTile('huddle-grid-gridcell-self_U0SYNTH0001-a11y_huddle_peer_tile_description', null),
+    null,
+  );
+  assert.equal(slackParticipantFromTile('message-list_U0SYNTH0001', null), null);
 });

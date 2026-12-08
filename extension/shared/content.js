@@ -9,7 +9,7 @@
 /* global providerForURL, buildState, shouldSend, meetTileName */
 /* global controlsFromDocuments, pageTextFromDocuments */
 /* global zoomParticipantFromLabel, createSpeakingTracker */
-/* global teamsParticipantFromLabel, teamsParticipantID */
+/* global teamsParticipantFromLabel, teamsParticipantID, slackParticipantFromTile */
 
 const api = globalThis.browser ?? globalThis.chrome;
 const POLL_MS = 500;
@@ -181,10 +181,28 @@ function readTeamsTiles() {
   return tiles;
 }
 
-// Teams says who is talking, so its tiles name the speaker directly. Guessing
-// from a meter, as for Meet, would drop someone who talks without a pause:
-// the flag does not change while they do.
-function teamsSpeaker(tiles) {
+function readSlackTiles() {
+  // A huddle's tiles are in the huddle's own window; Slack's main window shows
+  // only a bar with the leave button, so its report has nobody in it. The
+  // speaking mark is a class Slack names after what it means, the same one
+  // the app reads from Slack's desktop app: it sits on a node that exists only
+  // while that person holds the floor, and at most one tile has it.
+  const tiles = [];
+  for (const node of document.querySelectorAll(`[id^="huddle-grid-gridcell"]`)) {
+    const person = slackParticipantFromTile(node.id, node.getAttribute('aria-label'));
+    if (!person || tiles.some((tile) => tile.id === person.id)) continue;
+    tiles.push({
+      ...person,
+      isSpeaking: !!node.querySelector('.p-huddle_peer_tile__overlay--active_speaker'),
+    });
+  }
+  return tiles;
+}
+
+// Teams and Slack say who is talking, so their tiles name the speaker
+// directly. Guessing from a meter, as for Meet, would drop someone who talks
+// without a pause: the flag does not change while they do.
+function flaggedSpeaker(tiles) {
   const talking = tiles.filter((tile) => tile.isSpeaking);
   return talking.length === 1 ? talking[0].id : null;
 }
@@ -200,7 +218,8 @@ const DEFAULT_READER = { documents: () => [document], tiles: () => [] };
 const SITE_READERS = {
   meet: { documents: () => [document], tiles: readMeetTiles },
   zoom: { documents: readDocuments, tiles: readZoomTiles },
-  teams: { documents: () => [document], tiles: readTeamsTiles, speaker: teamsSpeaker },
+  teams: { documents: () => [document], tiles: readTeamsTiles, speaker: flaggedSpeaker },
+  slack: { documents: () => [document], tiles: readSlackTiles, speaker: flaggedSpeaker },
 };
 
 function readTiles(reader) {

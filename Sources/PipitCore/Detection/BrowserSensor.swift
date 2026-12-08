@@ -195,9 +195,13 @@ public struct BrowserSensorTracker: Sendable {
         guard connection == .fresh else { return nil }
         let fresh = entries.values.filter { now - $0.receivedAt <= freshnessWindow }
         guard !fresh.isEmpty else { return nil }
+        // Among tabs in the same state, one that lists people wins over one
+        // that does not. Slack on the web shows a huddle in its own window and
+        // as a bar in the main window; both report the call and only the
+        // huddle window has the tiles.
         return fresh.max { lhs, rhs in
-            let left = lhs.event.state.detectionWeight
-            let right = rhs.event.state.detectionWeight
+            let left = (lhs.event.state.detectionWeight, lhs.event.people?.isEmpty == false ? 1 : 0)
+            let right = (rhs.event.state.detectionWeight, rhs.event.people?.isEmpty == false ? 1 : 0)
             return left == right ? lhs.receivedAt < rhs.receivedAt : left < right
         }?.event
     }

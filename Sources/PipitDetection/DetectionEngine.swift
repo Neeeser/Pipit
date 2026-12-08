@@ -223,7 +223,10 @@ public final class DetectionEngine: @unchecked Sendable {
                 },
                 meetingID: event.meetingID,
                 speakingID: event.activeSpeaker,
-                unmutedIDs: Set(people.filter { $0.isMuted == false }.map(\.id))
+                unmutedIDs: Set(people.filter { $0.isMuted == false }.map(\.id)),
+                // The add-on reads Slack's own tile from the same `-self_`
+                // identifier the desktop reader uses.
+                selfIsAuthoritative: event.provider == .slack
             )
         }
         return nil

@@ -208,8 +208,25 @@ public enum BrowserWindowTitle {
     public static func meetingName(_ rawTitle: String) -> String? {
         let trimmed = rawTitle.trimmingCharacters(in: .whitespaces)
         guard !trimmed.isEmpty else { return nil }
+        if let slackTitle = slackTitle(trimmed) {
+            return SlackWindowTitle.parse(slackTitle).flatMap { $0.isHuddlePreview ? nil : $0.conversation }
+        }
         guard let parsed = parse(trimmed) else { return trimmed }
         return parsed.title
+    }
+
+    /// A Slack tab title cut to end at "Slack", or nil for any other title.
+    ///
+    /// Slack titles a huddle window "Marlow Fenn - Northwind - Slack", the way
+    /// the desktop app titles its window, and on the web can follow it with a
+    /// symbol such as 🎤 or with "[Main] 🏠". Only the add-on's titles come
+    /// through here: `parse` leaves Slack out, because a Slack tab beside a
+    /// microphone used by something else is not a huddle.
+    private static func slackTitle(_ title: String) -> String? {
+        guard let end = title.range(of: " - Slack", options: .backwards) else { return nil }
+        let rest = title[end.upperBound...].trimmingCharacters(in: .whitespaces)
+        guard rest.hasPrefix("[") || !rest.contains(where: { $0.isLetter || $0.isNumber }) else { return nil }
+        return String(title[..<end.upperBound])
     }
 }
 
