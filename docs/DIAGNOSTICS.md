@@ -410,8 +410,8 @@ a count or a yes/no.
 | `segmentSeconds`, `preRollSeconds`, `meetingEndGraceSeconds`, `meetingReconnectWindowSeconds` | Numbers |
 | `alwaysRecordAppCount`, `neverRecordAppCount` | Lengths of the two application lists |
 | `detectionPaused` | Boolean |
-| `slackAutoStart`, `googleMeetAutoStart`, `zoomAutoStart`, `faceTimeAutoStart`, `unknownCallsAutoStart` | `always`, `ask`, or `never` |
-| `slackAutoStop`, `googleMeetAutoStop`, `zoomAutoStop`, `faceTimeAutoStop`, `unknownCallsAutoStop` | Booleans |
+| `slackAutoStart`, `googleMeetAutoStart`, `zoomAutoStart`, `teamsAutoStart`, `faceTimeAutoStart`, `unknownCallsAutoStart` | `always`, `ask`, or `never` |
+| `slackAutoStop`, `googleMeetAutoStop`, `zoomAutoStop`, `teamsAutoStop`, `faceTimeAutoStop`, `unknownCallsAutoStop` | Booleans |
 | `storageRoot` | `default` or `custom` |
 | `storageVolume` | `internal`, `external`, `network`, `cloud_synced` (in iCloud Drive, under `~/Library/CloudStorage`, or synced in place by iCloud), or `unknown` |
 | `firefoxProfileAccess` | `notAsked`, `allowed`, or `blocked` |

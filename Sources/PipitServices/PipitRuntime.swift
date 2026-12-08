@@ -2078,7 +2078,7 @@ public final class PipitRuntime {
         switch source {
         case .manual, .inPerson: .manual
         case .imported: .imported
-        case .slackHuddle, .googleMeet, .zoom, .faceTime, .genericCall: .auto
+        case .slackHuddle, .googleMeet, .zoom, .teams, .faceTime, .genericCall: .auto
         }
     }
 

@@ -21,7 +21,7 @@ public struct ZoomAccessibilityReader: Sendable {
     /// Zoom 7.2 puts a gallery tile's name three levels below the window.
     static let maxDepth = 8
 
-    public func read() -> ZoomMeetingObservation {
+    public func read() -> MeetingWindowObservation {
         guard let pid = AccessibilityBridge.processID(forBundleIdentifier: bundleIdentifier) else {
             return .noWindow
         }

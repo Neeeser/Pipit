@@ -31,6 +31,11 @@ struct NeverRecordTests {
         let zoom2 = Self.evidence(.zoom, app: "us.zoom.xos")
         #expect(zoom2.isNeverRecorded(neverRecord: ["us.zoom.xos.audiohost"]))
         #expect(!zoom2.isNeverRecorded(neverRecord: ["us.zoom.xosother"]))
+        // Any of the app's identifiers counts: Teams has a classic app too.
+        let teams = Self.evidence(.teams, app: "com.microsoft.teams2")
+        #expect(teams.isNeverRecorded(neverRecord: ["com.microsoft.teams"]))
+        // Teams' helper, saved by the old prompt when it held the microphone.
+        #expect(teams.isNeverRecorded(neverRecord: ["com.microsoft.teams2.modulehost"]))
     }
 
     /// A browser on the list was a call on some site the add-on does not read.

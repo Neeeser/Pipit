@@ -48,10 +48,11 @@ struct MeetingAppTests {
         #expect(MeetingSource.googleMeet.displayName == "Google Meet")
         #expect(MeetingSource.zoom.displayName == "Zoom")
         #expect(MeetingSource.faceTime.displayName == "FaceTime")
+        #expect(MeetingSource.teams.displayName == "Microsoft Teams")
         #expect(MeetingSource.genericCall.displayName == "Call")
         #expect(MeetingProvider.slack.displayName == "Slack Huddle")
         #expect(MeetingProvider.unknown.displayName == "Call")
-        #expect(MeetingApp.all.map(\.settingsKey) == ["slack", "googleMeet", "zoom", "faceTime"])
+        #expect(MeetingApp.all.map(\.settingsKey) == ["slack", "googleMeet", "zoom", "teams", "faceTime"])
     }
 
     /// The add-on and the app are two halves of one list: a provider the
@@ -76,6 +77,7 @@ struct MeetingAppTests {
         }
         #expect(provider("meet") == .googleMeet)
         #expect(provider("zoom") == .zoom)
+        #expect(provider("teams") == .teams)
         #expect(provider("somewhere") == .unknown)
     }
 }
@@ -101,15 +103,19 @@ struct ProviderPoliciesTests {
         #expect(policies[.zoom].autoStart == .ask)
         #expect(policies[.faceTime].autoStart == .always)
         #expect(policies[.unknown].autoStart == .never)
+        // An app added since the file was written starts on its own default.
+        #expect(policies[.teams] == MeetingApp.teams.defaultPolicy)
         #expect(policies.detectionPaused)
     }
 
-    @Test("it writes the same keys it always did")
+    @Test("it writes the keys it always did, and one per app added since")
     func writesTheOldKeys() throws {
         let data = try JSONEncoder().encode(ProviderPolicies())
         let object = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
         #expect(
-            Set(object.keys) == ["slack", "googleMeet", "zoom", "faceTime", "unknownCalls", "detectionPaused"]
+            Set(object.keys) == [
+                "slack", "googleMeet", "zoom", "teams", "faceTime", "unknownCalls", "detectionPaused",
+            ]
         )
     }
 

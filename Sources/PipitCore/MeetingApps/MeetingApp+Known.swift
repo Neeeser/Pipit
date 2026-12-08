@@ -2,7 +2,7 @@ import Foundation
 
 extension MeetingApp {
     /// Every app Pipit has a definition for, in the order Settings lists them.
-    public static let all: [MeetingApp] = [.slack, .googleMeet, .zoom, .faceTime]
+    public static let all: [MeetingApp] = [.slack, .googleMeet, .zoom, .teams, .faceTime]
 
     public static let slack = MeetingApp(
         provider: .slack,
@@ -41,6 +41,25 @@ extension MeetingApp {
         desktopAudioBundlePrefixes: ["us.zoom.xos"],
         hasOwnDesktopDetector: true,
         browserExtensionID: "zoom"
+    )
+
+    /// The new Teams (`com.microsoft.teams2`) and the classic app it replaced.
+    /// The new app holds the microphone and plays the call from its main
+    /// process or from its `ModuleHost` helper, depending on the launch, and
+    /// the prefix covers both. Its detector reads the meeting window, and the
+    /// browser add-on reads Teams on the web.
+    public static let teams = MeetingApp(
+        provider: .teams,
+        source: .teams,
+        name: "Microsoft Teams",
+        listName: "Teams",
+        symbolName: "person.2.square.stack.fill",
+        tint: .cyan,
+        settingsKey: "teams",
+        desktopBundleIdentifiers: ["com.microsoft.teams2", "com.microsoft.teams"],
+        desktopAudioBundlePrefixes: ["com.microsoft.teams2", "com.microsoft.teams"],
+        hasOwnDesktopDetector: true,
+        browserExtensionID: "teams"
     )
 
     /// Not detected yet: a FaceTime call is found by the generic detector, as

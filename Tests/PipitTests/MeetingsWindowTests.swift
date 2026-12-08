@@ -346,9 +346,11 @@ struct MeetingSourceTests {
 
     @Test("a whole name beats a word inside another name")
     func aWholeNameBeatsAWordInsideAnotherName() async throws {
-        // "m" starts "Manual recording" and also starts the word "Meet".
-        // Without a rule the offer flickers between them.
-        #expect(MeetingsDirectoryFilter.suggestedSource(for: "m") == .manual)
+        // "ma" starts "Manual recording" and "m" also starts the word "Meet".
+        // Without a rule the offer flickers between them. "m" starts two
+        // whole names, and the first source listed wins.
+        #expect(MeetingsDirectoryFilter.suggestedSource(for: "ma") == .manual)
+        #expect(MeetingsDirectoryFilter.suggestedSource(for: "m") == .teams)
         #expect(MeetingsDirectoryFilter.suggestedSource(for: "me") == .googleMeet)
     }
 
@@ -399,13 +401,14 @@ struct MeetingSourceTests {
         #expect(MeetingsDirectoryFilter.suggestedSource(for: "in person") == .inPerson)
     }
 
-    @Test("only Slack and Zoom are drawn from an installed application")
-    func onlySlackAndZoomAreDrawnFromAnInstalledApplication() async throws {
+    @Test("only Slack, Zoom and Teams are drawn from an installed application")
+    func onlySlackZoomAndTeamsAreDrawnFromAnInstalledApplication() async throws {
         // FaceTime's mark is a plain video camera once its plate comes
         // off, which is the glyph already.
         #expect(SourceMark.bundleIdentifier(for: .slackHuddle) == "com.tinyspeck.slackmacgap")
         #expect(SourceMark.bundleIdentifier(for: .zoom) == "us.zoom.xos")
-        for source in MeetingSource.allCases where source != .slackHuddle && source != .zoom {
+        #expect(SourceMark.bundleIdentifier(for: .teams) == "com.microsoft.teams2")
+        for source in MeetingSource.allCases where ![.slackHuddle, .zoom, .teams].contains(source) {
             #expect(SourceMark.bundleIdentifier(for: source) == nil, "\(source) draws its glyph")
         }
     }

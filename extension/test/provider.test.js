@@ -11,6 +11,8 @@ import {
   HEARTBEAT_MS,
   rosterFromTiles,
   zoomParticipantFromLabel,
+  teamsParticipantFromLabel,
+  teamsParticipantID,
   createSpeakingTracker,
   meetTileName,
   controlsFromDocuments,
@@ -23,9 +25,12 @@ const joinControl = { ariaLabel: 'Join now' };
 const micOn = { ariaLabel: 'Turn off microphone' };
 const micOff = { ariaLabel: 'Turn on microphone' };
 
-test('recognises Meet and Zoom URLs', () => {
+test('recognises Meet, Zoom and Teams URLs', () => {
   assert.equal(providerForURL('https://meet.google.com/jfp-btbt-owm'), 'meet');
   assert.equal(providerForURL('https://app.zoom.us/wc/81771591841/join'), 'zoom');
+  assert.equal(providerForURL('https://teams.live.com/v2/'), 'teams');
+  assert.equal(providerForURL('https://teams.microsoft.com/v2/'), 'teams');
+  assert.equal(providerForURL('https://teams.cloud.microsoft/'), 'teams');
   assert.equal(providerForURL('https://example.com'), 'unknown');
   assert.equal(providerForURL('not a url'), 'unknown');
 });
@@ -36,6 +41,47 @@ test('reads the meeting identifier out of the URL', () => {
   // Zoom's numeric ID lives only in the URL; the window title carries the name.
   assert.equal(meetingIdForURL('https://app.zoom.us/wc/81771591841/join'), '81771591841');
   assert.equal(meetingIdForURL('https://us02web.zoom.us/j/81771591841?pwd=x'), '81771591841');
+  // A Teams link carries the meeting's number; the app itself runs at /v2/.
+  assert.equal(meetingIdForURL('https://teams.live.com/meet/93383808163391?p=x'), '93383808163391');
+  assert.equal(meetingIdForURL('https://teams.live.com/v2/'), null);
+});
+
+test('a Teams tile label yields the name, and your own tile yourself and your mute state', () => {
+  assert.deepEqual(
+    teamsParticipantFromLabel('Myself video, Marlow Fenn, Unmuted, Has context menu'),
+    { name: 'Marlow Fenn', isSelf: true, muted: false },
+  );
+  assert.deepEqual(
+    teamsParticipantFromLabel('Myself video, Marlow Fenn, Muted, Has context menu'),
+    { name: 'Marlow Fenn', isSelf: true, muted: true },
+  );
+  assert.deepEqual(
+    teamsParticipantFromLabel('Grace Hopper (Guest), Context menu is available'),
+    { name: 'Grace Hopper', isSelf: false, muted: undefined },
+  );
+  // A name with a comma in it keeps it.
+  assert.deepEqual(
+    teamsParticipantFromLabel('Hopper, Grace, Context menu is available'),
+    { name: 'Hopper, Grace', isSelf: false, muted: undefined },
+  );
+});
+
+test('a Teams placeholder or an unrelated menu item is nobody', () => {
+  assert.equal(teamsParticipantFromLabel('Unknown user, Context menu is available'), null);
+  assert.equal(teamsParticipantFromLabel('More options'), null);
+  assert.equal(teamsParticipantFromLabel(''), null);
+});
+
+test('a Teams participant is keyed on the name, as the desktop app keys them', () => {
+  assert.equal(teamsParticipantID('Grace Hopper'), 'teams-name:grace hopper');
+});
+
+test('Teams\' bare Leave button is a call, and its join screen is not', () => {
+  const leave = { ariaLabel: 'Leave', text: 'Leave' };
+  assert.equal(stateFromControls([leave, { ariaLabel: 'Mute mic' }]), 'in_call');
+  assert.equal(stateFromControls([{ ariaLabel: 'Join now', text: 'Join now' }]), 'prejoin');
+  assert.equal(mutedFromControls([{ ariaLabel: 'Unmute mic' }]), true);
+  assert.equal(mutedFromControls([{ ariaLabel: 'Mute mic' }]), false);
 });
 
 test('a leave control is what separates prejoin from an active call', () => {

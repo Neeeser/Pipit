@@ -9,6 +9,7 @@
 /* global providerForURL, buildState, shouldSend, meetTileName */
 /* global controlsFromDocuments, pageTextFromDocuments */
 /* global zoomParticipantFromLabel, createSpeakingTracker */
+/* global teamsParticipantFromLabel, teamsParticipantID */
 
 const api = globalThis.browser ?? globalThis.chrome;
 const POLL_MS = 500;
@@ -154,16 +155,52 @@ function readZoomTiles() {
   return tiles;
 }
 
+function readTeamsTiles() {
+  // Teams marks the tiles with its own test ids: `myself-video` is your own
+  // tile, and each other person's is a menu item whose label ends "Context
+  // menu is available". It also says outright who is talking: the ring around
+  // another person's tile carries `data-is-speaking="true"` while they talk.
+  // Your own tile has no ring, and the microphone already covers your voice.
+  const tiles = [];
+  const self = document.querySelector('[data-tid="myself-video"][aria-label]');
+  const selfPerson = self && teamsParticipantFromLabel(self.getAttribute('aria-label'));
+  if (selfPerson) {
+    tiles.push({ id: teamsParticipantID(selfPerson.name), name: selfPerson.name, isSelf: true, muted: selfPerson.muted });
+  }
+  for (const node of document.querySelectorAll('[role="menuitem"][data-tid][aria-label]')) {
+    const person = teamsParticipantFromLabel(node.getAttribute('aria-label'));
+    if (!person || person.isSelf) continue;
+    const id = teamsParticipantID(person.name);
+    if (tiles.some((tile) => tile.id === id)) continue;
+    tiles.push({
+      id,
+      name: person.name,
+      isSpeaking: !!node.querySelector('[data-is-speaking="true"]'),
+    });
+  }
+  return tiles;
+}
+
+// Teams says who is talking, so its tiles name the speaker directly. Guessing
+// from a meter, as for Meet, would drop someone who talks without a pause:
+// the flag does not change while they do.
+function teamsSpeaker(tiles) {
+  const talking = tiles.filter((tile) => tile.isSpeaking);
+  return talking.length === 1 ? talking[0].id : null;
+}
+
 // How to read each meeting site, keyed by its provider in meeting-sites.json.
 // `documents` are where its UI lives: only Zoom draws its client in a frame,
 // and walking Meet's frames would cost a scan per tick and find nothing.
-// `tiles` reads the people on the call. A site with no entry reads the top
+// `tiles` reads the people on the call, and `speaker`, where a site says who
+// is talking, names them from the tiles. A site with no entry reads the top
 // document and reports no people, so it can be detected before anyone writes
 // a reader for its roster.
 const DEFAULT_READER = { documents: () => [document], tiles: () => [] };
 const SITE_READERS = {
   meet: { documents: () => [document], tiles: readMeetTiles },
   zoom: { documents: readDocuments, tiles: readZoomTiles },
+  teams: { documents: () => [document], tiles: readTeamsTiles, speaker: teamsSpeaker },
 };
 
 function readTiles(reader) {
@@ -196,7 +233,7 @@ function tick() {
     tabId: null,
     now,
     people: tiles,
-    activeSpeaker: speaking.update(tiles, now),
+    activeSpeaker: reader.speaker ? reader.speaker(tiles) : speaking.update(tiles, now),
   });
   if (!shouldSend(previous, snapshot, lastSentAt, snapshot.sentAt)) return;
   previous = snapshot;
@@ -213,7 +250,7 @@ new MutationObserver(() => tick()).observe(document.documentElement, {
   subtree: true,
   childList: true,
   attributes: true,
-  attributeFilter: ['aria-label', 'aria-pressed', 'data-tooltip'],
+  attributeFilter: ['aria-label', 'aria-pressed', 'data-tooltip', 'data-is-speaking'],
 });
 tick();
 
