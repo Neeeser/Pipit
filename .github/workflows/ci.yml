@@ -29,9 +29,7 @@ jobs:
   # release workflow reads that check on the commit it releases.
   #
   # Every macOS job runs on macOS 26 with the newest released Xcode, the same
-  # runner and toolchain the release is built with. No job runs on macOS 15,
-  # the oldest system Pipit supports, so a break that shows only there is
-  # found by testing on a macOS 15 Mac by hand.
+  # runner and toolchain the release is built with.
   plan:
     name: Plan the tests
     if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.notarize) }}
