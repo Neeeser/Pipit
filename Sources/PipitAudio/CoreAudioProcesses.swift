@@ -215,15 +215,17 @@ extension CoreAudioSystem {
                     objectIDs(process, address(kAudioProcessPropertyDevices, scope: scope))
                         .compactMap { uids[$0] ?? deviceUID($0) }
                 }
+                let isRunningOutput = (uint32(process, address(kAudioProcessPropertyIsRunningOutput)) ?? 0) != 0
                 return InputRecorder(
                     target: RemoteAudioTarget(
                         audioObjectID: process, processID: pid,
                         bundleIdentifier: string(process, address(kAudioProcessPropertyBundleID)) ?? "",
-                        isRunningOutput: (uint32(process, address(kAudioProcessPropertyIsRunningOutput)) ?? 0) != 0
+                        isRunningOutput: isRunningOutput
                     ),
                     deviceUIDs: InputRecorder.recordingInputs(
                         inputSide: listed(kAudioObjectPropertyScopeInput),
-                        outputSide: listed(kAudioObjectPropertyScopeOutput)
+                        outputSide: listed(kAudioObjectPropertyScopeOutput),
+                        isRunningOutput: isRunningOutput
                     )
                 )
             }

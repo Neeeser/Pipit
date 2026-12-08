@@ -263,17 +263,64 @@ struct RecordingInputsTests {
         // A meeting app on the built-in microphone that plays through a
         // headset can list the headset on its input side too.
         #expect(
-            InputRecorder.recordingInputs(inputSide: ["built-in", "headset"], outputSide: ["headset"]) == ["built-in"])
+            InputRecorder.recordingInputs(
+                inputSide: ["built-in", "headset"], outputSide: ["headset"], isRunningOutput: true
+            ) == ["built-in"])
     }
 
-    @Test("a headset that is the process's only input is counted")
-    func headsetForBoth() {
-        #expect(InputRecorder.recordingInputs(inputSide: ["headset"], outputSide: ["headset"]) == ["headset"])
+    @Test("a process that plays sound and lists only the device it plays to names no input")
+    func playedDeviceAlone() {
+        // A browser recording from one microphone listed only the device it
+        // plays to for about 125 ms as a call connected. Read as its input,
+        // that switched the recording to the output device.
+        #expect(
+            InputRecorder.recordingInputs(inputSide: ["headset"], outputSide: ["headset"], isRunningOutput: true)
+                .isEmpty)
+    }
+
+    @Test("a process that only records counts every device it lists")
+    func recordingOnly() {
+        // CoreAudio lists a device with input and output streams on both
+        // sides whichever way the process uses it, so a process recording
+        // a headset's microphone lists the headset as played too. One that
+        // plays nothing records from all of them.
+        #expect(
+            InputRecorder.recordingInputs(inputSide: ["headset"], outputSide: ["headset"], isRunningOutput: false)
+                == ["headset"])
     }
 
     @Test("inputs the process does not play to are kept as listed")
     func plainInputs() {
-        #expect(InputRecorder.recordingInputs(inputSide: ["usb-mic"], outputSide: ["speakers"]) == ["usb-mic"])
-        #expect(InputRecorder.recordingInputs(inputSide: [], outputSide: ["speakers"]).isEmpty)
+        #expect(
+            InputRecorder.recordingInputs(inputSide: ["usb-mic"], outputSide: ["speakers"], isRunningOutput: true)
+                == ["usb-mic"])
+        #expect(
+            InputRecorder.recordingInputs(inputSide: [], outputSide: ["speakers"], isRunningOutput: true).isEmpty)
+    }
+
+    @Test("a call that briefly lists only its output device keeps the microphone it uses")
+    func briefOutputOnlyListing() {
+        // Recording the built-in microphone through a meeting app, then one
+        // read where the app lists only the headphones it plays to.
+        let devices = [
+            InputDeviceState(uid: "built-in", transport: .builtIn, isInUseByOthers: false, inputChannelCount: 1),
+            InputDeviceState(uid: "headset", transport: .bluetooth, isInUseByOthers: false, inputChannelCount: 1),
+        ]
+        let browser = InputRecorder(
+            target: RemoteAudioTarget(
+                audioObjectID: 10, processID: 10, bundleIdentifier: "com.google.Chrome.helper", isRunningOutput: true),
+            deviceUIDs: InputRecorder.recordingInputs(
+                inputSide: ["headset"], outputSide: ["headset"], isRunningOutput: true)
+        )
+        let appUID = MeetingAppInput.resolve(
+            recorders: [browser], scope: .bundlePrefixes(["com.google.Chrome"]), ownProcessID: 1,
+            inputUIDs: Set(devices.map(\.uid))
+        )
+        let choice = MicrophoneChoice.choose(
+            MicrophoneChoiceInput(
+                defaultUID: "headset", devices: devices, meetingAppUID: appUID,
+                currentUID: "built-in", currentReason: .meetingApp, isRecording: true
+            ))
+        #expect(choice == .device(uid: "built-in", reason: .meetingApp))
     }
 }

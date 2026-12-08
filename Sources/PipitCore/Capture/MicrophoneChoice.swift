@@ -245,7 +245,7 @@ public enum MicrophoneChoice: Sendable, Equatable {
 /// A process recording audio input, as CoreAudio lists it.
 public struct InputRecorder: Sendable, Equatable {
     public let target: RemoteAudioTarget
-    /// UIDs of the devices on the input side of the process's device list.
+    /// UIDs of the devices the process records from, as `recordingInputs` reads its device list.
     public let deviceUIDs: [String]
 
     public init(target: RemoteAudioTarget, deviceUIDs: [String]) {
@@ -254,16 +254,24 @@ public struct InputRecorder: Sendable, Equatable {
     }
 
     /// The devices a process really records from, given what it lists on each
-    /// side. A process doing echo cancellation lists the device it plays to
-    /// on its input side as well, and a headset is one device with input
-    /// channels, so taken at its word a meeting app on the built-in
-    /// microphone that plays through a headset would read as recording the
-    /// headset. A device the process also plays to counts only when it is the
-    /// process's one input.
-    public static func recordingInputs(inputSide: [String], outputSide: [String]) -> [String] {
+    /// side.
+    ///
+    /// The two sides do not say which way the process uses a device. A device
+    /// with input and output streams, a headset among them, is listed on both
+    /// sides whether the process records from it, plays to it, or both: a
+    /// browser recording one microphone and playing to another device listed
+    /// both devices on both sides. So:
+    /// - A process that plays nothing records from every device it lists.
+    /// - A process that plays sound records from the devices it lists that it
+    ///   does not also play to. One that lists only devices it plays to names
+    ///   no input. That is either a headset used both ways or a moment while
+    ///   the app sets up its microphone; a browser did the second for about
+    ///   125 ms as a call connected, and reading it as the input switched the
+    ///   recording to the call's output device.
+    public static func recordingInputs(inputSide: [String], outputSide: [String], isRunningOutput: Bool) -> [String] {
+        guard isRunningOutput else { return inputSide }
         let played = Set(outputSide)
-        let notPlayed = inputSide.filter { !played.contains($0) }
-        return notPlayed.isEmpty ? inputSide : notPlayed
+        return inputSide.filter { !played.contains($0) }
     }
 }
 
