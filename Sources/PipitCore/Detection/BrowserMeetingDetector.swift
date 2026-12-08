@@ -109,7 +109,7 @@ public enum BrowserWindowTitle {
     }
 
     public static func parse(_ rawTitle: String) -> Parsed? {
-        let title = rawTitle.trimmingCharacters(in: .whitespaces)
+        let title = strippingMediaIndicators(rawTitle).trimmingCharacters(in: .whitespaces)
         guard !title.isEmpty else { return nil }
 
         if title == "Google Meet" || title == "Meet" {
@@ -168,6 +168,19 @@ public enum BrowserWindowTitle {
     private static let browserSuffixPattern =
         #" [-\u{2013}\u{2014}] (Private Browsing|Incognito|InPrivate|Google Chrome|Mozilla Firefox"#
         + #"|Microsoft Edge|Brave|Arc|Vivaldi|Safari)( [-\u{2013}\u{2014}] .*)?"#
+
+    /// Symbols Chrome adds to a window title while the tab plays sound, is
+    /// muted, or records. They describe the tab's state, not the meeting.
+    private static let mediaIndicators: Set<Unicode.Scalar> = [
+        "\u{1F508}", "\u{1F509}", "\u{1F50A}", "\u{1F507}", "\u{1F534}", "\u{1F3A4}", "\u{1F399}", "\u{1F4F9}",
+    ]
+
+    private static func strippingMediaIndicators(_ text: String) -> String {
+        guard text.unicodeScalars.contains(where: mediaIndicators.contains) else { return text }
+        let kept = text.unicodeScalars.filter { !mediaIndicators.contains($0) && $0 != "\u{FE0F}" }
+        return String(String.UnicodeScalarView(kept))
+            .replacingOccurrences(of: #" {2,}"#, with: " ", options: .regularExpression)
+    }
 
     private static func strippingBrowserSuffix(_ text: String) -> String {
         guard let range = text.range(of: browserSuffixPattern + "$", options: .regularExpression) else { return text }

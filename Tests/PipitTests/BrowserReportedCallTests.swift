@@ -221,6 +221,20 @@ struct BrowserReportedCallTests {
         #expect(chrome?.meetingID == "hzc-josd-epv")
     }
 
+    @Test("Chrome's sound indicator is not part of the meeting code or name")
+    func chromesSoundIndicatorIsNotPartOfTheMeetingCodeOrName() async throws {
+        // Chrome adds a speaker to the window title while the tab plays
+        // sound, so a Meet call that had started talking was filed under
+        // "abc-defg-hij 🔊" as its name instead of under its code.
+        let playing = BrowserWindowTitle.parse("Meet - hzc-josd-epv \u{1F50A}")
+        #expect(playing?.meetingID == "hzc-josd-epv")
+        #expect(playing?.title == nil)
+        let muted = BrowserWindowTitle.parse("Meet - hzc-josd-epv \u{1F507} - Google Chrome")
+        #expect(muted?.meetingID == "hzc-josd-epv")
+        let named = BrowserWindowTitle.parse("Meet - Design review \u{1F50A}")
+        #expect(named?.title == "Design review")
+    }
+
     @Test("a coded Meet call the extension cannot see does not inherit a named call's report")
     func aCodedMeetCallDoesNotInheritANamedCallsReport() async throws {
         var detector = BrowserMeetingDetector()
