@@ -99,12 +99,16 @@ enum BenchCommand {
     enum Engine: Equatable {
         case local(LocalTranscriptionModel)
         case cloud(String)
+        /// A model run by `Benchmarks/engines/transcribe_file.py`, written
+        /// `external:<name>`. See `ExternalTranscriptionBackend`.
+        case external(String)
 
         /// What the row, the baseline key and the table call it.
         var name: String {
             switch self {
             case .local(let model): model.rawValue
             case .cloud(let model): model
+            case .external(let name): name
             }
         }
 
@@ -120,13 +124,17 @@ enum BenchCommand {
                 return model.isEmpty ? nil : .cloud(model)
             }
             if AIModelSettings.transcriptionChoices.contains(value) { return .cloud(value) }
+            if value.hasPrefix("external:") {
+                let name = String(value.dropFirst("external:".count))
+                return name.isEmpty ? nil : .external(name)
+            }
             return nil
         }
 
         static var valid: String {
             (LocalTranscriptionModel.allCases.map(\.rawValue)
                 + AIModelSettings.transcriptionChoices
-                + ["cloud:<model>"]).joined(separator: ", ")
+                + ["cloud:<model>", "external:<engine>"]).joined(separator: ", ")
         }
     }
 
@@ -151,6 +159,11 @@ enum BenchCommand {
         case .local(let model):
             settings.processing.transcription = .local
             settings.processing.localTranscriptionModel = model
+        case .external:
+            // The pipeline takes the local path, and `makeBackends` puts the
+            // external backend where Parakeet would be.
+            settings.processing.transcription = .local
+            settings.processing.localTranscriptionModel = .parakeet
         }
         settings.processing.diarization = diarizer == "cloud" ? .openAI : .local
         return settings
@@ -272,7 +285,8 @@ enum BenchCommand {
     static func makeBackends(
         models: LocalModelManager, cloud: OpenAIClient, configuration: AppSettings,
         diarizer: String, livePhrases: Bool = false, liveSliding: Bool = false,
-        liveUnified: Bool = false, liveEngine: Bool = false
+        liveUnified: Bool = false, liveEngine: Bool = false,
+        external: ExternalTranscriptionBackend? = nil
     ) -> ProcessingBackends {
         // The same wiring PipitRuntime builds, minus the speaker store: the
         // harness must not touch the voice memory of whoever runs it.
@@ -281,8 +295,12 @@ enum BenchCommand {
                 ProcessingBackends.transcriptionBackend(
                     settings: settings, model: model,
                     local: { choice in
-                        switch choice {
+                        if let external { return external }
+                        return switch choice {
                         case .cohere: CohereTranscriptionBackend(models: models)
+                        case .cohere2Nano, .cohere2:
+                            CohereTranscribe2TranscriptionBackend(
+                                models: models, model: choice, wording: settings.processing.localTranscriptWording)
                         case .canary: CanaryTranscriptionBackend(models: models)
                         case .apple where liveEngine:
                             LiveEngineTranscriptionBackend(models: models, engine: .apple)
@@ -436,7 +454,11 @@ enum BenchCommand {
                 configuration: settings(engine: engine, diarizer: options.diarizer),
                 diarizer: options.diarizer, livePhrases: options.livePhrases,
                 liveSliding: options.liveSliding, liveUnified: options.liveUnified,
-                liveEngine: options.liveEngine
+                liveEngine: options.liveEngine,
+                external: {
+                    guard case .external(let name) = engine else { return nil }
+                    return ExternalTranscriptionBackend(engine: name, benchmarks: options.benchmarks)
+                }()
             )
             for benchCase in cases {
                 let plan = BenchResume.pending(

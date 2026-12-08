@@ -1,9 +1,11 @@
 """Run an mlx-audio speech engine on every input in inputs.json.
 
     .venv-stt/bin/python run_mlx_engine.py qwen3-asr|granite-5-2b|granite-470m|nemotron-3.5
+    .venv-stt/bin/python run_mlx_engine.py cohere-2b|cohere-2b-clean|cohere-nano|cohere-nano-clean
+    .venv-stt/bin/python run_mlx_engine.py cohere-2b-8bit|cohere-2b-4bit|cohere-nano-8bit|cohere-nano-4bit
 
-Writes out/<engine>.json (input id -> segments, processing seconds, peak memory)
-and prints one line per track to progress.log for the heartbeat. Inputs already
+Writes out/<engine>.json (input id -> segments, word timings when the engine
+gives them, processing seconds, peak memory) and the model load time, and prints one line per track to progress.log for the heartbeat. Inputs already
 done are skipped, so a killed run resumes.
 """
 
@@ -31,7 +33,29 @@ ENGINES = {
     "nemotron-3.5": {"model": "nvidia/NVIDIA-Nemotron-3.5-Transcribe-30B-A4B-NVFP4", "chunk": None,
                      "kwargs": {"task": "asr", "prompt": VERBATIM, "word_timestamps": True,
                                 "max_tokens": 65536}},
+    # Cohere Transcribe 2 cuts its own 35 s windows at quiet points and times
+    # words with its own heads. "verbatim" keeps fillers and repetitions,
+    # "clean" drops them.
+    "cohere-2b": {"model": "CohereLabs/cohere-transcribe-2.0", "chunk": None,
+                  "kwargs": {"language": "en", "transcript_mode": "verbatim", "word_timestamps": True}},
+    "cohere-2b-clean": {"model": "CohereLabs/cohere-transcribe-2.0", "chunk": None,
+                        "kwargs": {"language": "en", "transcript_mode": "clean", "word_timestamps": True}},
+    "cohere-nano": {"model": "CohereLabs/cohere-transcribe-2.0-nano", "chunk": None,
+                    "kwargs": {"language": "en", "transcript_mode": "verbatim", "word_timestamps": True}},
+    "cohere-nano-clean": {"model": "CohereLabs/cohere-transcribe-2.0-nano", "chunk": None,
+                          "kwargs": {"language": "en", "transcript_mode": "clean", "word_timestamps": True}},
 }
+# Quantized copies, made in the run folder with
+#   python -m mlx_audio.convert --hf-path CohereLabs/<model> --mlx-path models/<model>-<bits>bit \
+#       --model-domain stt --dtype bfloat16 --quantize --q-bits <bits>
+# The word timing heads stay in float32.
+for _bits in (8, 4):
+    for _name, _model in (("cohere-2b", "cohere-transcribe-2.0"), ("cohere-nano", "cohere-transcribe-2.0-nano")):
+        ENGINES[f"{_name}-{_bits}bit"] = {**ENGINES[_name], "model": str(RUN / "models" / f"{_model}-{_bits}bit")}
+# The same models through cohere_batched.py: every window of a track decoded at
+# once, with the loop guard.
+for _name in [n for n in ENGINES if n.startswith("cohere-")]:
+    ENGINES[f"{_name}-batched"] = {**ENGINES[_name], "batched": True}
 RATE = 16000
 
 
@@ -46,6 +70,13 @@ def segments_of(result, offset: float, seconds: float) -> list[dict]:
     if not found and (result.text or "").strip():
         found.append({"start": offset, "end": offset + seconds, "text": result.text})
     return found
+
+
+def words_of(result) -> list[dict]:
+    """Word timings from segments that carry them, in recording seconds."""
+    return [{"start": float(w["start"]), "end": float(w["end"]), "text": w["word"]}
+            for s in getattr(result, "segments", None) or [] if isinstance(s, dict)
+            for w in s.get("words") or []]
 
 
 def chunks(audio: np.ndarray, seconds: float) -> list[tuple[np.ndarray, float]]:
@@ -70,7 +101,9 @@ def main() -> None:
     out_path.parent.mkdir(exist_ok=True)
     done = json.loads(out_path.read_text()) if out_path.exists() else {}
     log = open(RUN / "progress.log", "a")
+    started = time.monotonic()
     model = load(spec["model"])
+    load_seconds = time.monotonic() - started
     for item in json.loads((RUN / "inputs.json").read_text()):
         if item["id"] in done:
             continue
@@ -78,17 +111,30 @@ def main() -> None:
         started = time.monotonic()
         audio, rate = soundfile.read(item["wav"], dtype="float32")
         assert rate == RATE
-        segments = []
+        segments, words = [], []
         if spec["chunk"]:
             for piece, offset in chunks(audio, spec["chunk"]):
                 result = model.generate(mx.array(piece), **spec["kwargs"])
                 segments += segments_of(result, offset, len(piece) / RATE)
+        elif spec.get("batched"):
+            from types import SimpleNamespace
+
+            from cohere_batched import transcribe
+
+            found = transcribe(model, item["wav"], transcript_mode=spec["kwargs"]["transcript_mode"])
+            result = SimpleNamespace(segments=found, text=" ".join(s["text"] for s in found))
+            segments = segments_of(result, 0.0, item["seconds"])
+            words = words_of(result)
         else:
             result = model.generate(item["wav"], **spec["kwargs"])
             segments = segments_of(result, 0.0, item["seconds"])
+            words = words_of(result)
         elapsed = time.monotonic() - started
         peak = mx.get_peak_memory() / 2**30
-        done[item["id"]] = {"segments": segments, "processingSeconds": elapsed, "peakGB": round(peak, 2)}
+        done[item["id"]] = {"segments": segments, "processingSeconds": elapsed, "peakGB": round(peak, 2),
+                            "loadSeconds": round(load_seconds, 2)}
+        if words:
+            done[item["id"]]["words"] = words
         out_path.write_text(json.dumps(done))
         line = "DONE %s %s %d segments %.0f s peak %.1f GB" % (name, item["id"], len(segments), elapsed, peak)
         print(line, flush=True)

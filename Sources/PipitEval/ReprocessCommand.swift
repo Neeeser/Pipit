@@ -117,6 +117,9 @@ enum ReprocessCommand {
                     local: { choice in
                         switch choice {
                         case .cohere: CohereTranscriptionBackend(models: manager)
+                        case .cohere2Nano, .cohere2:
+                            CohereTranscribe2TranscriptionBackend(
+                                models: manager, model: choice, wording: settings.processing.localTranscriptWording)
                         case .canary: CanaryTranscriptionBackend(models: manager)
                         case .apple: AppleSpeechTranscriptionBackend()
                         case .parakeet: ParakeetTranscriptionBackend(models: manager)

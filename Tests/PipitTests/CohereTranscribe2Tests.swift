@@ -1,0 +1,436 @@
+import Foundation
+import PipitCore
+import Testing
+
+@testable import PipitLocalAI
+
+@Suite("CohereTranscribe2")
+struct CohereTranscribe2Tests {
+    // MARK: - Features
+
+    private static let melSettings = CohereTranscribe2Contract.Mel(
+        nFFT: 512, winLength: 400, hopLength: 160, mels: 2, preemphasis: 0.97, dither: 0,
+        logGuard: 5.960464477539063e-08, normalizeEpsilon: 1e-5, filters: "mel_filters.bin")
+
+    /// Two bands over the 257 frequency bins, stored band by bin as the build's file is.
+    private static var twoBandFilters: [Float] {
+        var filters = [Float](repeating: 0, count: 2 * 257)
+        for bin in 1..<40 { filters[bin] = 1 }
+        for bin in 40..<120 { filters[257 + bin] = 0.5 }
+        return filters
+    }
+
+    @Test("features match an independent numpy computation on a synthetic signal")
+    func featuresMatchReference() throws {
+        // Two tones and a click, 0.3 s. The expected rows were computed with
+        // numpy's real FFT in float64 from the same definition.
+        var samples = (0..<4_800).map { index -> Float in
+            let t = Double(index) / 16_000
+            return Float(0.5 * sin(2 * .pi * 440 * t) + 0.25 * sin(2 * .pi * 1_900 * t))
+        }
+        samples[2_000] += 0.8
+        let features = try CohereTranscribe2Features(settings: Self.melSettings, filters: Self.twoBandFilters)
+        let result = features.compute(samples[...], frameCapacity: 40)
+        #expect(result.validFrames == 30)
+        #expect(result.features.count == 80)
+        let expected: [Int: [Float]] = [
+            0: [-5.2939, -5.2844], 5: [0.18, 0.166], 12: [0.2392, 0.3927], 29: [0.1735, 0.1613], 30: [0, 0],
+            39: [0, 0],
+        ]
+        for (frame, values) in expected {
+            for band in 0..<2 {
+                #expect(abs(result.features[frame * 2 + band] - values[band]) < 2e-3, "frame \(frame) band \(band)")
+            }
+        }
+    }
+
+    @Test("a filter file of the wrong size is refused")
+    func wrongFilterSizeIsRefused() {
+        #expect(throws: CohereTranscribe2Error.self) {
+            try CohereTranscribe2Features(settings: Self.melSettings, filters: [1, 2, 3])
+        }
+    }
+
+    // MARK: - Tokenizer
+
+    /// A vocabulary small enough to reason about by hand.
+    private static func tokenizer() throws -> CohereTranscribe2Tokenizer {
+        let json = """
+            {"model": {"type": "BPE",
+               "vocab": {"<unk>": 0, "<0xC3>": 1, "<0xA9>": 2, "▁": 3, "h": 4, "i": 5, "▁h": 6, "▁hi": 7,
+                         "t": 8, "e": 9, "r": 10, "▁t": 11, "er": 12, "▁ter": 13, ",": 14},
+               "merges": [["▁", "h"], ["▁h", "i"], ["▁", "t"], ["e", "r"], ["▁t", "er"]]},
+             "added_tokens": [{"id": 15, "content": "<|endoftext|>", "special": true}]}
+            """
+        return try CohereTranscribe2Tokenizer(data: Data(json.utf8))
+    }
+
+    @Test("decoding turns word marks into spaces, joins byte pieces and drops special tokens")
+    func decodeText() throws {
+        let tokenizer = try Self.tokenizer()
+        // "▁hi" "," "▁ter" <0xC3><0xA9> <|endoftext|>
+        #expect(tokenizer.decode([7, 14, 13, 1, 2, 15]) == "hi, teré")
+    }
+
+    @Test("encoding merges by rank and spells unknown characters as bytes")
+    func encodeText() throws {
+        let tokenizer = try Self.tokenizer()
+        #expect(tokenizer.encode("hi ter") == ["▁hi", "▁ter"])
+        #expect(tokenizer.encode("hé") == ["▁h", "<0xC3>", "<0xA9>"])
+    }
+
+    // MARK: - Aligner pieces
+
+    @Test("normalisation folds case and drops punctuation except a decimal point between digits")
+    func normalizeText() {
+        #expect(CohereTranscribe2Aligner.normalize("Hello,  World!", keepSpaces: true) == "hello world")
+        #expect(CohereTranscribe2Aligner.normalize("It's 3.5 percent.", keepSpaces: true) == "its 3.5 percent")
+        #expect(CohereTranscribe2Aligner.normalize("A b.", keepSpaces: false) == "ab.")
+        #expect(CohereTranscribe2Aligner.normalizePiece("▁Hello,") == "▁hello")
+        #expect(CohereTranscribe2Aligner.normalizePiece("<0x0A>") == "<0x0A>")
+        #expect(CohereTranscribe2Aligner.normalizePiece(",").isEmpty)
+    }
+
+    @Test("words are pieces grouped at word marks, or one piece each without spaces")
+    func wordGroups() throws {
+        let tokenizer = try Self.tokenizer()
+        #expect(
+            CohereTranscribe2Aligner.wordGroups(tokens: [7, 14, 13, 15], tokenizer: tokenizer, noSpaces: false) == [
+                [7, 14], [13],
+            ])
+        #expect(
+            CohereTranscribe2Aligner.wordGroups(tokens: [7, 14], tokenizer: tokenizer, noSpaces: true) == [[7], [14]])
+        #expect(CohereTranscribe2Aligner.isNoSpaceScript("今日は良い天気"))
+        #expect(!CohereTranscribe2Aligner.isNoSpaceScript("hello there"))
+    }
+
+    @Test("CTC alignment follows the frames where each label scores highest")
+    func ctcSpans() throws {
+        // Labels 1 then 2, blank 0. Frames: blank, 1, 1, blank, 2, blank.
+        let best = [0, 1, 1, 0, 2, 0]
+        let spans = try CohereTranscribe2Aligner.ctcSpans(frames: 6, labels: [1, 2], blank: 0) { frame, label in
+            label == best[frame] ? 0 : -5
+        }
+        #expect(spans.map(\.start) == [1, 4])
+        #expect(spans.map(\.end) == [3, 5])
+    }
+
+    @Test("a repeated label needs a blank between its two frames")
+    func repeatedLabel() throws {
+        let best = [1, 0, 1]
+        let spans = try CohereTranscribe2Aligner.ctcSpans(frames: 3, labels: [1, 1], blank: 0) { frame, label in
+            label == best[frame] ? 0 : -5
+        }
+        #expect(spans.map(\.start) == [0, 2])
+    }
+
+    @Test("too few frames for the labels is an error")
+    func tooFewFrames() {
+        #expect(throws: CohereTranscribe2Error.self) {
+            try CohereTranscribe2Aligner.ctcSpans(frames: 1, labels: [1, 1], blank: 0) { _, _ in 0 }
+        }
+    }
+
+    @Test("word boundaries go to the strongest scores near their anchors, in order and long enough")
+    func boundaries() throws {
+        var starts = [Double](repeating: -10, count: 100)
+        var ends = [Double](repeating: -10, count: 100)
+        starts[10] = 0
+        ends[30] = 0
+        starts[30] = 0
+        ends[60] = 0
+        let placed = try #require(
+            CohereTranscribe2Aligner.placeWordBoundaries(
+                startScores: starts, endScores: ends, anchors: [(12, 28), (33, 58)],
+                window: 48, penalty: 0.05, minimumDuration: 6))
+        #expect(placed.map(\.start) == [10, 30])
+        #expect(placed.map(\.end) == [30, 60])
+    }
+
+    @Test("a placement that cannot fit returns nil")
+    func impossibleBoundaries() {
+        let scores = [Double](repeating: 0, count: 5)
+        #expect(
+            CohereTranscribe2Aligner.placeWordBoundaries(
+                startScores: scores, endScores: scores, anchors: [(0, 1), (1, 2)],
+                window: 1, penalty: 0.05, minimumDuration: 6) == nil)
+    }
+
+    // MARK: - Windows and the loop guard
+
+    @Test("one 8-word run three times is a loop, twice is not")
+    func loopGuard() {
+        let run = "send the notes to the team before friday"
+        #expect(CohereTranscribe2Engine.loops([run, run, run].joined(separator: " ")))
+        #expect(!CohereTranscribe2Engine.loops([run, run, "and that is all"].joined(separator: " ")))
+        #expect(!CohereTranscribe2Engine.loops("short"))
+    }
+
+    @Test("windows cover the recording without gaps and cut where it is quiet")
+    func windows() {
+        let rate = 16_000
+        // 80 s of tone with 100 ms of silence at 32 s and at 66 s.
+        var samples = [Float](repeating: 0.3, count: 80 * rate)
+        for start in [32 * rate, 66 * rate] {
+            for index in start..<(start + 1_600) { samples[index] = 0 }
+        }
+        let spans = CohereTranscribe2Engine.windows(samples, rate: rate, windowSeconds: 35)
+        #expect(spans.first?.lowerBound == 0)
+        #expect(spans.last?.upperBound == samples.count)
+        for (left, right) in zip(spans, spans.dropFirst()) { #expect(left.upperBound == right.lowerBound) }
+        #expect(spans.allSatisfy { $0.count <= 35 * rate })
+        #expect(spans[0].upperBound == 32 * rate)
+        #expect(spans[1].upperBound == 66 * rate)
+    }
+
+    // MARK: - Contract
+
+    @Test("the contract fills the prompt and counts encoder frames")
+    func contract() throws {
+        let json = """
+            {"format": 1,
+             "files": {"encoder": {"file": "CohereEncoder.mlmodelc"}, "timing_heads": {"file": "H.mlmodelc"},
+                       "cross_kv": {"file": "K.mlmodelc"}, "decoder_step": {"file": "D.mlmodelc"}},
+             "sample_rate": 16000,
+             "mel": {"n_fft": 512, "win_length": 400, "hop_length": 160, "mels": 128, "preemphasis": 0.97,
+                     "dither": 1e-05, "log_guard": 5.96e-08, "normalize_epsilon": 1e-05, "filters": "mel_filters.bin"},
+             "windows": [{"seconds": 35, "mel_frames": 3501, "encoder_frames": 438},
+                         {"seconds": 5, "mel_frames": 501, "encoder_frames": 63}],
+             "subsampling_factor": 8,
+             "decoder": {"layers": 8, "heads": 8, "kv_heads": 4, "head_dim": 128, "cache_length": 352, "vocab_size": 16384},
+             "tokens": {"eos": 3, "prompt_template": [13764, 7, 4, 5, "<|{transcript_mode}|>", "<|{language}|>"],
+                        "languages": {"en": 62, "auto": 21}, "transcript_modes": {"verbatim": 221, "clean": 222}},
+             "timing": {"timestamp_layer": 8, "boundary_layer": 24, "ctc_classes": 14965, "blank": 14964,
+                        "ctc_vocab": "ctc_vocab.json", "boundary_window_frames": 48, "boundary_penalty": 0.05,
+                        "boundary_min_duration_frames": 6},
+             "tokenizer": "tokenizer.json"}
+            """
+        let contract = try JSONDecoder().decode(CohereTranscribe2Contract.self, from: Data(json.utf8))
+        #expect(contract.files.encoderFiles == ["CohereEncoder.mlmodelc"])
+        #expect(contract.prompt(mode: "clean", language: "auto") == [13764, 7, 4, 5, 222, 21])
+        #expect(contract.prompt(mode: "loud", language: "auto") == nil)
+        #expect(contract.encoderFrames(forMelFrames: 3_500) == 438)
+        #expect(contract.encoderFrames(forMelFrames: 500) == 63)
+        #expect(contract.window(forSamples: 4 * 16_000).seconds == 5)
+        #expect(contract.window(forSamples: 20 * 16_000).seconds == 35)
+        #expect(contract.largestWindow.encoderFrames == 438)
+        #expect(contract.computeUnits == nil)
+    }
+
+    // MARK: - Download list
+
+    @Test("the checksum list is read, and a path that leaves the folder is refused")
+    func checksums() throws {
+        let digest = String(repeating: "ab", count: 32)
+        let entries = try HuggingFaceSnapshot.parseChecksums("\(digest)  a/b.bin\n\n\(digest)  c.json\n")
+        #expect(entries == [.init(path: "a/b.bin", sha256: digest), .init(path: "c.json", sha256: digest)])
+        #expect(throws: HuggingFaceSnapshot.SnapshotError.self) {
+            try HuggingFaceSnapshot.parseChecksums("\(digest)  ../escape")
+        }
+        #expect(throws: HuggingFaceSnapshot.SnapshotError.self) {
+            try HuggingFaceSnapshot.parseChecksums("short  file")
+        }
+    }
+
+    @Test("a file is checked against its digest")
+    func digest() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try Data("abc".utf8).write(to: folder.appendingPathComponent("x"))
+        let sha = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        #expect(try HuggingFaceSnapshot.digest(of: folder.appendingPathComponent("x")) == sha)
+        #expect(HuggingFaceSnapshot.verified([.init(path: "x", sha256: sha)], in: folder))
+        #expect(
+            !HuggingFaceSnapshot.verified([.init(path: "x", sha256: String(repeating: "0", count: 64))], in: folder))
+        #expect(!CohereTranscribe2Engine.filesPresent(in: folder))
+    }
+
+    // MARK: - Settings
+
+    @Test("Cohere Transcribe 2 needs its own unit and no aligner")
+    func requiredUnits() {
+        for model in [LocalTranscriptionModel.cohere2Nano, .cohere2] {
+            var settings = AppSettings()
+            settings.processing.transcription = .local
+            settings.processing.localTranscriptionModel = model
+            let units = LocalModelUnit.required(for: settings)
+            #expect(units.contains(model == .cohere2 ? .cohere2 : .cohere2Nano))
+            #expect(!units.contains(.ctcAligner))
+            #expect(TranscriptWording.isOffered(by: model))
+        }
+        #expect(!TranscriptWording.isOffered(by: .parakeet))
+        #expect(LocalTranscriptionModel.offered.contains(.cohere2Nano))
+        #expect(LocalTranscriptionModel.offered.contains(.cohere2))
+    }
+
+    @Test("settings written before the wording choice read as word for word")
+    func wordingDefault() throws {
+        let decoded = try JSONDecoder().decode(
+            ProcessingSettings.self, from: Data(#"{"localTranscriptionModel": "cohere-2-nano"}"#.utf8))
+        #expect(decoded.localTranscriptWording == .verbatim)
+        var settings = ProcessingSettings()
+        settings.localTranscriptWording = .clean
+        let roundTrip = try JSONDecoder().decode(ProcessingSettings.self, from: JSONEncoder().encode(settings))
+        #expect(roundTrip.localTranscriptWording == .clean)
+    }
+
+    @Test("the backend names the build and the wording in its identifier")
+    func backendIdentifier() {
+        let models = LocalModelManager(
+            applicationSupport: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        let nano = CohereTranscribe2TranscriptionBackend(models: models, model: .cohere2Nano, wording: .verbatim)
+        let full = CohereTranscribe2TranscriptionBackend(models: models, model: .cohere2, wording: .clean)
+        #expect(nano.identifier == LocalSpeechStack.cohere2NanoBackendIdentifier)
+        #expect(full.identifier == LocalSpeechStack.cohere2BackendIdentifier + "-clean")
+        #expect(nano.timing == .words)
+        #expect(nano.limits == .none)
+    }
+}
+
+@Suite("CohereTranscribe2 review fixes")
+struct CohereTranscribe2ReviewFixTests {
+    private static func tokenizer() throws -> CohereTranscribe2Tokenizer {
+        let json = """
+            {"model": {"type": "BPE", "vocab": {"<unk>": 0, "▁hi": 1, "▁there": 2, ",": 3}, "merges": []},
+             "added_tokens": [{"id": 4, "content": "<|endoftext|>", "special": true}]}
+            """
+        return try CohereTranscribe2Tokenizer(data: Data(json.utf8))
+    }
+
+    @Test("a window the timing heads cannot place keeps its words, spread over the window")
+    func evenlySpacedFallback() throws {
+        let tokenizer = try Self.tokenizer()
+        let aligner = try CohereTranscribe2Aligner(
+            tokenizer: tokenizer, ctcVocabulary: ["<unk>", "▁hi"],
+            timing: .init(
+                ctcClasses: 3, blank: 2, ctcVocab: "", boundaryWindowFrames: 48, boundaryPenalty: 0.05,
+                boundaryMinDurationFrames: 6))
+        let words = aligner.evenlySpaced(tokens: [1, 3, 2, 4], noSpaces: false, from: 10, to: 12)
+        #expect(words.map(\.text) == ["hi,", "there"])
+        #expect(words.map(\.start) == [10, 11])
+        #expect(words.map(\.end) == [11, 12])
+        #expect(aligner.evenlySpaced(tokens: [4], noSpaces: false, from: 0, to: 1).isEmpty)
+    }
+
+    @Test("a checksum line marked binary keeps its path")
+    func binaryMarker() throws {
+        let digest = String(repeating: "cd", count: 32)
+        let entries = try HuggingFaceSnapshot.parseChecksums("\(digest) *weights/weight.bin\n")
+        #expect(entries == [.init(path: "weights/weight.bin", sha256: digest)])
+    }
+
+    @Test("an unknown transcript wording falls back without resetting the other settings")
+    func unknownWording() throws {
+        let json =
+            #"{"localTranscriptionModel": "parakeet", "localTranscriptWording": "poetic", "transcription": "openai"}"#
+        let decoded = try JSONDecoder().decode(ProcessingSettings.self, from: Data(json.utf8))
+        #expect(decoded.localTranscriptWording == .verbatim)
+        #expect(decoded.localTranscriptionModel == .parakeet)
+        #expect(decoded.transcription == .openAI)
+    }
+}
+
+/// Serves a fixed set of files for the downloader, and counts requests.
+final class SnapshotStubProtocol: URLProtocol, @unchecked Sendable {
+    nonisolated(unsafe) static var files: [String: Data] = [:]
+    nonisolated(unsafe) static var requested: [String] = []
+    static let lock = NSLock()
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        let path = request.url?.path ?? ""
+        let body: Data? = Self.lock.withLock {
+            Self.requested.append(path)
+            if path.contains("/api/models/") {
+                let items = Self.files.map {
+                    ["type": "file", "path": $0.key, "size": $0.value.count] as [String: Any]
+                }
+                return try? JSONSerialization.data(withJSONObject: items)
+            }
+            return Self.files.first { path.hasSuffix("/" + $0.key) }?.value
+        }
+        let status = body == nil ? 404 : 200
+        let response = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: body ?? Data())
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    override func stopLoading() {}
+}
+
+@Suite("HuggingFaceSnapshot download", .serialized)
+struct HuggingFaceSnapshotDownloadTests {
+    private static func session() -> URLSession {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [SnapshotStubProtocol.self]
+        return URLSession(configuration: configuration)
+    }
+
+    private static func sha(_ data: Data) -> String {
+        SHA256Digest.hex(of: data)
+    }
+
+    @Test("files are fetched and checked, a good file on disk is kept, and progress reaches the end")
+    func downloadsAndResumes() async throws {
+        let model = Data("model weights".utf8)
+        let config = Data("{}".utf8)
+        let sums = "\(Self.sha(model))  weights/model.bin\n\(Self.sha(config))  config.json\n"
+        SnapshotStubProtocol.lock.withLock {
+            SnapshotStubProtocol.files = [
+                "SHA256SUMS": Data(sums.utf8), "weights/model.bin": model, "config.json": config,
+            ]
+            SnapshotStubProtocol.requested = []
+        }
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        // Already on disk with the right digest: not fetched again.
+        try config.write(to: folder.appendingPathComponent("config.json"))
+        let snapshot = HuggingFaceSnapshot(repository: "owner/model", revision: "abc")
+        let reports = ProgressLog()
+        try await snapshot.download(to: folder, session: Self.session()) { reports.add($0) }
+        #expect(try Data(contentsOf: folder.appendingPathComponent("weights/model.bin")) == model)
+        #expect(CohereTranscribe2Engine.filesPresent(in: folder))
+        let requested = SnapshotStubProtocol.lock.withLock { SnapshotStubProtocol.requested }
+        #expect(requested.contains { $0.hasSuffix("/weights/model.bin") })
+        #expect(!requested.contains { $0.hasSuffix("/config.json") })
+        #expect(reports.values.last == 1)
+    }
+
+    @Test("a file that does not match its checksum is refused and not moved into place")
+    func mismatchIsRefused() async throws {
+        let sums = "\(Self.sha(Data("expected".utf8)))  model.bin\n"
+        SnapshotStubProtocol.lock.withLock {
+            SnapshotStubProtocol.files = ["SHA256SUMS": Data(sums.utf8), "model.bin": Data("tampered".utf8)]
+            SnapshotStubProtocol.requested = []
+        }
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let snapshot = HuggingFaceSnapshot(repository: "owner/model", revision: "abc")
+        await #expect(throws: HuggingFaceSnapshot.SnapshotError.self) {
+            try await snapshot.download(to: folder, session: Self.session()) { _ in }
+        }
+        #expect(!FileManager.default.fileExists(atPath: folder.appendingPathComponent("model.bin").path))
+        #expect(!CohereTranscribe2Engine.filesPresent(in: folder))
+    }
+}
+
+final class ProgressLog: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stored: [Double] = []
+    func add(_ value: Double) { lock.withLock { stored.append(value) } }
+    var values: [Double] { lock.withLock { stored } }
+}
+
+enum SHA256Digest {
+    static func hex(of data: Data) -> String {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try? data.write(to: folder)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        return (try? HuggingFaceSnapshot.digest(of: folder)) ?? ""
+    }
+}

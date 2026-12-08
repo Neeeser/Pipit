@@ -75,6 +75,31 @@ public enum LocalSpeechStack {
     public static let cohereBackendIdentifier = "fluidaudio-cohere-transcribe-03-2026-q8"
     public static let approximateCohereBytes: Int64 = 2_100 * 1_024 * 1_024
 
+    /// Cohere Transcribe 2 Nano and Cohere Transcribe 2, run from FluidVoice's
+    /// 8-bit Core ML builds, which keep the model's own word timing heads. The
+    /// Nano build runs on the Neural Engine; the 2B build's encoder runs on the
+    /// GPU and its decoder on the Neural Engine. Through this pipeline both
+    /// scored lower tcpWER than Parakeet on every one of the 30 simulated
+    /// calls, and put about 97% of call words under the right person against
+    /// Parakeet's 88% (`Benchmarks/results/2026-12-07-cohere-transcribe-2-native`).
+    ///
+    /// Pipit downloads them from copies of FluidVoice's repositories
+    /// (`FluidVoice-Labs/cohere-transcribe-2.0-nano-coreml-8bit` at
+    /// `50e66994`, `FluidVoice-Labs/cohere-transcribe-2.0-coreml-8bit` at
+    /// `59bc2dd5`), byte for byte but the model card, so the files it was
+    /// measured with stay fixed. The revisions are pinned: the files at
+    /// another revision are a different measurement.
+    public static let cohere2NanoRepository = "neeeeser/cohere-transcribe-2.0-nano-coreml-8bit"
+    public static let cohere2NanoRevision = "4a91eb814153320b5b35fc364cf41a549afcfafb"
+    public static let cohere2NanoBackendIdentifier = "fluidvoice-cohere-transcribe-2-nano-coreml-8bit"
+    /// 532,462,618 bytes on the model hub.
+    public static let approximateCohere2NanoBytes: Int64 = 508 * 1_024 * 1_024
+    public static let cohere2Repository = "neeeeser/cohere-transcribe-2.0-coreml-8bit"
+    public static let cohere2Revision = "a835adff290e041fcd41d5841a80f88c75d77e6c"
+    public static let cohere2BackendIdentifier = "fluidvoice-cohere-transcribe-2-coreml-8bit"
+    /// 2,279,677,827 bytes on the model hub.
+    public static let approximateCohere2Bytes: Int64 = 2_175 * 1_024 * 1_024
+
     /// Canary-1B-v2 through FluidAudio, the INT4 build, beta in 0.15.6. A
     /// benchmark candidate: text-only like Cohere, so it takes the chunked
     /// path and the aligner supplies its timings. Not offered in settings
@@ -127,6 +152,10 @@ public enum LocalSpeechStack {
         case .parakeet: "parakeet-tdt-0.6b-v3-int8"
         case .parakeetUltra: "parakeet-ultra-int8"
         case .cohere: "cohere-transcribe-03-2026-q8"
+        // Short enough that the diagnostics token, which adds the package,
+        // stays within its 64 characters.
+        case .cohere2Nano: "cohere-2-nano-coreml-8bit-\(cohere2NanoRevision.prefix(12))"
+        case .cohere2: "cohere-2-coreml-8bit-\(cohere2Revision.prefix(12))"
         case .canary: "canary-1b-v2-int4"
         case .ctcAligner: "parakeet-ctc-0.6b"
         case .nemotronDiarizer: "nemotron-3-diarization-offline \(nemotron3WeightsVersion)"
@@ -154,6 +183,8 @@ public enum LocalModelUnit: String, Codable, CaseIterable, Sendable {
     case parakeet
     case parakeetUltra = "parakeet-ultra"
     case cohere
+    case cohere2Nano = "cohere-2-nano"
+    case cohere2 = "cohere-2"
     case canary
     case ctcAligner = "ctc-aligner"
     case diarizer
@@ -197,6 +228,10 @@ public enum LocalModelUnit: String, Codable, CaseIterable, Sendable {
             case .cohere:
                 units.insert(.cohere)
                 units.insert(.ctcAligner)
+            case .cohere2Nano:
+                units.insert(.cohere2Nano)
+            case .cohere2:
+                units.insert(.cohere2)
             case .canary:
                 units.insert(.canary)
                 units.insert(.ctcAligner)
@@ -241,6 +276,8 @@ public enum LocalModelUnit: String, Codable, CaseIterable, Sendable {
         case .parakeet: LocalSpeechStack.approximateParakeetBytes
         case .parakeetUltra: LocalSpeechStack.approximateParakeetUltraBytes
         case .cohere: LocalSpeechStack.approximateCohereBytes
+        case .cohere2Nano: LocalSpeechStack.approximateCohere2NanoBytes
+        case .cohere2: LocalSpeechStack.approximateCohere2Bytes
         case .canary: LocalSpeechStack.approximateCanaryBytes
         case .ctcAligner: LocalSpeechStack.approximateAlignerBytes
         case .diarizer: LocalSpeechStack.approximateDiarizerBytes
@@ -256,6 +293,12 @@ public enum LocalTranscriptionModel: String, Codable, CaseIterable, Sendable {
     /// Parakeet through this pipeline: 36.0% median filler-stripped WER over
     /// 14 AMI cases against Parakeet's 20.2%. Text only, aligned locally.
     case cohere
+    /// Cohere Transcribe 2 Nano: word timings of its own, 14 languages, a
+    /// transcript as spoken or without hesitations and repeats.
+    case cohere2Nano = "cohere-2-nano"
+    /// Cohere Transcribe 2, the 2B model: the same, more accurate, four times
+    /// the download.
+    case cohere2 = "cohere-2"
     /// Fast, word timings of its own, 25 languages.
     case parakeet
     /// Benchmark candidate: Parakeet TDT v3 post-trained further, with word
@@ -280,11 +323,13 @@ public enum LocalTranscriptionModel: String, Codable, CaseIterable, Sendable {
     /// The 2026-08-24 deciding run over held-out audio set this list. Apple
     /// leads where it exists because a fresh install transcribes immediately
     /// with nothing to download, and it finished 1.3 tcpWER points behind
-    /// Parakeet at the same speed; Parakeet is the pick for accuracy and the
-    /// only choice before macOS 26. Cohere (lost all 14 clean cases, 178
-    /// repeated 8-grams, 4.6 GB) and Whisper (0 case wins over Parakeet) left
-    /// the list on the same data; installs that have them keep them, and the
-    /// cases remain selectable by the bench.
+    /// Parakeet at the same speed; Parakeet is the only choice with nothing
+    /// extra to download before macOS 26. Cohere Transcribe 03-2026 (lost all
+    /// 14 clean cases, 178 repeated 8-grams, 4.6 GB) and Whisper (0 case wins
+    /// over Parakeet) left the list on the same data; installs that have them
+    /// keep them, and the cases remain selectable by the bench. The two
+    /// Cohere Transcribe 2 models follow, the most accurate on the 2026-12-07
+    /// runs, for whoever chooses the larger download.
     public static var offered: [LocalTranscriptionModel] {
         // Two gates, both required. The runtime check keeps Apple off
         // machines older than macOS 26; the compiler check keeps it out of a
@@ -293,9 +338,9 @@ public enum LocalTranscriptionModel: String, Codable, CaseIterable, Sendable {
         // toolchain the macOS 26 SDK first shipped with, which is what makes
         // it the compile-time proxy for "the API exists".
         #if compiler(>=6.2)
-            if #available(macOS 26.0, *) { return [.apple, .parakeet] }
+            if #available(macOS 26.0, *) { return [.apple, .parakeet, .cohere2Nano, .cohere2] }
         #endif
-        return [.parakeet]
+        return [.parakeet, .cohere2Nano, .cohere2]
     }
 
     /// What a fresh install gets: the first offered engine on this OS.
@@ -323,7 +368,7 @@ public enum LocalTranscriptionModel: String, Codable, CaseIterable, Sendable {
         switch self {
         case .apple: .streaming
         case .parakeet: .phrases
-        case .canary, .cohere, .parakeetUltra, .whisper: .none
+        case .canary, .cohere, .cohere2Nano, .cohere2, .parakeetUltra, .whisper: .none
         }
     }
 
@@ -332,10 +377,25 @@ public enum LocalTranscriptionModel: String, Codable, CaseIterable, Sendable {
         case .apple: LocalSpeechStack.appleBackendIdentifier
         case .canary: LocalSpeechStack.canaryBackendIdentifier
         case .cohere: LocalSpeechStack.cohereBackendIdentifier
+        case .cohere2Nano: LocalSpeechStack.cohere2NanoBackendIdentifier
+        case .cohere2: LocalSpeechStack.cohere2BackendIdentifier
         case .parakeet: LocalSpeechStack.parakeetBackendIdentifier
         case .parakeetUltra: LocalSpeechStack.parakeetUltraBackendIdentifier
         case .whisper: LocalSpeechStack.whisperBackendIdentifier
         }
+    }
+}
+
+/// Which words a transcript keeps, for the engines that can leave some out.
+public enum TranscriptWording: String, Codable, CaseIterable, Sendable {
+    /// Everything said, hesitations and repeated words included.
+    case verbatim
+    /// Hesitations, repeated words and false starts left out.
+    case clean
+
+    /// Whether the engine can write `.clean` transcripts.
+    public static func isOffered(by model: LocalTranscriptionModel) -> Bool {
+        model == .cohere2Nano || model == .cohere2
     }
 }
 

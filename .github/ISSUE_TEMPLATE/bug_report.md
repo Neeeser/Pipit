@@ -19,4 +19,4 @@ labels: bug
 - macOS version:
 - Pipit version:
 - Call provider (Slack Huddle, Google Meet, Zoom, imported file):
-- Speech model (Apple SpeechAnalyzer, Parakeet, OpenAI):
+- Speech model (Apple SpeechAnalyzer, Parakeet, Cohere Transcribe 2, OpenAI):

@@ -1,0 +1,21 @@
+{
+ "note": "Printed output of `pipit-eval asr` over all 11 tracks in one call, model load included, after one warm-up call, on an Apple M5 Max, 2026-12-07. Per-track processingSeconds in engine-transcripts.json.gz are this total spread over the tracks by length, not per-track measurements.",
+ "audioSeconds": 6317,
+ "runs": [
+  {
+   "engine": "cohere-2-nano (Core ML)",
+   "wholeProcessSeconds": 39.7,
+   "rtfx": 159
+  },
+  {
+   "engine": "cohere-2 (Core ML, decoder on the Neural Engine)",
+   "wholeProcessSeconds": 59.2,
+   "rtfx": 107
+  },
+  {
+   "engine": "cohere-2 (Core ML, decoder on the GPU, the build before the change; transcripts not kept)",
+   "wholeProcessSeconds": 122.9,
+   "rtfx": 51
+  }
+ ]
+}

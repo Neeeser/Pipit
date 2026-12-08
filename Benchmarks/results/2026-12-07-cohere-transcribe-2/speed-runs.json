@@ -1,0 +1,57 @@
+{
+ "note": "Printed output of Benchmarks/engines/measure_speed.py (mlx-audio, one process, model load and a 30 s warm-up included in wholeProcessSeconds) and of one `pipit-eval asr` call over all 11 tracks for Parakeet, on an Apple M5 Max, 2026-12-07. The per-track rtfx in engine-scores.json comes from run_mlx_engine.py, which times each track as it comes, the first ones before the model has warmed up, so it reads lower.",
+ "audioSeconds": 6317,
+ "runs": [
+  {
+   "engine": "parakeet (pipit-eval asr, one call, all 11 tracks)",
+   "wholeProcessSeconds": 30.5,
+   "rtfx": 207
+  },
+  {
+   "engine": "cohere-transcribe-2.0-nano verbatim",
+   "loadSeconds": 0.2,
+   "transcriptionSeconds": 35.8,
+   "warmRtfx": 176,
+   "wholeProcessSeconds": 36.3,
+   "rtfx": 174,
+   "peakGB": 1.1
+  },
+  {
+   "engine": "cohere-transcribe-2.0-nano clean",
+   "loadSeconds": 0.2,
+   "transcriptionSeconds": 34.8,
+   "warmRtfx": 182,
+   "wholeProcessSeconds": 35.2,
+   "rtfx": 179,
+   "peakGB": 1.1
+  },
+  {
+   "engine": "cohere-transcribe-2.0 verbatim",
+   "loadSeconds": 0.5,
+   "transcriptionSeconds": 52.8,
+   "warmRtfx": 120,
+   "wholeProcessSeconds": 53.6,
+   "rtfx": 118,
+   "peakGB": 4.3
+  },
+  {
+   "engine": "cohere-transcribe-2.0 clean",
+   "loadSeconds": 0.5,
+   "transcriptionSeconds": 51.1,
+   "warmRtfx": 124,
+   "wholeProcessSeconds": 51.9,
+   "rtfx": 122,
+   "peakGB": 4.3
+  },
+  {
+   "engine": "transformers on MPS, nano (reference run, model load left out)",
+   "transcriptionSeconds": 13.4,
+   "rtfx": 472
+  },
+  {
+   "engine": "transformers on MPS, 2B (reference run, model load left out)",
+   "transcriptionSeconds": 28.0,
+   "rtfx": 225
+  }
+ ]
+}

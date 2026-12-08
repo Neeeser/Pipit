@@ -177,10 +177,10 @@ struct LocalConfigurationTests {
         // SDK this binary was built against, together.
         if AppleSpeechTranscriptionBackend.isAvailable {
             #expect(LocalTranscriptionModel.preferred == .apple)
-            #expect(LocalTranscriptionModel.offered == [.apple, .parakeet])
+            #expect(LocalTranscriptionModel.offered == [.apple, .parakeet, .cohere2Nano, .cohere2])
         } else {
             #expect(LocalTranscriptionModel.preferred == .parakeet)
-            #expect(LocalTranscriptionModel.offered == [.parakeet])
+            #expect(LocalTranscriptionModel.offered == [.parakeet, .cohere2Nano, .cohere2])
         }
         #expect(
             AppSettings().processing.localTranscriptionModel == LocalTranscriptionModel.preferred,

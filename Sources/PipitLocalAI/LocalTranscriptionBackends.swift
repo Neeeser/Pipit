@@ -99,6 +99,49 @@ public struct CohereTranscriptionBackend: TranscriptionBackend {
     }
 }
 
+/// Cohere Transcribe 2 or its Nano model behind the transcription protocol.
+/// Takes a whole track, cuts its own windows, and returns word timings from
+/// the model's own heads, so like Parakeet it needs no alignment stage.
+public struct CohereTranscribe2TranscriptionBackend: TranscriptionBackend {
+    private let models: LocalModelManager
+    private let unit: LocalModelUnit
+    private let wording: TranscriptWording
+
+    /// `model` is `.cohere2Nano` or `.cohere2`.
+    public init(models: LocalModelManager, model: LocalTranscriptionModel, wording: TranscriptWording) {
+        self.models = models
+        unit = model == .cohere2 ? .cohere2 : .cohere2Nano
+        self.wording = wording
+    }
+
+    public var identifier: String {
+        let base =
+            unit == .cohere2
+            ? LocalSpeechStack.cohere2BackendIdentifier : LocalSpeechStack.cohere2NanoBackendIdentifier
+        return wording == .clean ? base + "-clean" : base
+    }
+
+    public var isLocal: Bool { true }
+    public var limits: BackendAudioLimits { .none }
+    public var timing: TranscriptTiming { .words }
+
+    public func transcribe(
+        audio: URL, progress: @escaping @Sendable (Double) -> Void
+    ) async throws -> TranscriptionOutput {
+        let result = try await models.transcribeCohere2(unit: unit, audio: audio, wording: wording)
+        progress(1)
+        return TranscriptionOutput(
+            segments: CtcForcedAlignment.segments(
+                from: result.words,
+                pauseSeconds: LocalAlignmentTuning.segmentPauseSeconds,
+                maximumSeconds: LocalAlignmentTuning.segmentMaximumSeconds
+            ),
+            text: result.text,
+            durationSeconds: result.durationSeconds
+        )
+    }
+}
+
 /// Canary-1B-v2 behind the transcription protocol.
 ///
 /// A benchmark candidate, beta in the pinned FluidAudio, constructed only for

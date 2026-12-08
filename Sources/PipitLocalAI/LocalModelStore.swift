@@ -57,6 +57,18 @@ public struct LocalModelLocations: Sendable, Equatable {
         root.appendingPathComponent(Repo.cohereTranscribeCoreml.folderName, isDirectory: true)
     }
 
+    /// Named after the repository, like FluidAudio's units, though Pipit
+    /// fetches these itself.
+    public var cohere2NanoDirectory: URL {
+        root.appendingPathComponent(
+            LocalSpeechStack.cohere2NanoRepository.components(separatedBy: "/").last!, isDirectory: true)
+    }
+
+    public var cohere2Directory: URL {
+        root.appendingPathComponent(
+            LocalSpeechStack.cohere2Repository.components(separatedBy: "/").last!, isDirectory: true)
+    }
+
     public var canaryDirectory: URL {
         root.appendingPathComponent(Repo.canary1bV2.folderName, isDirectory: true)
     }
@@ -87,6 +99,8 @@ public struct LocalModelLocations: Sendable, Equatable {
         case .parakeet: parakeetDirectory
         case .parakeetUltra: parakeetUltraDirectory
         case .cohere: cohereDirectory
+        case .cohere2Nano: cohere2NanoDirectory
+        case .cohere2: cohere2Directory
         case .canary: canaryDirectory
         case .ctcAligner: alignerDirectory
         case .diarizer: diarizerDirectory

@@ -8,7 +8,7 @@ import PipitSpeakers
 // ever runs: this is how the numbers the local stack ships against get checked
 // again, on this machine, against audio somebody is allowed to use.
 //
-//   pipit-eval asr       --audio FILE [--engine whisper|parakeet|cohere]
+//   pipit-eval asr       --audio FILE [--engine whisper|parakeet|cohere|cohere-2-nano|cohere-2]
 //   pipit-eval align     --audio FILE --transcript FILE
 //   pipit-eval diarize   --audio FILE [--fa 0.07 --fa 0.20] [--speakers N]
 //   pipit-eval diarize   --audio FILE --diarizer nemotron3 [--embed] [--json OUT]
@@ -248,7 +248,8 @@ func usage() -> Never {
     note(
         """
         usage:
-          pipit-eval asr      --audio FILE [--audio FILE ...] [--engine whisper|parakeet|cohere]
+          pipit-eval asr      --audio FILE [--audio FILE ...] [--engine whisper|parakeet|cohere|cohere-2-nano|cohere-2]
+                              # cohere-2-nano and cohere-2 take a -clean suffix for the cleaned-up transcript
                                  [--json OUT]   # every file, with word timings
           pipit-eval aec      --mic FILE --reference FILE --out FILE [--offset SECONDS]
                                  [--json OUT]
@@ -315,6 +316,11 @@ case "asr":
     case "cohere":
         _ = try await manager.install(units: [.cohere])
         backend = CohereTranscriptionBackend(models: manager)
+    case "cohere-2-nano", "cohere-2-nano-clean", "cohere-2", "cohere-2-clean":
+        let model: LocalTranscriptionModel = arguments.engine.hasPrefix("cohere-2-nano") ? .cohere2Nano : .cohere2
+        _ = try await manager.install(units: [model == .cohere2 ? .cohere2 : .cohere2Nano])
+        backend = CohereTranscribe2TranscriptionBackend(
+            models: manager, model: model, wording: arguments.engine.hasSuffix("-clean") ? .clean : .verbatim)
     default:
         usage()
     }

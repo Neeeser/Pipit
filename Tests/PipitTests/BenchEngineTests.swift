@@ -15,6 +15,16 @@ struct BenchEngineTests {
         #expect(BenchCommand.Engine.valid.contains("parakeet-ultra"))
     }
 
+    @Test("an external engine is named after the prefix and runs on the local path")
+    func anExternalEngineIsNamedAfterThePrefix() {
+        #expect(BenchCommand.Engine.parse("external:cohere-nano") == .external("cohere-nano"))
+        #expect(BenchCommand.Engine.parse("external:")?.name == nil)
+        #expect(BenchCommand.Engine.parse("external:cohere-nano")?.name == "cohere-nano")
+        #expect(BenchCommand.Engine.parse("external:cohere-nano")?.isCloud == false)
+        let settings = BenchCommand.settings(engine: .external("cohere-nano"), diarizer: "local")
+        #expect(settings.processing.usesLocalTranscription)
+    }
+
     @Test("the install size of the Ultra engine counts its own weights, not Parakeet's")
     func theInstallSizeOfTheUltraEngineCountsItsOwnWeights() {
         let ultra = BenchCommand.installSize(engineName: "parakeet-ultra", diarizer: "local")

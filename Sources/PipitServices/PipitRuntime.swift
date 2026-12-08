@@ -466,6 +466,10 @@ public final class PipitRuntime {
                         local: { choice in
                             switch choice {
                             case .cohere: CohereTranscriptionBackend(models: modelManager)
+                            case .cohere2Nano, .cohere2:
+                                CohereTranscribe2TranscriptionBackend(
+                                    models: modelManager, model: choice,
+                                    wording: settings.processing.localTranscriptWording)
                             case .canary: CanaryTranscriptionBackend(models: modelManager)
                             case .apple: AppleSpeechTranscriptionBackend()
                             case .parakeet: ParakeetTranscriptionBackend(models: modelManager)
