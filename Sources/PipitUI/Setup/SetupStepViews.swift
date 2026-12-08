@@ -70,18 +70,14 @@ struct BackendStep: View {
         VStack(alignment: .leading, spacing: 18) {
             StepHeader(eyebrow: "Required", title: "Where transcription runs")
 
-            Picker(
-                "",
-                selection: Binding(
-                    get: { runtime.settings.processing.isFullyLocal ? ProcessingBackendChoice.local : .openAI },
-                    set: { model.chooseBackend($0) }
-                )
-            ) {
-                choice(.local, "On this Mac", nil)
-                choice(.openAI, "OpenAI", "Needs an OpenAI API key")
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(ProcessingBackendChoice.allCases, id: \.self) { choice in
+                    ChoiceRow(
+                        title: choice.displayName, caption: Self.caption(choice),
+                        isSelected: (runtime.settings.processing.isFullyLocal ? .local : .openAI) == choice,
+                        availability: .ready(), select: { model.chooseBackend(choice) })
+                }
             }
-            .labelsHidden()
-            .pickerStyle(.radioGroup)
 
             if !runtime.settings.processing.isFullyLocal {
                 Divider()
@@ -93,16 +89,11 @@ struct BackendStep: View {
         .task { await model.lookUpStoredKeyIfNeeded() }
     }
 
-    private func choice(
-        _ tag: ProcessingBackendChoice, _ title: String, _ blurb: String?
-    ) -> some View {
-        VStack(alignment: .leading, spacing: 1) {
-            Text(title)
-            if let blurb {
-                Text(blurb).font(.caption).foregroundStyle(.secondary)
-            }
+    private static func caption(_ choice: ProcessingBackendChoice) -> String? {
+        switch choice {
+        case .local: nil
+        case .openAI: "Needs an OpenAI API key"
         }
-        .tag(tag)
     }
 }
 
@@ -176,9 +167,9 @@ struct ModelsStep: View {
                 // every row is a choice and shows what it costs.
                 VStack(alignment: .leading, spacing: 8) {
                     ForEach(LocalTranscriptionModel.pickerRows(selected: model.localModel), id: \.rawValue) { engine in
-                        ModelChoiceRow(
+                        ChoiceRow(
                             title: engine.title, caption: engine.summary, isSelected: model.localModel == engine,
-                            availability: .ready(size: size(engine)),
+                            availability: .ready(detail: size(engine)),
                             select: { Task { await model.chooseLocalModel(engine) } })
                     }
                 }
@@ -427,9 +418,9 @@ struct AIFeaturesStep: View {
             } else {
                 OpenAIKeyField(model: model)
                 Divider()
-                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                VStack(alignment: .leading, spacing: 8) {
                     Text("Model").font(.headline)
-                    MetadataModelPicker(runtime: model.runtime)
+                    MetadataModelRows(runtime: model.runtime)
                 }
             }
             Divider()

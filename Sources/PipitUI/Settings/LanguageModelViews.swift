@@ -9,25 +9,13 @@ struct ProviderChoice: View {
     let model: SettingsModel
 
     var body: some View {
-        Picker(
-            "Provider",
-            selection: Binding(get: { model.provider }, set: { newValue in model.selectProvider(newValue) })
-        ) {
-            ForEach(offered) { provider in
-                HStack(alignment: .firstTextBaseline) {
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(provider.displayName)
-                        Text(provider.blurb).font(.caption).foregroundStyle(.secondary)
-                    }
-                    if provider == .ollama, model.ollamaIsRunning {
-                        Text("Found").font(.caption).foregroundStyle(.green)
-                    }
-                }
-                .tag(provider)
-            }
+        ForEach(offered) { provider in
+            ChoiceRow(
+                title: provider.displayName, caption: provider.blurb, isSelected: model.provider == provider,
+                availability: .ready(detail: provider == .ollama && model.ollamaIsRunning ? "Found" : nil),
+                detailTint: .green,
+                select: { model.selectProvider(provider) })
         }
-        .pickerStyle(.radioGroup)
-        .labelsHidden()
     }
 
     /// Apple Intelligence is left out on a Mac that can never run it, unless
@@ -49,7 +37,8 @@ struct ProviderSettingsRows: View {
             AppleIntelligenceRows()
         case .openAI:
             ProviderKeyRows(model: model)
-            LabeledContent("Model") { MetadataModelPicker(runtime: model.runtime) }
+            Text("Model").foregroundStyle(.secondary).accessibilityAddTraits(.isHeader)
+            MetadataModelRows(runtime: model.runtime)
         case .openRouter:
             ProviderKeyRows(model: model)
             LabeledContent("Model") { ModelListPicker(model: model) }
@@ -212,34 +201,20 @@ struct ModelSearchList: View {
     }
 
     private func row(_ option: LanguageModelOption) -> some View {
-        let chosen = option.id == model.runtime.settings.models.metadata
-        return Button {
-            model.chooseOption(option)
-            model.isChoosingModel = false
-        } label: {
-            HStack(spacing: 10) {
-                Image(systemName: "checkmark").opacity(chosen ? 1 : 0).frame(width: 14)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(option.name).lineLimit(1)
-                    Text(option.id)
-                        .font(.system(.caption, design: .monospaced)).foregroundStyle(.secondary)
-                        .lineLimit(1).truncationMode(.middle)
-                }
-                Spacer()
-                VStack(alignment: .trailing, spacing: 1) {
-                    if let tokens = option.contextTokens {
-                        Text(ContextWindow.publishedLabel(tokens)).font(.caption).foregroundStyle(.secondary)
-                    }
-                    if let price = Self.price(of: option) {
-                        Text(price).font(.caption).foregroundStyle(option.isFree ? Color.green : Color.secondary)
-                    }
-                }
+        let context = option.contextTokens.map { "\(ContextWindow.publishedLabel($0)) context" }
+        return ChoiceRow(
+            // The context window first: the end of an id, such as ":free",
+            // is what tells variants apart, and truncation keeps it.
+            title: option.name, caption: [context, option.id].compactMap { $0 }.joined(separator: " · "),
+            isSelected: option.id == model.runtime.settings.models.metadata,
+            availability: .ready(detail: Self.price(of: option)),
+            detailTint: option.isFree ? .green : .secondary,
+            insets: EdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 12),
+            select: {
+                model.chooseOption(option)
+                model.isChoosingModel = false
             }
-            .padding(.horizontal, 12).padding(.vertical, 6)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .background(chosen ? Color.accentColor.opacity(0.12) : Color.clear)
+        )
     }
 
     /// "Free", or the price in and out per million tokens.
@@ -344,33 +319,22 @@ struct OllamaRows: View {
                     .font(.system(.caption, design: .monospaced)).textSelection(.enabled)
             }
         } else {
-            Picker(
-                "Model",
-                selection: Binding(
-                    get: { model.runtime.settings.models.metadata },
-                    set: { newValue in model.chooseModel(newValue) }
-                )
-            ) {
-                ForEach(models) { installed in
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(installed.name)
-                        Text(Self.detail(of: installed)).font(.caption).foregroundStyle(.secondary)
-                    }
-                    .tag(installed.name)
-                }
+            Text("Model").foregroundStyle(.secondary).accessibilityAddTraits(.isHeader)
+            ForEach(models) { installed in
+                ChoiceRow(
+                    title: installed.name, caption: Self.caption(of: installed),
+                    isSelected: model.runtime.settings.models.metadata == installed.name,
+                    availability: .ready(
+                        detail: installed.sizeBytes > 0
+                            ? ByteCountFormatter.string(fromByteCount: installed.sizeBytes, countStyle: .file) : nil),
+                    select: { model.chooseModel(installed.name) })
             }
-            .pickerStyle(.radioGroup)
         }
     }
 
-    private static func detail(of installed: OllamaModel) -> String {
-        let parts: [String?] = [
-            installed.parameterSize.map { "\($0) parameters" },
-            installed.quantization,
-            installed.sizeBytes > 0
-                ? ByteCountFormatter.string(fromByteCount: installed.sizeBytes, countStyle: .file) : nil,
-        ]
-        return parts.compactMap { $0 }.joined(separator: " · ")
+    private static func caption(of installed: OllamaModel) -> String? {
+        let parts = [installed.parameterSize.map { "\($0) parameters" }, installed.quantization].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 }
 
@@ -392,18 +356,12 @@ struct CustomEndpointRows: View {
     @ViewBuilder
     private var modelRows: some View {
         if model.modelListState == .loaded, !model.typesModelName, model.modelList.count <= 6 {
-            Picker(
-                "Model",
-                selection: Binding(
-                    get: { model.runtime.settings.models.metadata },
-                    set: { newValue in model.chooseModel(newValue) }
-                )
-            ) {
-                ForEach(model.modelList) { option in
-                    Text(option.id).font(.system(.body, design: .monospaced)).tag(option.id)
-                }
+            Text("Model").foregroundStyle(.secondary).accessibilityAddTraits(.isHeader)
+            ForEach(model.modelList) { option in
+                ChoiceRow(
+                    title: option.id, isSelected: model.runtime.settings.models.metadata == option.id,
+                    availability: .ready(), select: { model.chooseModel(option.id) })
             }
-            .pickerStyle(.radioGroup)
             Button("Type a model name instead") { model.typesModelName = true }
                 .buttonStyle(.link).font(.caption)
         } else {

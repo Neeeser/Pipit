@@ -21,9 +21,15 @@ struct RecordingSettingsPane: View {
             Section("Live transcript") {
                 Toggle("Transcribe during meetings", isOn: liveBinding(\.isEnabled))
                 if LiveTranscriptSettings.engines.count > 1 {
-                    Picker("Engine", selection: liveBinding(\.engine)) {
+                    Group {
+                        Text("Engine")
+                            .foregroundStyle(runtime.settings.live.isEnabled ? .secondary : .tertiary)
+                            .accessibilityAddTraits(.isHeader)
                         ForEach(LiveTranscriptSettings.engines, id: \.self) { engine in
-                            Text(engine.title).tag(engine)
+                            ChoiceRow(
+                                title: engine.title, caption: engine.summary,
+                                isSelected: runtime.settings.live.engine == engine, availability: .ready(),
+                                select: { liveBinding(\.engine).wrappedValue = engine })
                         }
                     }
                     .disabled(!runtime.settings.live.isEnabled)

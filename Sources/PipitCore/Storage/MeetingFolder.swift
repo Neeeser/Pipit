@@ -184,7 +184,7 @@ public struct FolderSuggestion: Codable, Sendable, Equatable {
     }
 }
 
-/// How far a suggestion may reach, as the Settings picker sets it.
+/// How far a suggestion may reach, as the Settings rows set it.
 public enum SuggestionReach: String, Codable, Sendable, CaseIterable, Identifiable {
     /// Recurrence only. No model is asked, and no transcript is read for this.
     case recurringOnly = "recurring_only"
@@ -211,15 +211,6 @@ public enum SuggestionReach: String, Codable, Sendable, CaseIterable, Identifiab
         case .recurringOnly: "Recurring meetings only"
         case .clearTopics: "Recurring, and clear topic matches"
         case .anyLikely: "Any likely match"
-        }
-    }
-
-    public var detail: String {
-        switch self {
-        case .recurringOnly:
-            "A calendar series, or the same title in the same slot. No model reads the transcript."
-        case .clearTopics: "The client or project is named through the meeting."
-        case .anyLikely: "More offers, and more of them wrong."
         }
     }
 }
