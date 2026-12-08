@@ -22,52 +22,37 @@ struct AIFeaturesSettingsPane: View {
     }
 }
 
-/// A dropdown of known metadata models, with a text field for any other
-/// identifier. Whether the field shows is derived from the stored value, so
-/// no view-local state is needed. Shared by Settings and the setup wizard.
-struct MetadataModelPicker: View {
+/// The OpenAI models that write titles, summaries and notes, then a row for
+/// one typed by hand. Shared by Settings and the setup wizard.
+struct MetadataModelRows: View {
     let runtime: PipitRuntime
-
-    /// The sentinel the picker uses for a model identifier typed by hand.
-    private static let customModelTag = "custom"
 
     var body: some View {
         let current = runtime.settings.models.metadataModel(for: .openAI)
         let isPreset = AIModelSettings.metadataChoices.contains(current)
-        VStack(alignment: .leading, spacing: 2) {
-            Picker(
-                "",
-                selection: Binding(
-                    get: { isPreset ? current : Self.customModelTag },
-                    set: { newValue in
-                        var settings = runtime.settings
-                        settings.models.setMetadataModel(newValue == Self.customModelTag ? "" : newValue, for: .openAI)
-                        runtime.update(settings: settings)
-                    }
-                )
-            ) {
-                ForEach(AIModelSettings.metadataChoices, id: \.self) { choice in
-                    Text(choice).tag(choice)
-                }
-                Text("Other…").tag(Self.customModelTag)
-            }
-            .labelsHidden()
-            .frame(width: 240)
-            if !isPreset {
-                TextField(
-                    "model identifier",
-                    text: Binding(
-                        get: { runtime.settings.models.metadataModel(for: .openAI) },
-                        set: { newValue in
-                            var settings = runtime.settings
-                            settings.models.setMetadataModel(newValue, for: .openAI)
-                            runtime.update(settings: settings)
-                        }
-                    )
-                )
-                .frame(width: 240)
-            }
+        ForEach(AIModelSettings.metadataChoices, id: \.self) { choice in
+            ChoiceRow(
+                title: choice, isSelected: current == choice, availability: .ready(),
+                select: { choose(choice) })
         }
+        ChoiceRow(
+            title: "Custom", isSelected: !isPreset, availability: .ready(),
+            select: { if isPreset { choose("") } })
+        if !isPreset {
+            TextField(
+                "Model identifier",
+                text: Binding(
+                    get: { runtime.settings.models.metadataModel(for: .openAI) },
+                    set: { newValue in choose(newValue) }
+                )
+            )
+        }
+    }
+
+    private func choose(_ identifier: String) {
+        var settings = runtime.settings
+        settings.models.setMetadataModel(identifier, for: .openAI)
+        runtime.update(settings: settings)
     }
 }
 

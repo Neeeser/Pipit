@@ -12,7 +12,7 @@ import Testing
 /// each engine kind selected and in both appearances.
 ///
 /// Set `PIPIT_RENDER_DIR` to a folder to keep the drawings as PNG files.
-@Suite("Processing settings drawing")
+@Suite("Processing settings drawing", .tags(.slow))
 @MainActor
 struct ProcessingSettingsRenderTests {
     @Test("the model rows lay out chosen, installed, downloadable and downloading, in both wordings")

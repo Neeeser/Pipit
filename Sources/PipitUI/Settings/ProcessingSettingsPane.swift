@@ -115,11 +115,11 @@ struct ProcessingSettingsPane: View {
         let current = runtime.settings.models.transcription
         let isPreset = AIModelSettings.transcriptionChoices.contains(current)
         ForEach(AIModelSettings.transcriptionChoices, id: \.self) { choice in
-            ModelChoiceRow(
+            ChoiceRow(
                 title: choice, caption: Self.cloudCaption(choice), isSelected: current == choice,
-                availability: .ready(size: cloudDownload(choice)), select: { chooseCloudModel(choice) })
+                availability: .ready(detail: cloudDownload(choice)), select: { chooseCloudModel(choice) })
         }
-        ModelChoiceRow(
+        ChoiceRow(
             title: "Custom", isSelected: !isPreset, availability: .ready(),
             select: { if isPreset { chooseCloudModel("") } })
         if !isPreset {
@@ -182,10 +182,10 @@ struct ProcessingSettingsPane: View {
 
     /// An on-device engine: a choice once its model is on this Mac, a
     /// download until then, and the download's progress while it runs.
-    private func localRow(_ engine: LocalTranscriptionModel) -> ModelChoiceRow {
+    private func localRow(_ engine: LocalTranscriptionModel) -> ChoiceRow {
         let present = runtime.localModelState.present
         let missing = engine.downloadUnits.filter { present.bytes(for: $0) == nil }
-        let availability: ModelChoiceRow.Availability
+        let availability: ChoiceRow.Availability
         if runtime.transcriptionDownload == engine {
             let fraction: Double =
                 if case .downloading(let fraction, _, _) = runtime.localModelState { fraction } else { 0 }
@@ -212,7 +212,7 @@ struct ProcessingSettingsPane: View {
                 engine.downloadUnits.isEmpty
                 ? .ready()
                 : .ready(
-                    size: Self.megabytes(bytes),
+                    detail: Self.megabytes(bytes),
                     delete: canDelete ? { Task { await runtime.deleteTranscriptionModel(engine) } } : nil)
         } else {
             availability = .needsDownload(
@@ -222,7 +222,7 @@ struct ProcessingSettingsPane: View {
                 isEnabled: runtime.transcriptionDownload == nil && !runtime.localModelState.isBusy,
                 start: { Task { await runtime.downloadTranscriptionModel(engine) } })
         }
-        return ModelChoiceRow(
+        return ChoiceRow(
             title: engine.title, caption: engine.summary,
             isSelected: runtime.settings.processing.localTranscriptionModel == engine,
             availability: availability,

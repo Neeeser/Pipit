@@ -1,17 +1,18 @@
 import PipitCore
 import SwiftUI
 
-/// One model in a list of models to choose from, for any provider: a radio
-/// button when it can be chosen, a download button when it has to be fetched
-/// first, and a bar while it downloads.
+/// One option in a list where a person picks one: a provider, a model, a
+/// setting. A radio button when it can be chosen, a download button when it
+/// has to be fetched first, and a bar while it downloads.
 ///
-/// Every model list in Settings and setup draws through this row, so a new
-/// provider or model reads the same as the ones already there.
-struct ModelChoiceRow: View {
+/// Every pick-one list in Settings and setup draws through this row, so a new
+/// provider, model or option reads the same as the ones already there.
+/// Dropdowns and segmented controls are for short labels and stay as they are.
+struct ChoiceRow: View {
     enum Availability {
-        /// Can be chosen now. `size` is what it takes on this Mac, if that is
-        /// worth showing; `delete` adds a Delete item when there is one.
-        case ready(size: String? = nil, delete: (() -> Void)? = nil)
+        /// Can be chosen now. `detail` is shown at the trailing edge, such as
+        /// a size or a price; `delete` adds a Delete item when there is one.
+        case ready(detail: String? = nil, delete: (() -> Void)? = nil)
         /// Has to be downloaded before it can be chosen.
         case needsDownload(size: String, isEnabled: Bool, start: () -> Void)
         /// `fraction` is nil for a step that cannot report how far it is,
@@ -26,28 +27,46 @@ struct ModelChoiceRow: View {
     /// A line under the caption for something that went wrong, such as a
     /// download that stopped.
     var problem: String?
+    /// The colour of the trailing detail, for one that reports a state.
+    var detailTint: Color = .secondary
+    /// Space around the row inside its click area, for a list outside a
+    /// Form, which pads its own rows.
+    var insets = EdgeInsets()
     let select: () -> Void
 
     var body: some View {
         HStack(spacing: 10) {
-            if case .ready = availability {
+            if case .ready(let detail, _) = availability {
+                // The whole row, its detail included, chooses it.
                 Button(action: select) {
                     HStack(spacing: 10) {
                         Image(systemName: isSelected ? "largecircle.fill.circle" : "circle")
                             .foregroundStyle(isSelected ? Color.accentColor : Color.secondary)
                         description
                         Spacer(minLength: 0)
+                        if let detail {
+                            Text(detail)
+                                .font(.callout).foregroundStyle(detailTint)
+                                .multilineTextAlignment(.trailing).lineLimit(2)
+                                .frame(maxWidth: 200, alignment: .trailing)
+                                // A long title truncates before a price does.
+                                .layoutPriority(1)
+                        }
                     }
+                    .padding(insets)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(title)
+                .accessibilityLabel([title, caption, detail].compactMap { $0 }.joined(separator: ", "))
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
             } else {
-                Image(systemName: "arrow.down.circle").foregroundStyle(.secondary)
-                    .accessibilityHidden(true)
-                description
-                Spacer(minLength: 0)
+                HStack(spacing: 10) {
+                    Image(systemName: "arrow.down.circle").foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
+                    description
+                    Spacer(minLength: 0)
+                }
+                .padding(insets)
             }
             trailing
         }
@@ -55,8 +74,10 @@ struct ModelChoiceRow: View {
 
     private var description: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(title)
-            if let caption { Text(caption).font(.caption).foregroundStyle(.secondary) }
+            Text(title).lineLimit(1).truncationMode(.middle)
+            if let caption {
+                Text(caption).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+            }
             if case .downloading(let fraction, let progress, _) = availability {
                 HStack(spacing: 8) {
                     Group {
@@ -78,8 +99,7 @@ struct ModelChoiceRow: View {
 
     @ViewBuilder private var trailing: some View {
         switch availability {
-        case .ready(let size, let delete):
-            if let size { Text(size).foregroundStyle(.secondary).font(.callout) }
+        case .ready(_, let delete):
             if let delete {
                 Menu {
                     Button("Delete", role: .destructive, action: delete)

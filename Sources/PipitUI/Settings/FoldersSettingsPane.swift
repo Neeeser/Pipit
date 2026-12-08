@@ -4,7 +4,7 @@ import SwiftUI
 
 /// What is offered a folder, what files itself, and where any of it lands.
 ///
-/// The reach picker is the tuning control, deliberately three named choices
+/// The reach rows are the tuning control, deliberately three named choices
 /// rather than a confidence number: the number is what the choice sets, and a
 /// number is not a thing anyone can judge from a settings pane.
 struct FoldersSettingsPane: View {
@@ -16,23 +16,21 @@ struct FoldersSettingsPane: View {
         Form {
             Section("Suggestions") {
                 Toggle("Suggest a folder after each meeting", isOn: binding(\.suggestFolders))
-                Picker(
-                    "Suggest for",
-                    selection: Binding(
-                        get: { runtime.settings.enrichment.folderReach },
-                        set: { newValue in
+                Text("Suggest for")
+                    .foregroundStyle(runtime.settings.enrichment.suggestFolders ? .secondary : .tertiary)
+                    .accessibilityAddTraits(.isHeader)
+                ForEach(SuggestionReach.allCases) { reach in
+                    ChoiceRow(
+                        title: reach.label, isSelected: runtime.settings.enrichment.folderReach == reach,
+                        availability: .ready(),
+                        select: {
                             var settings = runtime.settings
-                            settings.enrichment.folderReach = newValue
+                            settings.enrichment.folderReach = reach
                             runtime.update(settings: settings)
                         }
                     )
-                ) {
-                    ForEach(SuggestionReach.allCases) { reach in
-                        Text(reach.label).tag(reach)
-                    }
+                    .disabled(!runtime.settings.enrichment.suggestFolders)
                 }
-                .pickerStyle(.radioGroup)
-                .disabled(!runtime.settings.enrichment.suggestFolders)
                 Toggle(
                     "Offer rules for recurring meetings",
                     isOn: binding(\.noticesRecurringMeetings)
