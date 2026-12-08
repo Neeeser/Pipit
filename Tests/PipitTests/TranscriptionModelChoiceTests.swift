@@ -281,4 +281,46 @@ struct TranscriptionModelDownloadTests {
         #expect(try await manager.updateOutdated().isEmpty, "a current install is not fetched again")
         #expect(fetched.withLock { $0 }.count == 1)
     }
+
+    @Test("a refetch that deletes the old copy and then fails puts the old copy back")
+    func aRefetchThatDeletesTheOldCopyAndThenFailsPutsTheOldCopyBack() async throws {
+        let root = try TestPaths.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let locations = LocalModelLocations(applicationSupport: root)
+        let directory = locations.directory(for: .cohere2Nano)
+        try Self.writeCohere2Files(into: directory)
+        try LocalModelReceiptStore(locations: locations).write([
+            .cohere2Nano: LocalUnitReceipt(revision: "an-older-build", bytes: 1, installedAt: Date())
+        ])
+        let manager = LocalModelManager(applicationSupport: root, required: [.cohere2Nano])
+        // What a forced FluidAudio download does offline: removes the folder,
+        // then fails to fetch.
+        await manager.setUnitFetchOverride { _, directory, _ in
+            try? FileManager.default.removeItem(at: directory)
+            throw URLError(.notConnectedToInternet)
+        }
+        _ = try? await manager.updateOutdated()
+        #expect(CohereTranscribe2Engine.filesPresent(in: directory), "the old copy is back")
+        #expect(await manager.currentState.present.bytes(for: .cohere2Nano) != nil)
+    }
+
+    @Test("Cancel during the step after the download does not report a failure")
+    func cancelDuringTheStepAfterTheDownloadDoesNotReportAFailure() async throws {
+        let gate = Gate()
+        let (runtime, manager) = try await Self.runtime(choosing: .apple, gate: gate)
+        // A compile that cannot be interrupted, and fails with an ordinary
+        // error once its files are deleted under it.
+        await manager.setUnitFetchOverride { _, _, _ in
+            gate.started.withLock { $0 += 1 }
+            while !gate.opened.withLock({ $0 }) { try? await Task.sleep(for: .milliseconds(5)) }
+            throw CocoaError(.fileNoSuchFile)
+        }
+        let download = Task { await runtime.downloadTranscriptionModel(.cohere2Nano) }
+        try await Self.waitUntil { gate.started.withLock { $0 } == 1 }
+        await runtime.cancelTranscriptionDownload()
+        gate.opened.withLock { $0 = true }
+        await download.value
+        #expect(runtime.transcriptionDownloadFailed == nil)
+        if case .failed = await manager.currentState { Issue.record("a cancel published a failure") }
+    }
 }

@@ -49,7 +49,7 @@ struct SpeakerSeparationRecoveryTests {
         }
 
         func download(
-            root: URL, force: Bool, progress: @escaping @Sendable (Double, String) -> Void
+            root: URL, progress: @escaping @Sendable (Double, String) -> Void
         ) async throws {
             events.withLock { $0.append("download") }
             while !downloadOpen.withLock({ $0 }) { try await Task.sleep(for: .milliseconds(5)) }

@@ -266,7 +266,7 @@ public actor LocalModelManager {
     /// whatever its own set still misses.
     @discardableResult
     public func install(
-        units requestedUnits: Set<LocalModelUnit>? = nil, force: Bool = false
+        units requestedUnits: Set<LocalModelUnit>? = nil
     ) async throws -> LocalModelSnapshot {
         let wanted = requestedUnits ?? required
         if let installTask {
@@ -278,7 +278,7 @@ public actor LocalModelManager {
         // units.json was written) go through the install, whose downloads
         // skip what is already on disk and then record the receipt.
         let missing = wanted.filter { unit in
-            force || receipts[unit] == nil
+            receipts[unit] == nil
                 || !Self.filesPresent(unit, locations: locations, receipt: receipts[unit])
         }
         if missing.isEmpty {
@@ -305,7 +305,7 @@ public actor LocalModelManager {
                 diagnostics.record(.modelInstallStarted(unit: unit))
                 let started = Date()
                 do {
-                    try await installUnit(unit, force: force) { fraction, detail in
+                    try await installUnit(unit) { fraction, detail in
                         Task {
                             await self.publishProgress(
                                 fraction: base + share * min(max(fraction, 0), 1), detail: detail,
@@ -358,7 +358,10 @@ public actor LocalModelManager {
             // discard the two that installed. A cancellation is a delete,
             // though, and restoring the receipts it just cleared would leave
             // units.json claiming deleted models are installed.
-            let cancelled = LocalModelError.isCancellation(error)
+            // `remove` moves the generation on when it cancels, so an error
+            // that comes after it, such as a compile whose files were deleted
+            // under it, is the cancel too.
+            let cancelled = LocalModelError.isCancellation(error) || installGeneration != generation
             if !cancelled {
                 receipts = fallback.merging(receipts) { _, new in new }
                 try? receiptStore.write(receipts)
@@ -378,7 +381,7 @@ public actor LocalModelManager {
     /// One unit: fetch, load once so the first meeting pays neither the
     /// download nor the CoreML compile, and record the receipt.
     private func installUnit(
-        _ unit: LocalModelUnit, force: Bool,
+        _ unit: LocalModelUnit,
         progress: @escaping @Sendable (Double, String) -> Void
     ) async throws {
         // Installing a unit leaves it loaded; hold a lease so the idle release
@@ -416,7 +419,7 @@ public actor LocalModelManager {
 
         case .parakeet:
             _ = try await AsrModels.download(
-                to: directory, force: force, version: .v3, encoderPrecision: .int8,
+                to: directory, version: .v3, encoderPrecision: .int8,
                 progressHandler: { update in
                     progress(update.fractionCompleted * 0.9, "Downloading Parakeet")
                 }
@@ -427,7 +430,7 @@ public actor LocalModelManager {
 
         case .parakeetUltra:
             _ = try await AsrModels.download(
-                to: directory, force: force, version: .ultra,
+                to: directory, version: .ultra,
                 progressHandler: { update in
                     progress(update.fractionCompleted * 0.9, "Downloading Parakeet Ultra")
                 }
@@ -454,9 +457,9 @@ public actor LocalModelManager {
 
         case .cohere2Nano, .cohere2:
             let name = Self.cohere2Name(unit)
-            // No delete first, even when forced: every file is checked against
-            // its digest and only a wrong or missing one is fetched again, so a
-            // failed re-download leaves the working files in place.
+            // No delete first: every file is checked against its digest and
+            // only a wrong or missing one is fetched again, so a failed
+            // download leaves the working files in place.
             try await Self.cohere2Snapshot(unit).download(to: directory) { fraction in
                 progress(fraction * 0.9, "Downloading \(name)")
             }
@@ -480,7 +483,7 @@ public actor LocalModelManager {
 
         case .ctcAligner:
             // tokenizer.json arrives with the repository's root files.
-            _ = try await CtcModels.download(to: directory, variant: .ctc06b, force: force)
+            _ = try await CtcModels.download(to: directory, variant: .ctc06b)
             progress(0.9, "Preparing the aligner")
             let models = try await CtcModels.load(from: directory, variant: .ctc06b)
             let tokenizer = try await CtcTokenizer.load(from: directory)
@@ -495,7 +498,7 @@ public actor LocalModelManager {
         case .nemotronDiarizer:
             // Download only: the compile that a first load costs runs in the
             // background after the install, see `startNemotronPreparation`.
-            try await nemotron.download(root: locations.root, force: force, progress: progress)
+            try await nemotron.download(root: locations.root, progress: progress)
 
         case .voiceActivity:
             // ModelHub appends the repository folder itself, as for Cohere.
@@ -579,8 +582,9 @@ public actor LocalModelManager {
     /// models this build was measured with without anyone asking. Returns the
     /// units it refetched.
     ///
-    /// Forced, because a plain install skips files that are present. A
-    /// refetch that fails keeps the copy that was there.
+    /// Each old copy is moved aside first, so the install sees nothing and
+    /// fetches the whole unit, and is put back for any unit whose fetch did
+    /// not finish: an update that fails offline leaves the model it found.
     @discardableResult
     public func updateOutdated() async throws -> Set<LocalModelUnit> {
         let outdated = required.union([.nemotronDiarizer]).filter { unit in
@@ -589,7 +593,31 @@ public actor LocalModelManager {
             return !receipt.matchesCurrentBuild(for: unit)
         }
         guard !outdated.isEmpty else { return [] }
-        _ = try await install(units: outdated, force: true)
+        let manager = FileManager.default
+        var previous: [LocalModelUnit: (old: LocalUnitReceipt?, folder: URL)] = [:]
+        for unit in outdated {
+            let folder = locations.root.appendingPathComponent(".previous-\(unit.rawValue)", isDirectory: true)
+            try? manager.removeItem(at: folder)
+            unload(unit)
+            if (try? manager.moveItem(at: locations.containerDirectory(for: unit), to: folder)) != nil {
+                previous[unit] = (receipts[unit], folder)
+            }
+        }
+        defer {
+            for (unit, kept) in previous {
+                if receipts[unit]?.matchesCurrentBuild(for: unit) == true {
+                    try? manager.removeItem(at: kept.folder)
+                } else {
+                    let container = locations.containerDirectory(for: unit)
+                    try? manager.removeItem(at: container)
+                    try? manager.moveItem(at: kept.folder, to: container)
+                    receipts[unit] = kept.old
+                }
+            }
+            try? receiptStore.write(receipts)
+            refreshState()
+        }
+        _ = try await install(units: outdated)
         return outdated
     }
 

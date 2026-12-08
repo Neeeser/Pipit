@@ -14,7 +14,9 @@ struct ModelChoiceRow: View {
         case ready(size: String? = nil, delete: (() -> Void)? = nil)
         /// Has to be downloaded before it can be chosen.
         case needsDownload(size: String, isEnabled: Bool, start: () -> Void)
-        case downloading(fraction: Double, progress: String, cancel: () -> Void)
+        /// `fraction` is nil for a step that cannot report how far it is,
+        /// which draws a moving bar instead of one that sits still.
+        case downloading(fraction: Double?, progress: String, cancel: () -> Void)
     }
 
     let title: String
@@ -57,7 +59,14 @@ struct ModelChoiceRow: View {
             if let caption { Text(caption).font(.caption).foregroundStyle(.secondary) }
             if case .downloading(let fraction, let progress, _) = availability {
                 HStack(spacing: 8) {
-                    ProgressView(value: fraction).frame(maxWidth: 220)
+                    Group {
+                        if let fraction {
+                            ProgressView(value: fraction)
+                        } else {
+                            ProgressView().progressViewStyle(.linear)
+                        }
+                    }
+                    .frame(maxWidth: 220)
                     Text(progress).font(.caption).foregroundStyle(.secondary).monospacedDigit()
                 }
                 .padding(.top, 4)

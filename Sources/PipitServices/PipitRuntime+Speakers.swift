@@ -223,7 +223,10 @@ extension PipitRuntime {
     /// download is the click that makes one a choice. It switches to the model
     /// when it finishes, unless the person picked another one meanwhile.
     public func downloadTranscriptionModel(_ model: LocalTranscriptionModel) async {
-        guard let models, transcriptionDownload == nil, !model.downloadUnits.isEmpty else { return }
+        // One at a time, and not behind another install: the row's bar and
+        // Cancel belong to this download alone.
+        guard let models, transcriptionDownload == nil, !localModelState.isBusy, !model.downloadUnits.isEmpty
+        else { return }
         let chosenAtStart = settings.processing.localTranscriptionModel
         transcriptionDownload = model
         transcriptionDownloadFailed = nil

@@ -12,7 +12,7 @@ public protocol Nemotron3ModelSource: Sendable {
     /// the model is `prepare`'s job, so an install finishes in the time the
     /// download takes.
     func download(
-        root: URL, force: Bool, progress: @escaping @Sendable (Double, String) -> Void
+        root: URL, progress: @escaping @Sendable (Double, String) -> Void
     ) async throws
 
     /// Loads the downloaded model so Core ML compiles it for the Neural Engine
@@ -30,7 +30,7 @@ public struct FluidAudioNemotron3Source: Nemotron3ModelSource {
     public init() {}
 
     public func download(
-        root: URL, force: Bool, progress: @escaping @Sendable (Double, String) -> Void
+        root: URL, progress: @escaping @Sendable (Double, String) -> Void
     ) async throws {
         let repo = Repo.nemotron3Diarization
         let directory = root.appendingPathComponent(repo.folderName, isDirectory: true)
@@ -41,7 +41,7 @@ public struct FluidAudioNemotron3Source: Nemotron3ModelSource {
         let marker = directory.appendingPathComponent(ModelNames.Nemotron3.weightsVersionFile)
         let cached = (try? String(contentsOf: marker, encoding: .utf8))?
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        if force || (manager.fileExists(atPath: directory.path) && cached != ModelNames.Nemotron3.weightsVersion) {
+        if manager.fileExists(atPath: directory.path) && cached != ModelNames.Nemotron3.weightsVersion {
             try? manager.removeItem(at: directory)
         }
         let bundlePath = "\(config.hubSubdirectory)/\(config.modelFileName)"

@@ -96,7 +96,7 @@ struct SpeakerSeparationUpdateTests {
         }
 
         func download(
-            root: URL, force: Bool, progress: @escaping @Sendable (Double, String) -> Void
+            root: URL, progress: @escaping @Sendable (Double, String) -> Void
         ) async throws {
             events.withLock { $0.append("download") }
             if let downloadError { throw downloadError }
@@ -227,7 +227,7 @@ struct SpeakerSeparationUpdateTests {
         // the update button did nothing and stayed on screen.
         let source = FakeSource()
         let manager = try Self.manager(source: source, required: [])
-        try await source.download(root: manager.locations.root, force: false, progress: { _, _ in })
+        try await source.download(root: manager.locations.root, progress: { _, _ in })
         #expect(await manager.currentState.present.bytes(for: .nemotronDiarizer) == nil)
 
         _ = try await manager.install(units: [.nemotronDiarizer])

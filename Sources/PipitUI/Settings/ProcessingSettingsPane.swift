@@ -194,7 +194,7 @@ struct ProcessingSettingsPane: View {
             // the model for this Mac and moves no bytes.
             let downloaded = min(fraction / Self.downloadShare, 1)
             availability = .downloading(
-                fraction: fraction,
+                fraction: fraction >= Self.downloadShare ? nil : fraction,
                 progress: fraction >= Self.downloadShare
                     ? "Installing"
                     : "\(Self.megabytes(Int64(Double(total) * downloaded))) of \(Self.megabytes(total))",
