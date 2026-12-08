@@ -28,8 +28,8 @@ extension MeetingApp {
         browserExtensionID: "meet"
     )
 
-    /// The desktop app is left to the generic detector, as "Call", until it has
-    /// its own prefixes here.
+    /// The desktop app's own process holds the microphone and plays the call;
+    /// its helpers capture the screen. Its detector reads the meeting window.
     public static let zoom = MeetingApp(
         provider: .zoom,
         source: .zoom,
@@ -37,6 +37,9 @@ extension MeetingApp {
         symbolName: "square.grid.2x2.fill",
         tint: .blue,
         settingsKey: "zoom",
+        desktopBundleIdentifiers: ["us.zoom.xos"],
+        desktopAudioBundlePrefixes: ["us.zoom.xos"],
+        hasOwnDesktopDetector: true,
         browserExtensionID: "zoom"
     )
 

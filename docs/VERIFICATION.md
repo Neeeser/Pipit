@@ -117,6 +117,10 @@ The following paths have been exercised outside unit tests:
   creating a meeting.
 - A real Slack Huddle was detected, recorded, and ended through the audio-only
   path while Accessibility and Screen Recording were denied.
+- A Zoom 7.2.5 desktop meeting, joined as a guest through the join preview and
+  the waiting room on macOS 26, armed capture in the waiting room, recorded from
+  the moment the guest was let in, was filed as Zoom under the meeting's name
+  with both participants, and ended within three seconds of leaving.
 - The Swift diagnostic log, report builder, Keychain secret store, and sender
   sent a synthetic failure to the production website, replayed the same body,
   looked up its receipt, and deleted it. A separate database check confirmed
@@ -217,7 +221,7 @@ The following paths have been exercised outside unit tests:
 These paths still need direct observation:
 
 - A two-hour continuous capture
-- Zoom detection and recording
+- Zoom detection and recording in the browser
 - Chrome sensor delivery through a packed extension
 - The Chrome add-on loaded unpacked in Chrome, Brave, Edge and Arc after
   Settings > Browsers > Set up the add-on, reporting a Meet call in each

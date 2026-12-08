@@ -399,13 +399,13 @@ struct MeetingSourceTests {
         #expect(MeetingsDirectoryFilter.suggestedSource(for: "in person") == .inPerson)
     }
 
-    @Test("only Slack is drawn from an installed application")
-    func onlySlackIsDrawnFromAnInstalledApplication() async throws {
+    @Test("only Slack and Zoom are drawn from an installed application")
+    func onlySlackAndZoomAreDrawnFromAnInstalledApplication() async throws {
         // FaceTime's mark is a plain video camera once its plate comes
-        // off, which is the glyph already. Zoom is not worth a mark
-        // that shows up only on the Macs that have Zoom installed.
+        // off, which is the glyph already.
         #expect(SourceMark.bundleIdentifier(for: .slackHuddle) == "com.tinyspeck.slackmacgap")
-        for source in MeetingSource.allCases where source != .slackHuddle {
+        #expect(SourceMark.bundleIdentifier(for: .zoom) == "us.zoom.xos")
+        for source in MeetingSource.allCases where source != .slackHuddle && source != .zoom {
             #expect(SourceMark.bundleIdentifier(for: source) == nil, "\(source) draws its glyph")
         }
     }
