@@ -79,6 +79,22 @@ public final class UpdateController: NSObject, SPUUpdaterDelegate {
             Log.ui.error("updater not started: \(logSafeDescription(error), privacy: .public)")
         }
         noticeLaunchAfterUpdate()
+        refreshAgentSkills()
+    }
+
+    /// Replaces the agent skill copies Pipit installed when this app ships a
+    /// different one. Runs on every launch rather than only after a Sparkle
+    /// update, because an app copied in by hand changes the skill too. Off the
+    /// main actor, since it reads and writes files in the home folder.
+    private func refreshAgentSkills() {
+        let installer = AgentsModel.appInstaller()
+        Task.detached(priority: .utility) {
+            let result = installer.refreshInstalledSkills()
+            guard !result.refreshed.isEmpty || !result.failed.isEmpty else { return }
+            Log.ui.info(
+                "agent skill refreshed: \(result.refreshed.count) updated, \(result.failed.count) failed"
+            )
+        }
     }
 
     /// The first launch under a new version is the second step of the update.

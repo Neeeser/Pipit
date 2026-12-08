@@ -418,6 +418,52 @@ struct CommandLineTests {
         #expect(try String(contentsOf: canonical.appendingPathComponent("SKILL.md"), encoding: .utf8).hasSuffix("old"))
     }
 
+    @Test("a launch refreshes Pipit's own out-of-date skill copies and leaves every other folder alone")
+    func aLaunchRefreshesPipitsOwnOutOfDateSkillCopiesAndLeavesEveryOtherFolderAlone() throws {
+        let machine = try Machine()
+        defer { machine.cleanUp() }
+        let source = try bundledSkill(in: machine)
+        let installer = installer(
+            machine, executable: "/Applications/Pipit.app/Contents/MacOS/pipit-cli", source: source)
+
+        // Nothing installed yet: a refresh installs nothing.
+        #expect(installer.refreshInstalledSkills().refreshed.isEmpty)
+        #expect(installer.skillState(.claude) == .notInstalled)
+        #expect(installer.skillState(.agents) == .notInstalled)
+
+        // Claude Code holds Pipit's copy; the other agent folder links to
+        // another installer's copy, which that installer keeps up to date.
+        try installer.installSkill(.claude)
+        let canonical = machine.home.appendingPathComponent("canonical/pipit", isDirectory: true)
+        try FileManager.default.createDirectory(at: canonical, withIntermediateDirectories: true)
+        try "---\nname: pipit\n---\nother installer".write(
+            to: canonical.appendingPathComponent("SKILL.md"), atomically: true, encoding: .utf8
+        )
+        let linked = installer.skillFolder(for: .agents)
+        try FileManager.default.createDirectory(
+            at: linked.deletingLastPathComponent(), withIntermediateDirectories: true
+        )
+        try FileManager.default.createSymbolicLink(at: linked, withDestinationURL: canonical)
+
+        // An update ships a newer skill in the app.
+        try "---\nname: pipit\n---\nnewer".write(
+            to: source.appendingPathComponent("SKILL.md"), atomically: true, encoding: .utf8
+        )
+        #expect(installer.skillState(.claude) == .updateAvailable)
+
+        let result = installer.refreshInstalledSkills()
+        #expect(result.refreshed == [.claude])
+        #expect(result.failed.isEmpty)
+        #expect(installer.skillState(.claude) == .installed)
+        #expect((try? FileManager.default.destinationOfSymbolicLink(atPath: linked.path)) == canonical.path)
+        #expect(
+            try String(contentsOf: canonical.appendingPathComponent("SKILL.md"), encoding: .utf8)
+                .hasSuffix("other installer"))
+
+        // Up to date now, so the next launch changes nothing.
+        #expect(installer.refreshInstalledSkills().refreshed.isEmpty)
+    }
+
     @Test("a stray .DS_Store does not make an installed skill look out of date")
     func aStrayDSStoreDoesNotMakeAnInstalledSkillLookOutOfDate() throws {
         let machine = try Machine()
