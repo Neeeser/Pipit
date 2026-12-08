@@ -352,7 +352,7 @@ public final class SegmentWriter: Sendable {
     ///
     /// Written here rather than compensated for when read, because this is the
     /// only place that knows both what arrived and when it should have. Doing
-    /// it here leaves `leadIn`, the mixdown, compaction and `isContiguous`
+    /// it here leaves `leadIn`, the mixdown, compaction and `firstGapHostTime`
     /// correct with no knowledge of gaps at all.
     private func fillGapIfNeeded(before hostTime: Double, file: AVAudioFile, format: AVAudioFormat) {
         let (expected, seamCeiling): (Double?, Double?) = state.withLock {

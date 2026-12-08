@@ -474,6 +474,21 @@ public struct RawSensors: Codable, Sendable, Equatable {
         }
         return moved
     }
+
+    /// The same record with nothing claimed at or after `seconds`.
+    ///
+    /// The roster and the mute readings stay: who was in the call does not
+    /// depend on where anything sits on the timeline.
+    public func ending(at seconds: Double) -> RawSensors {
+        var cut = self
+        cut.turns = turns.compactMap { turn in
+            guard turn.start < seconds else { return nil }
+            return SensorTurn(
+                start: turn.start, end: min(turn.end, seconds), participantID: turn.participantID
+            )
+        }
+        return cut
+    }
 }
 
 /// One reading of the meeting client, already placed on the meeting timeline.
@@ -729,5 +744,27 @@ public struct SensorRecorder: Sendable {
         self.builder = nil
         guard let origin = timelineOriginHostTime else { return nil }
         return raw.shifted(by: anchorMonotonic - origin)
+    }
+
+    /// The record to write for a recording whose call audio is `timeline`.
+    ///
+    /// The readings are placed with one constant host-time shift, which only
+    /// holds while the call audio runs unbroken. Missing audio splices the
+    /// track together without the gap, so every turn after it would sit late by
+    /// the gap's length and name the wrong stretch. The record ends where the
+    /// audio first broke off instead.
+    ///
+    /// Ending it rather than dropping it matters because the most common break
+    /// is the call itself ending: the call audio goes silent, capture rebinds
+    /// the tap a few seconds before the recording stops, and that restart lands
+    /// in the last segment. Dropping the record there cost those meetings every
+    /// name the client reported.
+    public mutating func finish(on timeline: RecordingTimeline) -> RawSensors? {
+        // Without an origin the readings cannot be placed, and a timeline at an
+        // unknown offset would still overlap clusters and name people wrongly.
+        let origin = timeline.timelineOriginHostTime
+        guard let raw = finish(timelineOriginHostTime: origin), let origin else { return nil }
+        guard let gap = timeline.firstGapHostTime(track: .remote) else { return raw }
+        return raw.ending(at: gap - origin)
     }
 }

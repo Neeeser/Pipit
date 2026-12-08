@@ -454,6 +454,135 @@ struct SensorShiftTests {
         #expect(recorder.finish(timelineOriginHostTime: nil) == nil)
     }
 
+    @Test("a restart as the call ends keeps the turns recorded before it")
+    func aRestartAsTheCallEndsKeepsTheTurnsRecordedBeforeIt() async throws {
+        // When a Meet call ends its audio goes silent, and capture rebinds
+        // the tap a few seconds before the recording stops. That restart
+        // lands inside the last segment, and dropping the whole record for
+        // it cost every such meeting its names. Only what came after the
+        // restart can sit at the wrong place on the timeline.
+        let timeline = recordedAudio(remoteStarts: [1_000, 1_030], restarts: [1_055])
+        var recorder = SensorRecorder(anchorMonotonic: 1_000)
+        recordSpeaking(&recorder, "A", from: 1_010, through: 1_020)
+        recordSpeaking(&recorder, "B", from: 1_040, through: 1_058)
+
+        let finished = recorder.finish(on: timeline)
+        let raw = try #require(finished)
+        #expect(raw.participants.map(\.id) == ["A", "B"])
+        #expect(raw.turns.map(\.participantID) == ["A", "B"])
+        let first = try #require(raw.turns.first)
+        #expect(abs(first.start - 10) <= 0.001 && abs(first.end - 20) <= 0.001)
+        let last = try #require(raw.turns.last)
+        #expect(abs(last.start - 40) <= 0.001)
+        #expect(abs(last.end - 55) <= 0.001, "cut at the restart, got \(last.end)")
+    }
+
+    @Test("the cut is placed on the meeting timeline, not on the call audio or the commit")
+    func theCutIsPlacedOnTheMeetingTimeline() async throws {
+        // The microphone usually starts before the call audio, and
+        // detection starts counting after the pre-roll, so the three zeros
+        // differ. The meeting timeline starts at the microphone's first
+        // frame (990): a restart at 1055 is 65 s into the meeting. The
+        // earlier of two restarts is the one that matters.
+        let timeline = recordedAudio(
+            remoteStarts: [1_000, 1_030], micStart: 990, restarts: [1_058, 1_055]
+        )
+        var recorder = SensorRecorder(anchorMonotonic: 1_005)
+        recordSpeaking(&recorder, "A", from: 1_040, through: 1_060)
+
+        let finished = recorder.finish(on: timeline)
+        let raw = try #require(finished)
+        let turn = try #require(raw.turns.first)
+        #expect(abs(turn.start - 50) <= 0.001, "got \(turn.start)")
+        #expect(abs(turn.end - 65) <= 0.001, "got \(turn.end)")
+    }
+
+    @Test("a gap between segments keeps only the turns before the segment it is in")
+    func aGapBetweenSegmentsKeepsOnlyTheTurnsBeforeTheSegmentItIsIn() async throws {
+        // The second segment's thirty seconds of audio took fifty seconds
+        // to record. The writer rotates on frames and pads a hole only up
+        // to a cap, so the missing stretch can be anywhere inside that
+        // segment, and anything placed after its first frame may sit early.
+        let timeline = recordedAudio(remoteStarts: [1_000, 1_030, 1_080])
+        var recorder = SensorRecorder(anchorMonotonic: 1_000)
+        recordSpeaking(&recorder, "A", from: 1_010, through: 1_020)
+        recordSpeaking(&recorder, "B", from: 1_040, through: 1_050)
+
+        let finished = recorder.finish(on: timeline)
+        let raw = try #require(finished)
+        #expect(raw.turns.map(\.participantID) == ["A"])
+        #expect(raw.participants.map(\.id) == ["A", "B"], "the roster does not depend on timing")
+    }
+
+    /// Meet readings saying `speaker` holds the floor, twice a second.
+    private func recordSpeaking(
+        _ recorder: inout SensorRecorder, _ speaker: String, from start: Double, through end: Double
+    ) {
+        for tick in stride(from: start, through: end, by: 0.5) {
+            recorder.record(
+                SensorReading(
+                    source: "google_meet-dom", provider: .googleMeet, at: tick,
+                    participants: [participant("A"), participant("B")], speakingID: speaker
+                ))
+        }
+    }
+
+    /// Thirty-second call-audio segments starting at the given host times, an
+    /// optional microphone segment, and remote capture restarts.
+    private func recordedAudio(
+        remoteStarts: [Double], micStart: Double? = nil, restarts: [Double] = []
+    ) -> RecordingTimeline {
+        let rate = 48_000.0
+        let frames = Int64(rate * 30)
+        var lines: [ManifestLine] = [
+            ManifestLine(
+                hostTime: 0, wallClock: Date(timeIntervalSince1970: 0),
+                event: .sessionStart(
+                    .init(
+                        meetingID: "meeting", source: .googleMeet, segmentSeconds: 30,
+                        appVersion: "1.0.0", processID: 1
+                    ))
+            )
+        ]
+        var segments = remoteStarts.enumerated().map { (track: CaptureTrack.remote, index: $0 + 1, host: $1) }
+        if let micStart { segments.append((track: .mic, index: 1, host: micStart)) }
+        for segment in segments {
+            lines.append(
+                ManifestLine(
+                    hostTime: segment.host, wallClock: Date(timeIntervalSince1970: segment.host),
+                    event: .segmentOpen(
+                        .init(
+                            track: segment.track, index: segment.index,
+                            file: String(format: "%@.%04d.caf", segment.track.segmentPrefix, segment.index),
+                            firstFrameHostTime: nil, startFrame: 0,
+                            sampleRate: rate, channelCount: 1, reason: "rotate"
+                        ))
+                ))
+            lines.append(
+                ManifestLine(
+                    hostTime: segment.host + 30, wallClock: Date(timeIntervalSince1970: segment.host + 30),
+                    event: .segmentClose(
+                        .init(
+                            track: segment.track, index: segment.index, frameCount: frames,
+                            byteCount: frames * 4, seconds: 30,
+                            firstFrameHostTime: segment.host, reason: "rotate"
+                        ))
+                ))
+        }
+        for restart in restarts {
+            lines.append(
+                ManifestLine(
+                    hostTime: restart, wallClock: Date(timeIntervalSince1970: restart),
+                    event: .captureRestart(
+                        .init(track: .remote, reason: "silent_while_producing", restartCount: 1))
+                ))
+        }
+        lines.sort { $0.hostTime < $1.hostTime }
+        return ManifestReader.timeline(
+            from: ManifestReadResult(lines: lines, hasTruncatedTail: false, unrecognisedLines: 0)
+        )
+    }
+
     @Test("no offset leaves the record untouched")
     func noOffsetLeavesTheRecordUntouched() async throws {
         let raw = RawSensors(

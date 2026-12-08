@@ -198,7 +198,7 @@ struct ManifestTests {
                 ),
             ]))
         #expect(
-            rotating.isContiguous(track: .remote),
+            rotating.firstGapHostTime(track: .remote) == nil,
             "thirty-second rotation is how every meeting is recorded"
         )
 
@@ -215,7 +215,10 @@ struct ManifestTests {
                     host: 1_050.0
                 ),
             ]))
-        #expect(!gapped.isContiguous(track: .remote))
+        #expect(
+            gapped.firstGapHostTime(track: .remote) == 1_000,
+            "the hole can be anywhere in the first segment, so only its start is known to be in place"
+        )
     }
 
     @Test("a restart inside the last segment is a gap, an earlier one is not")
@@ -250,7 +253,7 @@ struct ManifestTests {
                 ))
         }
 
-        #expect(!withRestart(at: 1_045).isContiguous(track: .remote))
+        #expect(withRestart(at: 1_045).firstGapHostTime(track: .remote) == 1_045)
         // Rebinding the tap is ordinary and usually costs no audio: it
         // happens before a track's first frame when a generic call
         // becomes a recognised one, and whenever a browser's helper
@@ -258,10 +261,10 @@ struct ManifestTests {
         // boundary shows it; treating every restart as a gap threw the
         // record away for most real meetings.
         #expect(
-            withRestart(at: 1_010).isContiguous(track: .remote),
+            withRestart(at: 1_010).firstGapHostTime(track: .remote) == nil,
             "an earlier restart the boundaries already cover"
         )
-        #expect(withRestart(at: 1_045).isContiguous(track: .mic), "the other track is unaffected")
+        #expect(withRestart(at: 1_045).firstGapHostTime(track: .mic) == nil, "the other track is unaffected")
     }
 
     @Test("meeting duration is the longer of the two tracks")

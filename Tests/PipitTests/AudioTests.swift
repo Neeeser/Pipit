@@ -314,7 +314,7 @@ struct AudioTests {
             """
         )
         #expect(
-            timeline.isContiguous(track: .mic),
+            timeline.firstGapHostTime(track: .mic) == nil,
             "and the track now reads as the unbroken run it claims to be"
         )
     }
@@ -364,7 +364,7 @@ struct AudioTests {
             plus the 2.45 s the stall cost
             """
         )
-        #expect(timeline.isContiguous(track: .mic))
+        #expect(timeline.firstGapHostTime(track: .mic) == nil)
     }
 
     @Test("one rebuild never pays for a whole reconnect wait")
