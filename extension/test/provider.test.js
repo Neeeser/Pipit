@@ -14,6 +14,9 @@ import {
   teamsParticipantFromLabel,
   teamsParticipantID,
   slackParticipantFromTile,
+  discordPersonFromLabel,
+  discordUserIDFromAvatar,
+  discordChannelIDFromHref,
   createSpeakingTracker,
   meetTileName,
   controlsFromDocuments,
@@ -692,4 +695,54 @@ test('a site reader that finds the call itself overrides the control scan', () =
   assert.equal(buildState({ ...base, inCall: true }).state, 'in_call');
   assert.equal(buildState({ ...base, inCall: false }).state, 'browsing');
   assert.equal(buildState({ ...base, controls: [{ ariaLabel: 'Leave huddle' }] }).state, 'in_call');
+});
+
+test('a Disconnect control is no call on another site', () => {
+  // Discord's reader finds its voice panel itself; a bare Disconnect button
+  // anywhere else says nothing about a call.
+  assert.equal(stateFromControls([{ ariaLabel: 'Disconnect' }]), 'browsing');
+  // A voice channel you have not joined shows who is in it and a join button.
+  assert.equal(stateFromControls([{ text: 'Join Voice' }]), 'browsing');
+});
+
+test('Discord\'s mute switch says whether you are muted by its checked state', () => {
+  // The switch keeps the label "Mute" either way and flips aria-checked.
+  assert.equal(mutedFromControls([{ ariaLabel: 'Mute', ariaChecked: 'true' }]), true);
+  assert.equal(mutedFromControls([{ ariaLabel: 'Mute', ariaChecked: 'false' }]), false);
+  assert.equal(mutedFromControls([{ ariaLabel: 'Mute' }]), false);
+});
+
+test('the controls carry a switch\'s checked state', () => {
+  const doc = {
+    querySelectorAll: () => [{
+      getAttribute: (name) => ({ 'aria-label': 'Mute', 'aria-checked': 'true' })[name] ?? null,
+      textContent: '',
+    }],
+    body: { innerText: '' },
+  };
+  assert.equal(mutedFromControls(controlsFromDocuments([doc])), true);
+});
+
+test('a Discord voice row names the person and says whether they are muted', () => {
+  assert.deepEqual(discordPersonFromLabel('Marlow Fenn, Muted'), { name: 'Marlow Fenn', muted: true });
+  assert.deepEqual(discordPersonFromLabel('Marlow Fenn, Deafened'), { name: 'Marlow Fenn', muted: true });
+  assert.deepEqual(discordPersonFromLabel('Avery Example'), { name: 'Avery Example', muted: false });
+  assert.equal(discordPersonFromLabel('  '), null);
+  assert.equal(discordPersonFromLabel(null), null);
+});
+
+test('a Discord avatar names its user only when it is the user\'s own picture', () => {
+  assert.equal(
+    discordUserIDFromAvatar('url("https://cdn.discordapp.com/avatars/100000000000000001/abc123.webp?size=48")'),
+    '100000000000000001',
+  );
+  // Default avatars are shared pictures that name nobody.
+  assert.equal(discordUserIDFromAvatar('url("https://discord.com/assets/0123456789abcdef.png")'), null);
+  assert.equal(discordUserIDFromAvatar(''), null);
+});
+
+test('a Discord channel link gives the channel', () => {
+  assert.equal(discordChannelIDFromHref('/channels/200000000000000001/200000000000000002'), '200000000000000002');
+  assert.equal(discordChannelIDFromHref('/channels/@me/200000000000000003'), '200000000000000003');
+  assert.equal(discordChannelIDFromHref('/store'), null);
 });

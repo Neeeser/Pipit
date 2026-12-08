@@ -401,14 +401,15 @@ struct MeetingSourceTests {
         #expect(MeetingsDirectoryFilter.suggestedSource(for: "in person") == .inPerson)
     }
 
-    @Test("only Slack, Zoom and Teams are drawn from an installed application")
-    func onlySlackZoomAndTeamsAreDrawnFromAnInstalledApplication() async throws {
+    @Test("only Slack, Zoom, Teams and Discord are drawn from an installed application")
+    func onlyDesktopAppsAreDrawnFromAnInstalledApplication() async throws {
         // FaceTime's mark is a plain video camera once its plate comes
         // off, which is the glyph already.
         #expect(SourceMark.bundleIdentifier(for: .slackHuddle) == "com.tinyspeck.slackmacgap")
         #expect(SourceMark.bundleIdentifier(for: .zoom) == "us.zoom.xos")
         #expect(SourceMark.bundleIdentifier(for: .teams) == "com.microsoft.teams2")
-        for source in MeetingSource.allCases where ![.slackHuddle, .zoom, .teams].contains(source) {
+        #expect(SourceMark.bundleIdentifier(for: .discord) == "com.hnc.Discord")
+        for source in MeetingSource.allCases where ![.slackHuddle, .zoom, .teams, .discord].contains(source) {
             #expect(SourceMark.bundleIdentifier(for: source) == nil, "\(source) draws its glyph")
         }
     }
@@ -416,7 +417,9 @@ struct MeetingSourceTests {
     @Test("a source with no application of its own draws its glyph")
     func aSourceWithNoApplicationOfItsOwnDrawsItsGlyph() async throws {
         await MainActor.run {
-            for source in MeetingSource.allCases where source != .slackHuddle {
+            // Only a source with no application can be asserted here: whether
+            // Zoom, Teams or Discord is installed depends on the Mac.
+            for source in MeetingSource.allCases where SourceMark.bundleIdentifier(for: source) == nil {
                 #expect(SourceMark.icon(for: source) == nil, "\(source) has no icon to read")
             }
         }

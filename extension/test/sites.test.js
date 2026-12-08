@@ -28,6 +28,13 @@ test('Slack covers its web app and nothing like it', () => {
   assert.equal(meetingIdForURL('https://app.slack.com/client/T0SYNTH01/D0SYNTH01'), null);
 });
 
+test('Discord covers its web app', () => {
+  assert.equal(providerForURL('https://discord.com/channels/200000000000000001/200000000000000002'), 'discord');
+  assert.equal(providerForURL('https://notdiscord.com/channels'), 'unknown');
+  // The voice channel you are in is not the page you are on.
+  assert.equal(meetingIdForURL('https://discord.com/channels/200000000000000001/200000000000000002'), null);
+});
+
 test('a plain site covers only its own host', () => {
   assert.equal(providerForURL('https://meet.google.com/jfp-btbt-owm'), 'meet');
   assert.equal(providerForURL('https://notmeet.google.com/jfp-btbt-owm'), 'unknown');

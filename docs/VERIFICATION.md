@@ -141,6 +141,17 @@ The following paths have been exercised outside unit tests:
   participants, and ended within five seconds of leaving. Slack draws the
   huddle in a window it opens blank and fills from the main window, so the
   add-on reads it only with `match_about_blank` in its manifest.
+- Discord's desktop app on macOS 27.2: its renderer helper
+  (`com.hnc.Discord.helper.Renderer`) took the microphone as a voice channel was
+  joined, kept it while muted and while deafened, and released it within a
+  quarter of a second of disconnecting. The window kept showing the call as
+  connected after the disconnect while another window covered it, and updated
+  once brought forward.
+- A Discord voice channel on the web in Chrome, between two accounts, one of
+  them in the desktop app: Pipit recorded it as Discord named after the voice
+  channel and server, saved both participants with their Discord IDs and the
+  local account marked, saved speaker turns, and paused within five seconds of
+  the web account disconnecting.
 - The Swift diagnostic log, report builder, Keychain secret store, and sender
   sent a synthetic failure to the production website, replayed the same body,
   looked up its receipt, and deleted it. A separate database check confirmed
@@ -256,6 +267,8 @@ These paths still need direct observation:
   play exact silence after you leave, the call audio's capture restarts in
   it, and the turns are dropped
 - Slack huddles in Firefox and Safari
+- A Discord call in the desktop app recorded by Pipit from start to end, and
+  Discord on the web in Firefox and Safari
 - Sleep, wake, screen lock, and Bluetooth device changes during capture
 - Other applications' playback level is unchanged from the moment recording starts
 - A call taken on speakers: `raw/audio/mic.cleaned.m4a` holds the local user and

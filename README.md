@@ -7,8 +7,8 @@
 [![MIT License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 Pipit is an open-source meeting recorder for macOS. It detects calls in Slack,
-Zoom, Microsoft Teams, and supported browsers, records your microphone and
-meeting audio separately, then creates an editable transcript with speaker
+Zoom, Microsoft Teams, Discord, and supported browsers, records your microphone
+and meeting audio separately, then creates an editable transcript with speaker
 labels.
 
 Transcription and speaker recognition run on your Mac by default. Pipit stores
@@ -43,7 +43,7 @@ reads. The skill is also in [`skills/pipit`](skills/pipit) for skill installers.
 
 ## Features
 
-- Detects Slack Huddles, Microsoft Teams, Google Meet, and Zoom calls
+- Detects Slack Huddles, Microsoft Teams, Google Meet, Zoom, and Discord calls
 - Records the microphone and meeting application as separate audio tracks
 - Transcribes locally with Apple SpeechAnalyzer, Parakeet, or Cohere Transcribe 2,
   word for word or without ums and repeated words

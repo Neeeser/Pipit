@@ -16,7 +16,7 @@ public enum SourceMark {
     /// The application a source is recorded from: the first desktop bundle
     /// identifier of its app's definition.
     ///
-    /// Slack, Zoom and Teams have one. FaceTime's mark is a plain video camera once
+    /// Slack, Zoom, Teams and Discord have one. FaceTime's mark is a plain video camera once
     /// its plate comes off, which is the glyph already. Google Meet runs in a
     /// browser and has no application at all, and drawing the browser's icon
     /// would put a Firefox mark on a row that means Meet.

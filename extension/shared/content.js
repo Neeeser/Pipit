@@ -10,6 +10,7 @@
 /* global controlsFromDocuments, pageTextFromDocuments */
 /* global zoomParticipantFromLabel, createSpeakingTracker */
 /* global teamsParticipantFromLabel, teamsParticipantID, slackParticipantFromTile */
+/* global discordPersonFromLabel, discordUserIDFromAvatar, discordChannelIDFromHref */
 
 const api = globalThis.browser ?? globalThis.chrome;
 const POLL_MS = 500;
@@ -199,7 +200,74 @@ function readSlackTiles() {
   return tiles;
 }
 
-// Teams and Slack say who is talking, so their tiles name the speaker
+// Discord's voice panel, at the foot of the channel list, holds the call you
+// are in: a Disconnect button and a link to its voice channel, which reads
+// "Channel / Server". The panel stays while you open other channels, unlike
+// the tab title and the call view, which follow whatever is open.
+function discordVoicePanelLink() {
+  for (const button of document.querySelectorAll('section button[aria-label="Disconnect"]')) {
+    const section = button.closest('section');
+    for (let node = button.parentElement; node && node !== section; node = node.parentElement) {
+      const link = node.querySelector('a[href^="/channels/"]');
+      if (link) return link;
+    }
+  }
+  return null;
+}
+
+function readDiscordTiles() {
+  // Each person in the call has a row under the voice channel in the channel
+  // list, labelled with their display name and their state, and the row
+  // marks whoever is talking with a class Discord names after it
+  // (usernameSpeaking_ plus a build suffix). Only the call view's tiles carry
+  // a Discord user ID, in data-selenium-video-tile, with the display name on
+  // the tile's picture, so a row takes its ID from the tile of the same name,
+  // or from a picture the person uploaded, whose address names their account.
+  // A row with neither, someone on a default picture while the call view is
+  // closed, has no ID and is left out of that reading.
+  const link = discordVoicePanelLink();
+  const channel = link && discordChannelIDFromHref(link.getAttribute('href'));
+  if (!channel) return [];
+  const panelLines = (link.closest('section')?.innerText || '').split('\n').map((line) => line.trim());
+  const idsByName = new Map();
+  const selfIDs = new Set();
+  // The call view shows tiles only for the voice channel it is open on.
+  if (location.pathname.endsWith(`/${channel}`)) {
+    for (const tile of document.querySelectorAll('[data-selenium-video-tile]')) {
+      const id = tile.getAttribute('data-selenium-video-tile');
+      const name = tile.querySelector('[class*="avatarWrapper_"][aria-label]')?.getAttribute('aria-label');
+      if (!id || !name) continue;
+      // Two people can share a display name. A name shown on two tiles names
+      // neither, and those rows fall back to their pictures' addresses.
+      const key = name.trim();
+      idsByName.set(key, idsByName.has(key) && idsByName.get(key) !== id ? null : id);
+      // The tile's own label carries the username, which the panel at the
+      // foot of the list shows for the account signed in.
+      const username = (tile.querySelector('[aria-label^="Call tile, "]')?.getAttribute('aria-label') || '')
+        .slice('Call tile, '.length).trim();
+      if (username && panelLines.includes(username)) selfIDs.add(id);
+    }
+  }
+  const item = document.querySelector(`[data-list-item-id="channels___${channel}"]`)?.closest('li');
+  const tiles = [];
+  for (const row of item ? item.querySelectorAll('[class*="voiceUser_"]') : []) {
+    const person = discordPersonFromLabel(row.querySelector('[role="button"][aria-label]')?.getAttribute('aria-label'));
+    if (!person) continue;
+    const avatar = row.querySelector('[class*="avatar"]');
+    const id = idsByName.get(person.name) || discordUserIDFromAvatar(avatar && avatar.style.backgroundImage);
+    if (!id || tiles.some((tile) => tile.id === id)) continue;
+    tiles.push({
+      id,
+      name: person.name,
+      muted: person.muted,
+      isSelf: selfIDs.has(id),
+      isSpeaking: !!row.querySelector('[class*="usernameSpeaking_"]'),
+    });
+  }
+  return tiles;
+}
+
+// Teams, Slack and Discord say who is talking, so their tiles name the speaker
 // directly. Guessing from a meter, as for Meet, would drop someone who talks
 // without a pause: the flag does not change while they do.
 function flaggedSpeaker(tiles) {
@@ -234,6 +302,16 @@ const SITE_READERS = {
     ),
     pageText: false,
   },
+  // Named by the voice panel's channel and server rather than the tab, whose
+  // title is whichever channel is open, and in a call while that panel is.
+  discord: {
+    documents: () => [document],
+    tiles: readDiscordTiles,
+    speaker: flaggedSpeaker,
+    title: () => discordVoicePanelLink()?.textContent.trim() || null,
+    inCall: () => !!discordVoicePanelLink(),
+    pageText: false,
+  },
 };
 
 function readTiles(reader) {
@@ -258,6 +336,17 @@ function readInCall(reader) {
   }
 }
 
+// The name the tab reports. A site's own reader throwing costs the name, not
+// the tick, the same as for its tiles.
+function readTitle(reader) {
+  if (!reader.title) return document.title;
+  try {
+    return reader.title();
+  } catch {
+    return null;
+  }
+}
+
 let previous = null;
 let lastSentAt = 0;
 const speaking = createSpeakingTracker();
@@ -271,7 +360,7 @@ function tick() {
   const tiles = readTiles(reader);
   const snapshot = buildState({
     href: location.href,
-    title: document.title,
+    title: readTitle(reader),
     controls: controlsFromDocuments(documents),
     pageText: reader.pageText === false ? '' : pageTextFromDocuments(documents),
     tabId: null,

@@ -2,7 +2,7 @@ import Foundation
 
 extension MeetingApp {
     /// Every app Pipit has a definition for, in the order Settings lists them.
-    public static let all: [MeetingApp] = [.slack, .googleMeet, .zoom, .teams, .faceTime]
+    public static let all: [MeetingApp] = [.slack, .googleMeet, .zoom, .teams, .discord, .faceTime]
 
     /// The desktop app's detector reads the huddle from accessibility, and the
     /// browser add-on reads Slack on the web.
@@ -63,6 +63,26 @@ extension MeetingApp {
         desktopAudioBundlePrefixes: ["com.microsoft.teams2", "com.microsoft.teams"],
         hasOwnDesktopDetector: true,
         browserExtensionID: "teams"
+    )
+
+    /// Found by the generic microphone detector, filed as Discord and recorded
+    /// under its own policy. Discord's renderer helper holds the microphone
+    /// exactly while you are in a voice channel or a call, muted and deafened
+    /// included, and lets go as you leave, so holding it is the call. There is
+    /// no window reader: the window shows whichever channel is open rather
+    /// than the call, and its contents stop updating while another window
+    /// covers it. The browser add-on reads Discord on the web.
+    public static let discord = MeetingApp(
+        provider: .discord,
+        source: .discord,
+        name: "Discord",
+        symbolName: "gamecontroller.fill",
+        tint: .pink,
+        settingsKey: "discord",
+        // The stable app, then its PTB and Canary test builds.
+        desktopBundleIdentifiers: ["com.hnc.Discord", "com.hnc.DiscordPTB", "com.hnc.DiscordCanary"],
+        desktopAudioBundlePrefixes: ["com.hnc.Discord", "com.hnc.DiscordPTB", "com.hnc.DiscordCanary"],
+        browserExtensionID: "discord"
     )
 
     /// Not detected yet: a FaceTime call is found by the generic detector, as

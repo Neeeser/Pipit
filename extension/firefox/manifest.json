@@ -16,7 +16,8 @@
     "https://teams.microsoft.com/*",
     "https://teams.live.com/*",
     "https://teams.cloud.microsoft/*",
-    "https://app.slack.com/*"
+    "https://app.slack.com/*",
+    "https://discord.com/*"
   ],
   "background": {
     "scripts": [
@@ -31,7 +32,8 @@
         "https://teams.microsoft.com/*",
         "https://teams.live.com/*",
         "https://teams.cloud.microsoft/*",
-        "https://app.slack.com/*"
+        "https://app.slack.com/*",
+        "https://discord.com/*"
       ],
       "js": [
         "shared/provider.js",

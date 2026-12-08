@@ -49,10 +49,11 @@ struct MeetingAppTests {
         #expect(MeetingSource.zoom.displayName == "Zoom")
         #expect(MeetingSource.faceTime.displayName == "FaceTime")
         #expect(MeetingSource.teams.displayName == "Microsoft Teams")
+        #expect(MeetingSource.discord.displayName == "Discord")
         #expect(MeetingSource.genericCall.displayName == "Call")
         #expect(MeetingProvider.slack.displayName == "Slack Huddle")
         #expect(MeetingProvider.unknown.displayName == "Call")
-        #expect(MeetingApp.all.map(\.settingsKey) == ["slack", "googleMeet", "zoom", "teams", "faceTime"])
+        #expect(MeetingApp.all.map(\.settingsKey) == ["slack", "googleMeet", "zoom", "teams", "discord", "faceTime"])
     }
 
     /// The add-on and the app are two halves of one list: a provider the
@@ -79,6 +80,7 @@ struct MeetingAppTests {
         #expect(provider("zoom") == .zoom)
         #expect(provider("teams") == .teams)
         #expect(provider("slack") == .slack)
+        #expect(provider("discord") == .discord)
         #expect(provider("somewhere") == .unknown)
     }
 }
@@ -106,6 +108,7 @@ struct ProviderPoliciesTests {
         #expect(policies[.unknown].autoStart == .never)
         // An app added since the file was written starts on its own default.
         #expect(policies[.teams] == MeetingApp.teams.defaultPolicy)
+        #expect(policies[.discord] == MeetingApp.discord.defaultPolicy)
         #expect(policies.detectionPaused)
     }
 
@@ -115,7 +118,7 @@ struct ProviderPoliciesTests {
         let object = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
         #expect(
             Set(object.keys) == [
-                "slack", "googleMeet", "zoom", "teams", "faceTime", "unknownCalls", "detectionPaused",
+                "slack", "googleMeet", "zoom", "teams", "discord", "faceTime", "unknownCalls", "detectionPaused",
             ]
         )
     }
@@ -204,9 +207,45 @@ struct GenericCallDetectorMeetingAppTests {
         #expect(MeetingApp.owning(bundleIdentifier: "us.zoomify.app", in: [Self.zoomDesktop]) == nil)
     }
 
-    @Test("no shipped app is filed this way yet, so every call here is still a Call")
-    func shippedAppsLeaveTheFallbackAlone() {
-        let apps = GenericCallDetector().apps
-        #expect(apps.allSatisfy { $0.desktopAudioBundlePrefixes.isEmpty })
+    /// Discord's renderer helper holds the microphone exactly while the person
+    /// is in a voice channel or a call, and lets go as they leave.
+    @Test("a Discord voice call is filed as Discord and ends when its helper lets go")
+    func discordHelperIsADiscordCall() {
+        var detector = GenericCallDetector()
+        let renderer = [Self.holding("com.hnc.Discord.helper.Renderer", pid: 7)]
+        var now = 0.0
+        while now <= 8 {
+            _ = detector.update(states: renderer, at: now)
+            now += 0.5
+        }
+        let evidence = detector.currentEvidence()
+        #expect(evidence.count == 1)
+        #expect(evidence.first?.provider == .discord)
+        #expect(evidence.first?.confidence == .confirmed)
+        #expect(evidence.first?.applicationBundleID == "com.hnc.Discord")
+        #expect(evidence.first?.audioBundlePrefixes == MeetingApp.discord.desktopAudioBundlePrefixes)
+
+        var ended: [GenericCallDetector.Event] = []
+        while now <= 16 {
+            ended += detector.update(states: [], at: now)
+            now += 0.5
+        }
+        #expect(ended == [.callEnded(bundleIdentifier: "com.hnc.Discord.helper.Renderer")])
+        #expect(detector.currentEvidence().isEmpty)
+    }
+
+    /// Discord's test builds are separate apps whose identifiers start with
+    /// the stable one's but not at a dot.
+    @Test("Discord's PTB and Canary builds are Discord")
+    func discordTestBuilds() {
+        #expect(MeetingApp.owning(bundleIdentifier: "com.hnc.DiscordPTB.helper.Renderer")?.provider == .discord)
+        #expect(MeetingApp.owning(bundleIdentifier: "com.hnc.DiscordCanary.helper.Renderer")?.provider == .discord)
+        #expect(MeetingApp.discord.desktopBundleIdentifiers.first == "com.hnc.Discord")
+    }
+
+    @Test("Discord is the one shipped app the fallback files by its processes")
+    func fallbackFilesOnlyDiscord() {
+        let filed = GenericCallDetector().apps.filter { !$0.desktopAudioBundlePrefixes.isEmpty }
+        #expect(filed.map(\.provider) == [.discord])
     }
 }

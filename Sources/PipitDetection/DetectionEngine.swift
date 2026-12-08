@@ -673,7 +673,26 @@ public final class DetectionEngine: @unchecked Sendable {
                 }
             // The events drive the detector's own state machine; the evidence is
             // what the session acts on.
-            _ = genericDetector.update(states: unknownStates, at: now)
+            for event in genericDetector.update(states: unknownStates, at: now) {
+                // An app found by the microphone alone: the log is the only
+                // record of what promoted it, which is what tells a microphone
+                // test from a call afterwards.
+                switch event {
+                case .callLikely(let candidate):
+                    Log.detection.notice(
+                        """
+                        generic call likely app=\(candidate.bundleIdentifier, privacy: .public) \
+                        held=\(candidate.heldForSeconds, format: .fixed(precision: 1), privacy: .public) \
+                        twoWay=\(candidate.hasTwoWayAudio, privacy: .public) \
+                        preapproved=\(candidate.isPreapproved, privacy: .public)
+                        """
+                    )
+                case .callEnded(let bundleIdentifier):
+                    Log.detection.notice("generic call ended app=\(bundleIdentifier, privacy: .public)")
+                case .none:
+                    break
+                }
+            }
             evidence.append(contentsOf: genericDetector.currentEvidence())
         }
 

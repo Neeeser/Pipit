@@ -57,6 +57,7 @@ struct DiagnosticSnapshotTests {
             "preRollSeconds", "meetingEndGraceSeconds", "meetingReconnectWindowSeconds", "alwaysRecordAppCount",
             "neverRecordAppCount", "detectionPaused", "slackAutoStart", "slackAutoStop", "googleMeetAutoStart",
             "googleMeetAutoStop", "zoomAutoStart", "zoomAutoStop", "teamsAutoStart", "teamsAutoStop",
+            "discordAutoStart", "discordAutoStop",
             "faceTimeAutoStart", "faceTimeAutoStop",
             "unknownCallsAutoStart", "unknownCallsAutoStop", "storageRoot", "storageVolume", "firefoxProfileAccess",
             "firefoxSensorHasConnected",
