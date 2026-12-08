@@ -83,12 +83,9 @@ struct SpeakerSeparationRecoveryTests {
     private struct Failure: Error {}
 
     private static func manager(
-        root: URL, source: GatedSource, preparing: LockedBox<[Bool]> = LockedBox([])
+        root: URL, source: GatedSource
     ) -> LocalModelManager {
-        LocalModelManager(
-            applicationSupport: root, required: [], nemotron: source,
-            onPreparationChange: { value in preparing.withLock { $0.append(value) } }
-        )
+        LocalModelManager(applicationSupport: root, required: [], nemotron: source)
     }
 
     private static func waitUntil(_ condition: @Sendable () -> Bool) async throws {
@@ -119,13 +116,11 @@ struct SpeakerSeparationRecoveryTests {
         #expect(!LocalModelManager.nemotron3CompileFinished(directory: Self.directory(root)))
 
         let second = GatedSource()
-        let preparing = LockedBox<[Bool]>([])
-        let after = Self.manager(root: root, source: second, preparing: preparing)
+        let after = Self.manager(root: root, source: second)
         await after.resumeNemotronPreparation()
         await after.waitForNemotronPreparation()
 
         #expect(second.count == (download: 0, prepare: 1))
-        #expect(preparing.withLock { $0 } == [true, false], "the row shows its bar after a relaunch")
         #expect(LocalModelManager.nemotron3CompileFinished(directory: Self.directory(root)))
     }
 

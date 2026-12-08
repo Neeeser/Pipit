@@ -123,27 +123,21 @@ struct SpeakerSeparationUpdateTests {
     private struct CompileFailure: Error {}
 
     private static func manager(
-        source: FakeSource, required: Set<LocalModelUnit> = [.nemotronDiarizer],
-        preparing: LockedBox<[Bool]> = LockedBox([])
+        source: FakeSource, required: Set<LocalModelUnit> = [.nemotronDiarizer]
     ) throws -> LocalModelManager {
         let root = try TestPaths.makeTemporaryDirectory()
-        return LocalModelManager(
-            applicationSupport: root, required: required, nemotron: source,
-            onPreparationChange: { value in preparing.withLock { $0.append(value) } }
-        )
+        return LocalModelManager(applicationSupport: root, required: required, nemotron: source)
     }
 
     @Test("an install that includes Nemotron downloads it, then compiles it in the background")
     func anInstallThatIncludesNemotronDownloadsItThenCompilesItInTheBackground() async throws {
         let source = FakeSource()
-        let preparing = LockedBox<[Bool]>([])
-        let manager = try Self.manager(source: source, preparing: preparing)
+        let manager = try Self.manager(source: source)
 
         _ = try await manager.install(units: [.nemotronDiarizer])
         await manager.waitForNemotronPreparation()
 
         #expect(source.events.withLock { $0 } == ["download", "prepare"])
-        #expect(preparing.withLock { $0 } == [true, false])
     }
 
     @Test("the update installs and compiles Nemotron without making it required")

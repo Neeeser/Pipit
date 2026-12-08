@@ -86,8 +86,10 @@ struct ModelChoiceRow: View {
             Button("Download \(size)", action: start)
                 .controlSize(.small)
                 .disabled(!isEnabled)
+                .accessibilityLabel("Download \(title), \(size)")
         case .downloading(_, _, let cancel):
             Button("Cancel", action: cancel).controlSize(.small)
+                .accessibilityLabel("Cancel downloading \(title)")
         }
     }
 }
@@ -114,11 +116,10 @@ extension LocalTranscriptionModel {
         case .parakeet: "Fast. 25 languages"
         case .cohere2Nano: "More accurate. 14 languages"
         case .cohere2: "Most accurate. 14 languages"
-        // Shown only on installs that already have it selected.
+        // The rest are shown only on a Mac that has them installed or chosen.
         case .cohere: "Slower and larger than Parakeet"
         case .whisper: "Previous engine"
-        // Never shown: not offered. Here because the switch is exhaustive.
-        case .parakeetUltra, .canary: "Not offered"
+        case .parakeetUltra, .canary: "Benchmark model"
         }
     }
 }

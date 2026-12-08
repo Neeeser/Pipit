@@ -20,8 +20,11 @@ struct ProcessingSettingsPane: View {
                 switch runtime.settings.processing.transcription {
                 case .local:
                     ForEach(
-                        LocalTranscriptionModel.pickerRows(
-                            selected: runtime.settings.processing.localTranscriptionModel),
+                        LocalTranscriptionModel.settingsRows(
+                            selected: runtime.settings.processing.localTranscriptionModel,
+                            installed: Set(
+                                LocalModelUnit.allCases.filter { runtime.localModelState.present.bytes(for: $0) != nil }
+                            )),
                         id: \.rawValue
                     ) { engine in
                         localRow(engine)
@@ -114,7 +117,7 @@ struct ProcessingSettingsPane: View {
         ForEach(AIModelSettings.transcriptionChoices, id: \.self) { choice in
             ModelChoiceRow(
                 title: choice, caption: Self.cloudCaption(choice), isSelected: current == choice,
-                availability: .ready(), select: { chooseCloudModel(choice) })
+                availability: .ready(size: cloudDownload(choice)), select: { chooseCloudModel(choice) })
         }
         ModelChoiceRow(
             title: "Custom", isSelected: !isPreset, availability: .ready(),
@@ -159,10 +162,23 @@ struct ProcessingSettingsPane: View {
     private static func cloudCaption(_ identifier: String) -> String? {
         switch identifier {
         case "gpt-4o-transcribe-diarize": "Includes speakers"
-        case "gpt-transcribe": "Takes vocabulary hints. Needs a 600 MB download."
+        case "gpt-transcribe": "Takes vocabulary hints"
         default: nil
         }
     }
+
+    /// What choosing a cloud model downloads to this Mac, if anything: a model
+    /// that returns text alone needs the timing aligner.
+    private func cloudDownload(_ identifier: String) -> String? {
+        guard AIModelSettings.transcriptionTiming(for: identifier) == .text,
+            runtime.localModelState.present.bytes(for: .ctcAligner) == nil
+        else { return nil }
+        return "Downloads \(Self.megabytes(LocalModelUnit.ctcAligner.approximateBytes))"
+    }
+
+    /// The share of an install's progress that is the download; see
+    /// `LocalModelManager.installUnit`.
+    private static let downloadShare = 0.9
 
     /// An on-device engine: a choice once its model is on this Mac, a
     /// download until then, and the download's progress while it runs.
@@ -174,18 +190,30 @@ struct ProcessingSettingsPane: View {
             let fraction: Double =
                 if case .downloading(let fraction, _, _) = runtime.localModelState { fraction } else { 0 }
             let total = missing.reduce(Int64(0)) { $0 + $1.approximateBytes }
+            // The last tenth of an install is the first load, which compiles
+            // the model for this Mac and moves no bytes.
+            let downloaded = min(fraction / Self.downloadShare, 1)
             availability = .downloading(
                 fraction: fraction,
-                progress: "\(Self.megabytes(Int64(Double(total) * fraction))) of \(Self.megabytes(total))",
+                progress: fraction >= Self.downloadShare
+                    ? "Installing"
+                    : "\(Self.megabytes(Int64(Double(total) * downloaded))) of \(Self.megabytes(total))",
                 cancel: { Task { await runtime.cancelTranscriptionDownload() } })
         } else if missing.isEmpty {
             let bytes = engine.downloadUnits.reduce(Int64(0)) { $0 + (present.bytes(for: $1) ?? 0) }
+            // Deleting the engine in use needs something to fall back to;
+            // without one (before macOS 26, nothing else installed) the next
+            // meeting would only download it again.
+            let isSelected = runtime.settings.processing.localTranscriptionModel == engine
+            let others = Set(present.units).subtracting(engine.modelUnit.map { [$0] } ?? [])
+            let canDelete =
+                !isSelected || LocalTranscriptionModel.fallback(for: engine, installed: others) != nil
             availability =
                 engine.downloadUnits.isEmpty
                 ? .ready()
                 : .ready(
                     size: Self.megabytes(bytes),
-                    delete: { Task { await runtime.deleteTranscriptionModel(engine) } })
+                    delete: canDelete ? { Task { await runtime.deleteTranscriptionModel(engine) } } : nil)
         } else {
             availability = .needsDownload(
                 size: Self.megabytes(missing.reduce(Int64(0)) { $0 + $1.approximateBytes }),

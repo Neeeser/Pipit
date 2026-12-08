@@ -247,7 +247,6 @@ extension LocalModelManager {
         else { return }
         nemotronPreparationGeneration &+= 1
         let generation = nemotronPreparationGeneration
-        onPreparationChange(true)
         let modelLease = lease()
         let source = nemotron
         let root = locations.root
@@ -283,17 +282,15 @@ extension LocalModelManager {
         }
         guard nemotronPreparationGeneration == generation else { return }
         nemotronPreparation = nil
-        onPreparationChange(false)
     }
 
-    /// Stops the running preparation and drops its flag at once. The Core ML
+    /// Stops the running preparation. The Core ML
     /// load inside it cannot be interrupted, so the task itself ends when that
     /// load returns, and cleans up after itself then.
     func cancelNemotronPreparation() {
         guard let running = nemotronPreparation, !running.isCancelled else { return }
         running.cancel()
         nemotronPreparationGeneration &+= 1
-        onPreparationChange(false)
     }
 
     /// Returns when the background preparation, if one is running, has ended.

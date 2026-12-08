@@ -178,7 +178,7 @@ struct ModelsStep: View {
                     ForEach(LocalTranscriptionModel.pickerRows(selected: model.localModel), id: \.rawValue) { engine in
                         ModelChoiceRow(
                             title: engine.title, caption: engine.summary, isSelected: model.localModel == engine,
-                            availability: .ready(size: Self.downloadSize(engine)),
+                            availability: .ready(size: size(engine)),
                             select: { Task { await model.chooseLocalModel(engine) } })
                     }
                 }
@@ -200,8 +200,11 @@ struct ModelsStep: View {
         }
     }
 
-    private static func downloadSize(_ engine: LocalTranscriptionModel) -> String? {
-        let bytes = engine.downloadUnits.reduce(Int64(0)) { $0 + $1.approximateBytes }
+    /// What the engine takes on this Mac: its size on disk once installed,
+    /// what it would download until then.
+    private func size(_ engine: LocalTranscriptionModel) -> String? {
+        let present = runtime.localModelState.present
+        let bytes = engine.downloadUnits.reduce(Int64(0)) { $0 + (present.bytes(for: $1) ?? $1.approximateBytes) }
         return bytes > 0 ? ProcessingSettingsPane.megabytes(bytes) : nil
     }
 

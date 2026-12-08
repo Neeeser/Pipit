@@ -644,10 +644,15 @@ public final class PipitRuntime {
             await ensureLocalUserIdentity()
             await backfillLocalUserOccurrences()
             await refreshLocalModelState()
-            fallBackFromMissingTranscriptionModel()
-            Task { await installSpeakerSeparationAfterUpdate() }
+            // Not during setup: picking an engine there is the consent for its
+            // download, and a relaunch before it finishes must keep the pick.
+            if settings.hasCompletedOnboarding { fallBackFromMissingTranscriptionModel() }
+            Task {
+                await installSpeakerSeparationAfterUpdate()
+                await updateOutdatedModels()
+            }
             // A compile the app quit during is started again, so the first
-            // meeting does not wait on it and the row shows its bar.
+            // meeting does not wait on it.
             await models?.resumeNemotronPreparation()
             await consolidateVoiceTwins()
             await pruneVoiceMemory()

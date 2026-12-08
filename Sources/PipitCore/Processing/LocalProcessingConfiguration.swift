@@ -339,6 +339,21 @@ public enum LocalTranscriptionModel: String, Codable, CaseIterable, Sendable {
         offered.contains(selected) ? offered : offered + [selected]
     }
 
+    /// What the Settings list shows: the offered engines, then any other
+    /// engine whose model is still on this Mac, then the selected one. An
+    /// installed engine keeps its row after it leaves the offered list, so it
+    /// can still be chosen or deleted.
+    public static func settingsRows(
+        selected: LocalTranscriptionModel, installed: Set<LocalModelUnit>,
+        offered: [LocalTranscriptionModel] = offered
+    ) -> [LocalTranscriptionModel] {
+        var rows = offered
+        for model in allCases where !rows.contains(model) {
+            if model == selected || model.modelUnit.map(installed.contains) == true { rows.append(model) }
+        }
+        return rows
+    }
+
     /// What this engine downloads beyond the units every configuration has.
     /// Empty for Apple Speech, whose assets the system owns.
     public var downloadUnits: Set<LocalModelUnit> {

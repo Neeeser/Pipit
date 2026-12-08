@@ -227,20 +227,23 @@ extension PipitRuntime {
         let chosenAtStart = settings.processing.localTranscriptionModel
         transcriptionDownload = model
         transcriptionDownloadFailed = nil
-        defer { transcriptionDownload = nil }
         do {
             _ = try await models.install(units: model.downloadUnits)
-        } catch is CancellationError {
+        } catch  where LocalModelError.isCancellation(error) {
             // Cancel deletes what was fetched; that is not a failure to show.
         } catch {
             Log.app.error("model download failed: \(logSafeDescription(error), privacy: .public)")
             transcriptionDownloadFailed = model
         }
+        transcriptionDownload = nil
         await refreshLocalModelState()
         let installed = model.downloadUnits.allSatisfy { localModelState.present.bytes(for: $0) != nil }
         if installed, settings.processing.localTranscriptionModel == chosenAtStart {
             applyLocalTranscriptionModel(model)
         }
+        // The chosen engine may have gone while this ran and the fallback
+        // waited on it.
+        fallBackFromMissingTranscriptionModel()
     }
 
     /// Stops the running transcription model download and removes what it
@@ -255,14 +258,18 @@ extension PipitRuntime {
     public func deleteTranscriptionModel(_ model: LocalTranscriptionModel) async {
         guard let unit = model.modelUnit else { return }
         await removeLocalModel(unit)
-        fallBackFromMissingTranscriptionModel()
+        fallBackFromMissingTranscriptionModel(evenWhileBusy: true)
     }
 
     /// Switches away from an on-device engine whose model is not on disk,
     /// such as one deleted outside Pipit or a download the app quit during.
-    public func fallBackFromMissingTranscriptionModel() {
-        guard settings.processing.usesLocalTranscription, transcriptionDownload == nil,
-            !localModelState.isBusy
+    ///
+    /// Waits while a download runs, which may be fetching the chosen engine,
+    /// unless `evenWhileBusy`: a Delete removed the chosen engine itself, so
+    /// nothing running can bring it back.
+    public func fallBackFromMissingTranscriptionModel(evenWhileBusy: Bool = false) {
+        guard settings.processing.usesLocalTranscription,
+            evenWhileBusy || (transcriptionDownload == nil && !localModelState.isBusy)
         else { return }
         let installed = Set(LocalModelUnit.allCases.filter { localModelState.present.bytes(for: $0) != nil })
         guard
@@ -309,6 +316,19 @@ extension PipitRuntime {
             _ = try await models.install(units: missing)
         } catch {
             Log.app.error("speaker separation install failed: \(logSafeDescription(error), privacy: .public)")
+        }
+        await refreshLocalModelState()
+    }
+
+    /// Refetches the models an older build pinned to other files. At launch,
+    /// in the background: Settings has no button for it, and meetings keep
+    /// using the copy on disk until the new one is in place.
+    func updateOutdatedModels() async {
+        guard let models else { return }
+        do {
+            try await models.updateOutdated()
+        } catch {
+            Log.app.error("model update failed: \(logSafeDescription(error), privacy: .public)")
         }
         await refreshLocalModelState()
     }

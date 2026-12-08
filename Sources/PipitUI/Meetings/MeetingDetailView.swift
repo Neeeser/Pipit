@@ -589,11 +589,11 @@ public struct MeetingDetailView: View {
         }
         .disabled(!detail.localModelsReady)
         Divider()
-        Text(
-            detail.localModelsReady
-                ? "Clears speaker names. Keeps line corrections."
-                : "Download the speech models in Settings first."
-        )
+        if detail.localModelsReady {
+            Text("Clears speaker names. Keeps line corrections.")
+        } else {
+            Button("Download Speaker Models") { detail.downloadLocalModels() }
+        }
     }
 
     // MARK: - content

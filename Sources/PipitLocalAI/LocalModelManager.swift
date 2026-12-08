@@ -49,7 +49,6 @@ public actor LocalModelManager {
     /// a 60-minute meeting.
     private var prepared: (key: String, value: PreparedDiarization, source: DiskBackedAudioSampleSource)?
     private let onStateChange: @Sendable (LocalModelState) -> Void
-    let onPreparationChange: @Sendable (Bool) -> Void
     let nemotron: any Nemotron3ModelSource
     /// The background Core ML compile of Nemotron 3 that follows its install.
     var nemotronPreparation: Task<Void, Never>?
@@ -60,6 +59,17 @@ public actor LocalModelManager {
     /// arrives on unordered tasks, so a late tick must not move the bar back.
     private var highestProgress = 0.0
     private let diagnostics: DiagnosticLog
+    /// Fetches a unit's files in place of the real download, so tests can
+    /// install, fail and cancel without the network. Nil in the application.
+    var unitFetchOverride:
+        (@Sendable (LocalModelUnit, URL, @escaping @Sendable (Double, String) -> Void) async throws -> Void)?
+
+    func setUnitFetchOverride(
+        _ fetch: (@Sendable (LocalModelUnit, URL, @escaping @Sendable (Double, String) -> Void) async throws -> Void)?
+    ) {
+        unitFetchOverride = fetch
+    }
+
     /// Counts the work using the loaded models and releases them after they
     /// have sat unused; see `ModelUseTracker`.
     nonisolated let useTracker: ModelUseTracker
@@ -69,13 +79,11 @@ public actor LocalModelManager {
         required: Set<LocalModelUnit> = [.whisper, .diarizer],
         diagnostics: DiagnosticLog = .disabled,
         nemotron: any Nemotron3ModelSource = FluidAudioNemotron3Source(),
-        onStateChange: @escaping @Sendable (LocalModelState) -> Void = { _ in },
-        onPreparationChange: @escaping @Sendable (Bool) -> Void = { _ in }
+        onStateChange: @escaping @Sendable (LocalModelState) -> Void = { _ in }
     ) {
         self.init(
             applicationSupport: applicationSupport, required: required, diagnostics: diagnostics,
-            useTracker: ModelUseTracker(), nemotron: nemotron, onStateChange: onStateChange,
-            onPreparationChange: onPreparationChange
+            useTracker: ModelUseTracker(), nemotron: nemotron, onStateChange: onStateChange
         )
     }
 
@@ -85,12 +93,10 @@ public actor LocalModelManager {
         diagnostics: DiagnosticLog = .disabled,
         useTracker: ModelUseTracker,
         nemotron: any Nemotron3ModelSource = FluidAudioNemotron3Source(),
-        onStateChange: @escaping @Sendable (LocalModelState) -> Void = { _ in },
-        onPreparationChange: @escaping @Sendable (Bool) -> Void = { _ in }
+        onStateChange: @escaping @Sendable (LocalModelState) -> Void = { _ in }
     ) {
         self.useTracker = useTracker
         self.nemotron = nemotron
-        self.onPreparationChange = onPreparationChange
         let locations = LocalModelLocations(applicationSupport: applicationSupport)
         self.locations = locations
         self.diagnostics = diagnostics
@@ -352,7 +358,8 @@ public actor LocalModelManager {
             // discard the two that installed. A cancellation is a delete,
             // though, and restoring the receipts it just cleared would leave
             // units.json claiming deleted models are installed.
-            if !(error is CancellationError) {
+            let cancelled = LocalModelError.isCancellation(error)
+            if !cancelled {
                 receipts = fallback.merging(receipts) { _, new in new }
                 try? receiptStore.write(receipts)
             }
@@ -362,8 +369,9 @@ public actor LocalModelManager {
             // Published last, and after the slot is released, so nothing
             // recomputes a plain state over the reason the user needs to see.
             if installGeneration == generation { installTask = nil }
-            publish(usable.isUsable ? usable : .failed(message, present: present))
-            throw error
+            publish(usable.isUsable || cancelled ? usable : .failed(message, present: present))
+            // One kind of cancel for every caller, whichever layer stopped.
+            throw cancelled ? CancellationError() : error
         }
     }
 
@@ -380,6 +388,14 @@ public actor LocalModelManager {
         let directory = locations.directory(for: unit)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         var detail: String?
+
+        if let fetch = unitFetchOverride {
+            try await fetch(unit, directory, progress)
+            receipts[unit] = LocalUnitReceipt(
+                revision: LocalSpeechStack.revision(for: unit),
+                bytes: DirectorySize.bytes(of: locations.containerDirectory(for: unit)), installedAt: Date())
+            return
+        }
 
         switch unit {
         case .whisper:
@@ -556,6 +572,25 @@ public actor LocalModelManager {
             !Self.filesPresent(unit, locations: locations, receipt: receipts[unit])
         }
         guard missing.isEmpty else { throw LocalModelError.notInstalled }
+    }
+
+    /// Fetches again every installed unit an older build pinned to other
+    /// files, among the required set and Nemotron, so a Mac moves to the
+    /// models this build was measured with without anyone asking. Returns the
+    /// units it refetched.
+    ///
+    /// Forced, because a plain install skips files that are present. A
+    /// refetch that fails keeps the copy that was there.
+    @discardableResult
+    public func updateOutdated() async throws -> Set<LocalModelUnit> {
+        let outdated = required.union([.nemotronDiarizer]).filter { unit in
+            guard let receipt = receipts[unit], Self.filesPresent(unit, locations: locations, receipt: receipt)
+            else { return false }
+            return !receipt.matchesCurrentBuild(for: unit)
+        }
+        guard !outdated.isEmpty else { return [] }
+        _ = try await install(units: outdated, force: true)
+        return outdated
     }
 
     // MARK: - loading
@@ -964,7 +999,7 @@ public actor LocalModelManager {
     }
 
     private static func message(for error: Error) -> String {
-        if error is CancellationError { return "Download cancelled." }
+        if LocalModelError.isCancellation(error) { return "Download cancelled." }
         let nsError = error as NSError
         if nsError.domain == NSURLErrorDomain {
             return "Could not reach the model server. Check the network and try again."
@@ -977,6 +1012,15 @@ public enum LocalModelError: LocalProcessingFailure, DiagnosticCodeProviding, Cu
     case notInstalled
     case audioUnreadable(String)
     case installFailed(String)
+
+    /// Whether an install stopped because someone cancelled it. A download
+    /// through `URLSession` reports that as a URL error rather than as
+    /// `CancellationError`.
+    public static func isCancellation(_ error: any Error) -> Bool {
+        if error is CancellationError { return true }
+        let nsError = error as NSError
+        return nsError.domain == NSURLErrorDomain && nsError.code == NSURLErrorCancelled
+    }
 
     public var description: String {
         switch self {
