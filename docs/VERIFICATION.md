@@ -131,6 +131,10 @@ The following paths have been exercised outside unit tests:
 - The same meeting joined in Chrome on Teams on the web: the add-on reported
   the call, Pipit recorded it from admission as Microsoft Teams, and it ended
   when the tab closed.
+- The same meeting joined as a guest in Firefox 162 with the add-on loaded
+  temporarily: Pipit recorded it from admission as Microsoft Teams and paused
+  when the guest left. Teams' guest page in Firefox draws its tiles without
+  the labels the add-on reads, so that call has no roster.
 - The Swift diagnostic log, report builder, Keychain secret store, and sender
   sent a synthetic failure to the production website, replayed the same body,
   looked up its receipt, and deleted it. A separate database check confirmed
