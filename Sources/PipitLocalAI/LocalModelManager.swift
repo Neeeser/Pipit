@@ -265,8 +265,11 @@ public actor LocalModelManager {
     /// again while an install runs: the second caller waits, then fetches
     /// whatever its own set still misses.
     @discardableResult
+    ///
+    /// - Parameter outdated: units to fetch again although they are present,
+    ///   because an older build pinned other files; see `updateOutdated`.
     public func install(
-        units requestedUnits: Set<LocalModelUnit>? = nil
+        units requestedUnits: Set<LocalModelUnit>? = nil, outdated: Set<LocalModelUnit> = []
     ) async throws -> LocalModelSnapshot {
         let wanted = requestedUnits ?? required
         if let installTask {
@@ -278,7 +281,7 @@ public actor LocalModelManager {
         // units.json was written) go through the install, whose downloads
         // skip what is already on disk and then record the receipt.
         let missing = wanted.filter { unit in
-            receipts[unit] == nil
+            outdated.contains(unit) || receipts[unit] == nil
                 || !Self.filesPresent(unit, locations: locations, receipt: receipts[unit])
         }
         if missing.isEmpty {
@@ -314,7 +317,10 @@ public actor LocalModelManager {
                         }
                     }
                 } catch {
-                    diagnostics.record(.modelInstallFailed(unit: unit, code: .modelInstall(error)))
+                    // A cancel is someone's choice, not a failure to report.
+                    if !LocalModelError.isCancellation(error) {
+                        diagnostics.record(.modelInstallFailed(unit: unit, code: .modelInstall(error)))
+                    }
                     throw error
                 }
                 diagnostics.record(
@@ -577,49 +583,30 @@ public actor LocalModelManager {
         guard missing.isEmpty else { throw LocalModelError.notInstalled }
     }
 
-    /// Fetches again every installed unit an older build pinned to other
-    /// files, among the required set and Nemotron, so a Mac moves to the
-    /// models this build was measured with without anyone asking. Returns the
-    /// units it refetched.
+    /// Fetches again the required units an older build pinned to other
+    /// files, so a Mac moves to the models this build was measured with
+    /// without anyone asking. Returns the units it fetched.
     ///
-    /// Each old copy is moved aside first, so the install sees nothing and
-    /// fetches the whole unit, and is put back for any unit whose fetch did
-    /// not finish: an update that fails offline leaves the model it found.
+    /// Only the units whose download updates in place: FluidAudio fetches a
+    /// Parakeet model whose pinned revision changed, and the Cohere 2 download
+    /// replaces only files whose digest differs. Nothing is deleted first, so
+    /// a fetch that fails, offline say, leaves the copy that was there. The
+    /// other units' downloads skip files that are present whatever their
+    /// revision, so fetching them again would record an update that did not
+    /// happen; an outdated copy of one of them keeps working as it is.
     @discardableResult
     public func updateOutdated() async throws -> Set<LocalModelUnit> {
-        let outdated = required.union([.nemotronDiarizer]).filter { unit in
+        let outdated = required.intersection(Self.updatesInPlace).filter { unit in
             guard let receipt = receipts[unit], Self.filesPresent(unit, locations: locations, receipt: receipt)
             else { return false }
             return !receipt.matchesCurrentBuild(for: unit)
         }
         guard !outdated.isEmpty else { return [] }
-        let manager = FileManager.default
-        var previous: [LocalModelUnit: (old: LocalUnitReceipt?, folder: URL)] = [:]
-        for unit in outdated {
-            let folder = locations.root.appendingPathComponent(".previous-\(unit.rawValue)", isDirectory: true)
-            try? manager.removeItem(at: folder)
-            unload(unit)
-            if (try? manager.moveItem(at: locations.containerDirectory(for: unit), to: folder)) != nil {
-                previous[unit] = (receipts[unit], folder)
-            }
-        }
-        defer {
-            for (unit, kept) in previous {
-                if receipts[unit]?.matchesCurrentBuild(for: unit) == true {
-                    try? manager.removeItem(at: kept.folder)
-                } else {
-                    let container = locations.containerDirectory(for: unit)
-                    try? manager.removeItem(at: container)
-                    try? manager.moveItem(at: kept.folder, to: container)
-                    receipts[unit] = kept.old
-                }
-            }
-            try? receiptStore.write(receipts)
-            refreshState()
-        }
-        _ = try await install(units: outdated)
+        _ = try await install(units: outdated, outdated: outdated)
         return outdated
     }
+
+    static let updatesInPlace: Set<LocalModelUnit> = [.parakeet, .parakeetUltra, .cohere2Nano, .cohere2]
 
     // MARK: - loading
 

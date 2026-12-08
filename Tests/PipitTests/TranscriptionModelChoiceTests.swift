@@ -282,8 +282,8 @@ struct TranscriptionModelDownloadTests {
         #expect(fetched.withLock { $0 }.count == 1)
     }
 
-    @Test("a refetch that deletes the old copy and then fails puts the old copy back")
-    func aRefetchThatDeletesTheOldCopyAndThenFailsPutsTheOldCopyBack() async throws {
+    @Test("an update that fails offline leaves the model it found")
+    func anUpdateThatFailsOfflineLeavesTheModelItFound() async throws {
         let root = try TestPaths.makeTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
         let locations = LocalModelLocations(applicationSupport: root)
@@ -293,15 +293,11 @@ struct TranscriptionModelDownloadTests {
             .cohere2Nano: LocalUnitReceipt(revision: "an-older-build", bytes: 1, installedAt: Date())
         ])
         let manager = LocalModelManager(applicationSupport: root, required: [.cohere2Nano])
-        // What a forced FluidAudio download does offline: removes the folder,
-        // then fails to fetch.
-        await manager.setUnitFetchOverride { _, directory, _ in
-            try? FileManager.default.removeItem(at: directory)
-            throw URLError(.notConnectedToInternet)
-        }
+        await manager.setUnitFetchOverride { _, _, _ in throw URLError(.notConnectedToInternet) }
         _ = try? await manager.updateOutdated()
-        #expect(CohereTranscribe2Engine.filesPresent(in: directory), "the old copy is back")
+        #expect(CohereTranscribe2Engine.filesPresent(in: directory))
         #expect(await manager.currentState.present.bytes(for: .cohere2Nano) != nil)
+        #expect(await manager.currentState.isUsable, "the older copy still runs meetings")
     }
 
     @Test("Cancel during the step after the download does not report a failure")

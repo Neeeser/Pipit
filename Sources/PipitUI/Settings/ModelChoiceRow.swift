@@ -127,8 +127,8 @@ extension LocalTranscriptionModel {
         case .cohere2: "Most accurate. 14 languages"
         // The rest are shown only on a Mac that has them installed or chosen.
         case .cohere: "Slower and larger than Parakeet"
-        case .whisper: "Previous engine"
-        case .parakeetUltra, .canary: "Benchmark model"
+        case .whisper: "Slower and less accurate than Parakeet"
+        case .parakeetUltra, .canary: "Experimental"
         }
     }
 }
