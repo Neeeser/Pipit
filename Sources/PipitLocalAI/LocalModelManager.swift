@@ -587,13 +587,13 @@ public actor LocalModelManager {
     /// files, so a Mac moves to the models this build was measured with
     /// without anyone asking. Returns the units it fetched.
     ///
-    /// Only the units whose download updates in place: FluidAudio fetches a
-    /// Parakeet model whose pinned revision changed, and the Cohere 2 download
-    /// replaces only files whose digest differs. Nothing is deleted first, so
-    /// a fetch that fails, offline say, leaves the copy that was there. The
-    /// other units' downloads skip files that are present whatever their
-    /// revision, so fetching them again would record an update that did not
-    /// happen; an outdated copy of one of them keeps working as it is.
+    /// Only the Cohere 2 units, whose download checks every file against the
+    /// pinned revision's digests and swaps the changed ones in together once
+    /// all have arrived (`HuggingFaceSnapshot.download`). Nothing is deleted
+    /// first, so an update that fails, offline say, leaves the copy that was
+    /// there. FluidAudio's downloads, Parakeet's included, skip a model whose
+    /// files are present, so fetching those again would record an update that
+    /// did not happen; an outdated copy of one of them keeps working as it is.
     @discardableResult
     public func updateOutdated() async throws -> Set<LocalModelUnit> {
         let outdated = required.intersection(Self.updatesInPlace).filter { unit in
@@ -606,7 +606,7 @@ public actor LocalModelManager {
         return outdated
     }
 
-    static let updatesInPlace: Set<LocalModelUnit> = [.parakeet, .parakeetUltra, .cohere2Nano, .cohere2]
+    static let updatesInPlace: Set<LocalModelUnit> = [.cohere2Nano, .cohere2]
 
     // MARK: - loading
 

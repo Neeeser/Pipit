@@ -7,7 +7,7 @@ import Foundation
 /// For model builds FluidAudio's downloader does not know. A file already on
 /// disk with the right digest is kept, so an interrupted download fetches only
 /// the files it had not finished, and a file that fails its check is never
-/// moved into place.
+/// moved into place; see `download` for how an update is swapped in.
 struct HuggingFaceSnapshot: Sendable {
     let repository: String
     let revision: String
@@ -53,18 +53,28 @@ struct HuggingFaceSnapshot: Sendable {
 
     /// Downloads every file in the repository's `SHA256SUMS` into `directory`.
     /// `progress` gets the share of bytes done.
+    ///
+    /// A first download moves each file into place as it passes its check, so
+    /// an interrupted one resumes from the files it finished. An update of a
+    /// copy already there keeps every changed file aside until all of them
+    /// have passed, then swaps them in: a model is never left half one
+    /// revision and half another.
     func download(
         to directory: URL, session: URLSession = .shared,
         progress: @escaping @Sendable (Double) -> Void
     ) async throws {
         let manager = FileManager.default
         try manager.createDirectory(at: directory, withIntermediateDirectories: true)
+        let checksums = directory.appendingPathComponent("SHA256SUMS")
+        let updating = manager.fileExists(atPath: checksums.path)
         let (listData, listResponse) = try await session.data(from: resolveURL("SHA256SUMS"))
         try Self.check(listResponse, path: "SHA256SUMS")
         let entries = try Self.parseChecksums(String(decoding: listData, as: UTF8.self))
         let sizes = (try? await fileSizes(session: session)) ?? [:]
         let total = max(1, entries.reduce(Int64(0)) { $0 + (sizes[$1.path] ?? 1) })
         var done: Int64 = 0
+        var waiting: [(staged: URL, target: URL)] = []
+        defer { for file in waiting { try? manager.removeItem(at: file.staged) } }
         progress(0)
         for entry in entries {
             try Task.checkCancellation()
@@ -73,21 +83,31 @@ struct HuggingFaceSnapshot: Sendable {
             if (try? Self.digest(of: target)) != entry.sha256 {
                 let base = done
                 let staged = directory.appendingPathComponent(".download-\(UUID().uuidString)")
-                defer { try? manager.removeItem(at: staged) }
+                waiting.append((staged, target))
                 try await fetch(resolveURL(entry.path), to: staged, session: session) { received in
                     progress(Double(base + min(received, size)) / Double(total))
                 }
                 guard try Self.digest(of: staged) == entry.sha256 else {
                     throw SnapshotError.checksumMismatch(entry.path)
                 }
-                try manager.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
-                if manager.fileExists(atPath: target.path) { try manager.removeItem(at: target) }
-                try manager.moveItem(at: staged, to: target)
+                if !updating {
+                    try Self.replace(target, with: staged)
+                    waiting.removeLast()
+                }
             }
             done += size
             progress(Double(done) / Double(total))
         }
-        try Data(listData).write(to: directory.appendingPathComponent("SHA256SUMS"), options: .atomic)
+        for file in waiting { try Self.replace(file.target, with: file.staged) }
+        waiting = []
+        try Data(listData).write(to: checksums, options: .atomic)
+    }
+
+    private static func replace(_ target: URL, with staged: URL) throws {
+        let manager = FileManager.default
+        try manager.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+        if manager.fileExists(atPath: target.path) { try manager.removeItem(at: target) }
+        try manager.moveItem(at: staged, to: target)
     }
 
     /// One file to `destination`, reporting the bytes received as they arrive.

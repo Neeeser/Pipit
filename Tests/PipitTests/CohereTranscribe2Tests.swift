@@ -401,6 +401,38 @@ struct HuggingFaceSnapshotDownloadTests {
         #expect(reports.values.last == 1)
     }
 
+    @Test("an update that fails part way leaves every file of the copy it found")
+    func anUpdateThatFailsPartWayLeavesEveryFileOfTheCopyItFound() async throws {
+        let oldA = Data("old a".utf8)
+        let oldB = Data("old b".utf8)
+        let newA = Data("new a".utf8)
+        let oldSums = "\(Self.sha(oldA))  a.bin\n\(Self.sha(oldB))  b.bin\n"
+        let newSums = "\(Self.sha(newA))  a.bin\n\(Self.sha(Data("new b".utf8)))  b.bin\n"
+        SnapshotStubProtocol.lock.withLock {
+            // b.bin arrives damaged, after a.bin arrived whole.
+            SnapshotStubProtocol.files = [
+                "SHA256SUMS": Data(newSums.utf8), "a.bin": newA, "b.bin": Data("damaged".utf8),
+            ]
+            SnapshotStubProtocol.requested = []
+        }
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try oldA.write(to: folder.appendingPathComponent("a.bin"))
+        try oldB.write(to: folder.appendingPathComponent("b.bin"))
+        try Data(oldSums.utf8).write(to: folder.appendingPathComponent("SHA256SUMS"))
+        let snapshot = HuggingFaceSnapshot(repository: "owner/model", revision: "def")
+        await #expect(throws: HuggingFaceSnapshot.SnapshotError.self) {
+            try await snapshot.download(to: folder, session: Self.session()) { _ in }
+        }
+        #expect(try Data(contentsOf: folder.appendingPathComponent("a.bin")) == oldA, "no half-updated model")
+        #expect(try Data(contentsOf: folder.appendingPathComponent("SHA256SUMS")) == Data(oldSums.utf8))
+        let leftovers = try FileManager.default.contentsOfDirectory(atPath: folder.path).filter {
+            $0.hasPrefix(".download-")
+        }
+        #expect(leftovers.isEmpty)
+    }
+
     @Test("a file that does not match its checksum is refused and not moved into place")
     func mismatchIsRefused() async throws {
         let sums = "\(Self.sha(Data("expected".utf8)))  model.bin\n"
