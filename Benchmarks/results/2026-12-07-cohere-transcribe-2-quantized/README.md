@@ -16,7 +16,8 @@ of the same day, at the commit and with the uncommitted changes in
 
 In short: 8-bit loses nothing measurable and 4-bit up to half a point.
 Decoding in batches makes Nano about 2.6 times and the 2B model about 1.6
-times faster with the same words, and the loop guard removed Nano's loop.
+times faster, with word error within 0.3 points, and the loop guard removed
+Nano's loop.
 On the 30 simulated calls both 8-bit models scored lower tcpWER than Parakeet
 on every case, and put about 97% of words under the right person against
 Parakeet's 88%.
@@ -32,8 +33,9 @@ Parakeet's 88%.
   encodes up to 32 windows together, decodes them together and checks for the
   end token every 16 steps. A window whose text repeats one 8-word run three or
   more times is cut in two near its middle and decoded again.
-- Speed: all 11 engine tracks (105 minutes) in one process, model load and a
-  30 s warm-up included, verbatim mode.
+- Speed: `Benchmarks/engines/measure_speed.py` over all 11 engine tracks (105
+  minutes) in one process, model load and a 30 s warm-up included, verbatim
+  mode. Its printed lines are in `speed-runs.json`.
 - Pipeline: `pipit-eval bench --suite deciding` and `--suite calls` with
   `--diarizer local`, one run each.
 
@@ -110,9 +112,11 @@ each. Lower is better except attribution.
 | Nano, 8-bit, batched with loop guard | 25.6% | 25.6% | 30 of 30 | 96.6% | 24.0% | 26 |
 | 2B, 8-bit, batched with loop guard | 24.6% | 24.5% | 30 of 30 | 97.5% | 22.9% | 45 |
 
-By variant, the local person's words lost per minute were 6.9 to 10.2 for the
-two Cohere models and 7.7 to 11.7 for Parakeet, and remote words filed under
-the local person stayed at 0.2 per minute or below for all three. On the
+Pooled over each variant's five cases, the local person's words lost per
+minute were 7.2 to 9.0 for the two Cohere models and 8.4 to 10.1 for Parakeet.
+Remote words filed under the local person were 0.2 per minute or fewer in
+every variant except `laptop-far-end-dropouts`, where they were 0.58 for
+Parakeet, 0.35 for Nano and 0.11 for the 2B model. On the
 `laptop-meet` variant, where a simulated meeting client names the speakers,
 remote content words under the right name were 2,674 for Parakeet, 2,779 for
 Nano and 2,791 for the 2B model. `pipeline-calls.json` has every row.
@@ -120,8 +124,11 @@ Nano and 2,791 for the 2B model. `pipeline-calls.json` has every row.
 ## Limits
 
 - One run per configuration through the pipeline.
-- The loop guard was written after the loop was seen on `EN2002d`. On that
-  excerpt the batched decoder without the guard wrote the repeated sentence
+- `provenance.json` records the engine tracks under `inputs` and, added after
+  the runs, the `deciding` recordings and the call tracks under
+  `pipelineInputs`.
+- The loop guard was written after the loop was seen on `EN2002d`. In a
+  one-off check on that excerpt, not stored here, the batched decoder without the guard wrote the repeated sentence
   nine times in one window; with the guard that window was cut in two and the
   sentence appears twice, as in the 2B model's transcript. Whether the guard fires where it should
   not is not measured.

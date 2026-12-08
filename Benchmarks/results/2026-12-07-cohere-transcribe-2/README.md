@@ -15,8 +15,8 @@ changes listed in `provenance.json`, finished 2026-12-07. The models are
 
 In short: both are more accurate than Parakeet. Through the pipeline the 2B
 model scored lower tcpWER than Parakeet on all 14 `deciding` cases, and Nano on
-11 of 14; Nano fell into a repetition loop on one case. Both run at more than
-100x realtime through mlx-audio. Clean mode removes hesitation sounds, repeated
+11 of 14; Nano fell into a repetition loop on one case. Warm, in one process,
+both run at more than 100x realtime through mlx-audio. Clean mode removes hesitation sounds, repeated
 words and discourse phrases such as "you know", and now and then a short clause
 of real content.
 
@@ -26,14 +26,17 @@ of real content.
   on the same 11 tracks as
   [the 2026-11-22 engine run](../2026-11-22-engines-and-synthetic-pilot/README.md).
   The track audio matches that run's checksums, and Parakeet's transcripts
-  from `pipit-eval asr` today are identical to the stored ones word for word, so
-  the stored transcripts of the other engines are compared as they are.
+  from `pipit-eval asr` today are identical to the stored ones word for word
+  (`parakeet-2026-12-07-transcripts.json.gz`), so the stored transcripts of the
+  other engines are compared as they are.
   `score.py` re-scores those stored transcripts to the stored numbers exactly.
   Each Cohere configuration passed `language="en"` and `word_timestamps=True`;
   `verbatim` and `clean` are the two `transcript_mode` values.
 - Word timing: `Benchmarks/engines/score_timing.py` pairs each engine's words
   with reference words of the same text and measures the gap between their
   start times.
+- Speed: `Benchmarks/engines/measure_speed.py`, added to the repository after
+  the run, with the code that ran. Its printed lines are in `speed-runs.json`.
 - Reference check: Cohere's transformers implementation (transformers from
   `main`, PyTorch 2.15 on MPS, bfloat16, greedy) on the same 11 tracks.
 - Whole pipeline: `pipit-eval bench --suite deciding --diarizer local` with
@@ -64,21 +67,25 @@ synthetic local microphone (2.6% against 2.9%). `engine-scores.json` has every
 track; the reference runs are `reference-nano` and `reference-2b`.
 
 Word timing over the same tracks, start of each paired word against the
-reference (`engine-timing.json`):
+reference (`engine-timing.json`). Whisper's row covers the 7 tracks whose
+stored transcript has a time for each word.
 
 | Engine | Paired words | Median gap | Within 0.25 s | Within 0.5 s |
 | --- | ---: | ---: | ---: | ---: |
 | Cohere 2B | 10,493 | 0.115 s | 62.3% | 77.4% |
 | Cohere Nano | 10,409 | 0.110 s | 62.5% | 77.7% |
 | Parakeet TDT v3 | 10,471 | 0.173 s | 61.5% | 80.1% |
-| Whisper Large v3 Turbo | 4,997 | 0.164 s | 59.9% | 78.0% |
+| Whisper Large v3 Turbo, 7 of 11 tracks | 4,997 | 0.164 s | 59.9% | 78.0% |
 | Nemotron 3.5 | 10,817 | 0.523 s | 37.9% | 49.3% |
 
 ## Speed and memory
 
-All 11 tracks (105 minutes) in one process. Parakeet's figure is `pipit-eval
-asr` with every track in one call, model load included. The mlx-audio figures
-include model load and a 30 s warm-up.
+All 11 tracks (105 minutes) in one process (`speed-runs.json`). Parakeet's
+figure is `pipit-eval asr` with every track in one call, model load included;
+the 2026-11-22 record's 141x started `pipit-eval` for every track. The
+mlx-audio figures include model load and a 30 s warm-up. The per-track `rtfx`
+in `engine-scores.json` comes from the runner that wrote the transcripts, which
+times the first tracks before the model has warmed up, so it reads lower.
 
 | Engine | Seconds for 105 min | Times realtime | Peak memory |
 | --- | ---: | ---: | ---: |
@@ -111,22 +118,25 @@ turn. `pipeline-deciding.json` has every row.
 
 71 of Nano's 78 repeated 8-grams are on `EN2002d`, where one sentence is
 written eleven times inside one 35 s window and the transcript has 1,177 words
-against Parakeet's 995. Cohere's transformers implementation repeats the same
-sentence the same number of times on the same audio, so the loop is in the
-model, not the port. Starting the audio 10 s later moves the window boundaries
-and the loop does not happen, and the 2B model does not loop either way. A
+against Parakeet's 995. In a one-off check on that case's excerpt, whose
+transcripts are not stored here, Cohere's transformers implementation repeated
+the same sentence the same number of times, so the loop is in the model, not
+the port; starting the audio 10 s later moved the window boundaries and the
+loop did not happen, and the 2B model did not loop either way. A
 port needs a guard that notices a window repeating itself and decodes it again
 with different boundaries.
 
 ## Clean mode
 
 Against verbatim output from the same model on the 11 engine tracks, clean
-mode removed 2.8% of Nano's words (318 of 11,292) and 2.2% of the 2B model's
-(253 of 11,303). Of Nano's: 106 hesitation sounds, 133 discourse words
+mode removed 2.8% of Nano's words (318 of 11,292) and 2.7% of the 2B model's
+(301 of 11,303), counting the words of the verbatim text that the clean text
+does not have. Of Nano's: 106 hesitation sounds, 133 discourse words
 ("you know", "I mean", "like", "so"), 40 repeated words and 39 others, most of
 them the first attempt of a restarted phrase. A few removals were a whole short
-clause the speaker meant. On one office meeting (`MTG_32046`) clean removed 116
-of 961 words, 55 of them "uh" or "um".
+clause the speaker meant. In a one-off check on the `MTG_32046` excerpt from
+the `deciding` suite, not stored here, clean removed 116 of 961 words, 55 of
+them "uh" or "um".
 
 The references keep hesitations and repetitions, so clean mode scores worse
 against them by construction: 3.4 points on the AMI local microphone tracks for
@@ -137,7 +147,8 @@ transcript.
 ## Limits
 
 - One run per configuration through the pipeline, so repeat noise was not
-  measured. The one loop moved Nano's mean by about half a point.
+  measured. The one loop moved Nano's mean by 0.7 points (46.9% with it, 46.2%
+  in the quantized record's run with the guard that removed it).
 - English only, with `language="en"` forced.
 - The speeds are Python decoders. A Swift port's speed is not measured.
 - The external engine starts Python and loads the model for each track, so

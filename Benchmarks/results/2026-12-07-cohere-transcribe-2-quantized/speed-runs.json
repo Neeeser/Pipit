@@ -1,0 +1,105 @@
+{
+ "note": "Printed output of Benchmarks/engines/measure_speed.py (mlx-audio, one process, model load and a 30 s warm-up included in wholeProcessSeconds) and of one `pipit-eval asr` call over all 11 tracks for Parakeet, on an Apple M5 Max, 2026-12-07. The per-track rtfx in engine-scores.json comes from run_mlx_engine.py, which times each track as it comes, the first ones before the model has warmed up, so it reads lower.",
+ "audioSeconds": 6317,
+ "runs": [
+  {
+   "engine": "cohere-transcribe-2.0-8bit verbatim",
+   "loadSeconds": 0.3,
+   "transcriptionSeconds": 44.4,
+   "warmRtfx": 142,
+   "wholeProcessSeconds": 45.0,
+   "rtfx": 140,
+   "peakGB": 2.7
+  },
+  {
+   "engine": "cohere-transcribe-2.0-nano-8bit verbatim",
+   "loadSeconds": 0.1,
+   "transcriptionSeconds": 25.8,
+   "warmRtfx": 245,
+   "wholeProcessSeconds": 26.1,
+   "rtfx": 242,
+   "peakGB": 0.8
+  },
+  {
+   "engine": "cohere-transcribe-2.0-4bit verbatim",
+   "loadSeconds": 0.2,
+   "transcriptionSeconds": 44.6,
+   "warmRtfx": 142,
+   "wholeProcessSeconds": 45.0,
+   "rtfx": 140,
+   "peakGB": 1.8
+  },
+  {
+   "engine": "cohere-transcribe-2.0-nano-4bit verbatim (first run, not explained)",
+   "loadSeconds": 0.1,
+   "transcriptionSeconds": 63.5,
+   "warmRtfx": 100,
+   "wholeProcessSeconds": 63.8,
+   "rtfx": 99,
+   "peakGB": 0.6
+  },
+  {
+   "engine": "cohere-transcribe-2.0-nano-4bit verbatim (second run)",
+   "loadSeconds": 0.1,
+   "transcriptionSeconds": 25.4,
+   "warmRtfx": 249,
+   "wholeProcessSeconds": 25.6,
+   "rtfx": 246,
+   "peakGB": 0.6
+  },
+  {
+   "engine": "cohere-transcribe-2.0-nano verbatim batched",
+   "loadSeconds": 0.2,
+   "transcriptionSeconds": 13.7,
+   "warmRtfx": 460,
+   "wholeProcessSeconds": 14.2,
+   "rtfx": 445,
+   "peakGB": 3.7
+  },
+  {
+   "engine": "cohere-transcribe-2.0 verbatim batched",
+   "loadSeconds": 0.5,
+   "transcriptionSeconds": 33.3,
+   "warmRtfx": 190,
+   "wholeProcessSeconds": 34.0,
+   "rtfx": 186,
+   "peakGB": 6.9
+  },
+  {
+   "engine": "cohere-transcribe-2.0-nano-8bit verbatim batched",
+   "loadSeconds": 0.1,
+   "transcriptionSeconds": 13.6,
+   "warmRtfx": 465,
+   "wholeProcessSeconds": 13.8,
+   "rtfx": 457,
+   "peakGB": 3.4
+  },
+  {
+   "engine": "cohere-transcribe-2.0-8bit verbatim batched",
+   "loadSeconds": 0.3,
+   "transcriptionSeconds": 31.5,
+   "warmRtfx": 201,
+   "wholeProcessSeconds": 32.0,
+   "rtfx": 197,
+   "peakGB": 5.3
+  },
+  {
+   "engine": "cohere-transcribe-2.0-nano-4bit verbatim batched",
+   "loadSeconds": 0.1,
+   "transcriptionSeconds": 15.5,
+   "warmRtfx": 408,
+   "wholeProcessSeconds": 15.7,
+   "rtfx": 403,
+   "peakGB": 3.2
+  },
+  {
+   "engine": "cohere-transcribe-2.0-4bit verbatim batched",
+   "loadSeconds": 0.3,
+   "transcriptionSeconds": 33.6,
+   "warmRtfx": 188,
+   "wholeProcessSeconds": 34.1,
+   "rtfx": 185,
+   "peakGB": 4.4
+  }
+ ]
+}

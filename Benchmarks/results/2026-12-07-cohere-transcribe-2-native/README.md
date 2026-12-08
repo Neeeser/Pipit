@@ -6,7 +6,11 @@ Core ML builds, `FluidVoice-Labs/cohere-transcribe-2.0-nano-coreml-8bit` at
 `50e66994fb31ee6d32d3945ccde0690ecbdcb14f` and
 `FluidVoice-Labs/cohere-transcribe-2.0-coreml-8bit` at
 `59bc2dd5f886afe08c6554777625effbc7124f9e`, run by `CohereTranscribe2Engine`
-as the app runs them (engines `cohere-2-nano` and `cohere-2`).
+as the app runs them (engines `cohere-2-nano` and `cohere-2` in the pipeline
+rows, `native-cohere-2-nano` and `native-cohere-2` in the engine files). The app
+now downloads byte-for-byte copies of these builds, model card aside, from
+`neeeeser/cohere-transcribe-2.0-nano-coreml-8bit` and
+`neeeeser/cohere-transcribe-2.0-coreml-8bit`.
 
 ## Question
 
@@ -21,7 +25,9 @@ as the MLX runs did.
 
 ## Engines alone
 
-The 11 engine tracks, all in one `pipit-eval asr` process, model load included.
+The 11 engine tracks, all in one `pipit-eval asr` process, model load included
+(`speed-runs.json`; the per-track `processingSeconds` in the engine files are
+that total spread over the tracks by length).
 Speed is for the build in this record: Nano's decoder on the Neural Engine as
 its build names, the 2B model's encoder on the GPU and its decoder on the
 Neural Engine.
@@ -37,11 +43,13 @@ Neural Engine.
 The MLX speeds are one window at a time, as the Core ML engine decodes. Median
 word start gap: 0.110 s for Nano and 0.115 s for the 2B model, the same as
 MLX. With the 2B model's decoder on the GPU, as its build was measured by its
-author, the same run took 122.9 s (51x); a Python prototype of the same Core ML
-pipeline over the 11 tracks gave the same word error with the decoder on either chip
-(within 0.2 points by track type) and ran 1.7 times faster with it on the
-Neural Engine (4.0 ms a token against 7.7 ms on one 35 s clip), which is why
-the engine puts it there.
+author, the same run took 122.9 s (51x; transcripts not kept). A Python
+prototype of the same Core ML pipeline over the 11 tracks
+(`coreml-proto-2b-*` in `engine-scores.json` and `prototype-transcripts.json.gz`)
+gave the same word error with the decoder on either chip, within 0.2 points by
+track type, in 100.0 s on the Neural Engine against 170.1 s on the GPU; on one
+35 s clip that was 4.0 ms a token against 7.7 ms. That is why the engine puts
+the decoder on the Neural Engine.
 
 ## Whole pipeline
 
@@ -56,11 +64,12 @@ the engine puts it there.
 | `calls`, attribution | 87.8% | 96.5% | 97.2% |
 | `calls`, DER | 29.0% | 23.9% | 22.9% |
 
-The Parakeet column is the first record's. Repeated 8-grams over the 14
+The Parakeet column comes from the first record for `deciding` and from the
+quantized record for `calls`. Repeated 8-grams over the 14
 `deciding` cases: 5 for Nano and 10 for the 2B model, against 7 for Parakeet;
-the loop guard kept Nano's loop on `EN2002d` away. Per 6-minute `deciding`
-case the whole pipeline took 4.3 s to 5.1 s with Nano and 3.5 s to 4.9 s with
-Parakeet.
+the loop guard kept Nano's loop on `EN2002d` away. Over the 12 `deciding`
+cases of about 6 minutes, the whole pipeline took 3.4 s to 6.6 s a case with
+Nano, 4.8 s to 11.0 s with the 2B model and 2.6 s to 6.3 s with Parakeet.
 
 ## Limits
 
@@ -69,6 +78,11 @@ Parakeet.
   the models `cohere-transcribe-2-…-coreml-8bit-<revision>`, before that name
   was shortened to fit the diagnostics token. The model files, the engine and
   the backend identifiers in the rows are the same.
-- The 2B model's Hugging Face revision is not in `provenance.json`, because
-  that cache was filled by revision rather than by branch; it is the pinned
-  revision above, which `LocalSpeechStack.cohere2Revision` names.
+- The 2B build's Hugging Face revision is not in `provenance.json`, because
+  that cache was filled by revision rather than by branch; it is the FluidVoice
+  revision above. `LocalSpeechStack.cohere2Revision` names the revision of the
+  project's copy, `a835adff`, whose files other than the model card have the
+  same digests.
+- `provenance.json` records the engine tracks under `inputs` and, added after
+  the runs, the `deciding` recordings and the call tracks under
+  `pipelineInputs`.

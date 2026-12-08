@@ -93,5 +93,6 @@ Application Support and are excluded from meeting folders and exports.
 Pipit is available under the [MIT License](LICENSE).
 
 Cohere Transcribe 2 is built by Cohere and released under the Apache License
-2.0. Pipit downloads FluidVoice's 8-bit Core ML builds of it, with their license
-and notice: built by Cohere, quantized by FluidVoice.
+2.0. Pipit downloads copies of FluidVoice's 8-bit Core ML builds of it from the
+project's Hugging Face repositories, with their license and notice: built by
+Cohere, quantized by FluidVoice.
