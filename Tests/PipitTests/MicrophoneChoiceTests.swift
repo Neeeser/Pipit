@@ -271,7 +271,7 @@ struct RecordingInputsTests {
     @Test("a process that plays sound and lists only the device it plays to names no input")
     func playedDeviceAlone() {
         // A browser recording from one microphone listed only the device it
-        // plays to for about 125 ms as a call connected. Read as its input,
+        // plays to for 120 to 250 ms each time it opened one. Read as its input,
         // that switched the recording to the output device.
         #expect(
             InputRecorder.recordingInputs(inputSide: ["headset"], outputSide: ["headset"], isRunningOutput: true)
