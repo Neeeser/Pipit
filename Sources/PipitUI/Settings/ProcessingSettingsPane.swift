@@ -98,7 +98,7 @@ struct ProcessingSettingsPane: View {
         }
     }
 
-    static func wordingExample(_ wording: TranscriptWording) -> String {
+    nonisolated static func wordingExample(_ wording: TranscriptWording) -> String {
         switch wording {
         case .verbatim: "“So, um, I think we, we should ship it on, uh, Friday.”"
         case .clean: "“So I think we should ship it on Friday.”"
