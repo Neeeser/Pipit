@@ -229,8 +229,14 @@ public struct RecordingTimeline: Sendable, Equatable {
             else { continue }
             let recorded = previous.seconds
             guard recorded > 0 else { continue }
+            // The missing audio is somewhere in the earlier segment, not
+            // necessarily at its end. The writer rotates on frames rather than
+            // clock time and pads a hole with silence only up to a cap, so a
+            // longer hole leaves later audio inside that segment sitting early,
+            // and only the next boundary shows it. Its first frame is the last
+            // moment known to be in place.
             if following - (start + recorded) > tolerance {
-                breaks.append(start + recorded)
+                breaks.append(start)
                 break
             }
         }

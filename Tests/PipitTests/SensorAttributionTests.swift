@@ -461,20 +461,10 @@ struct SensorShiftTests {
         // lands inside the last segment, and dropping the whole record for
         // it cost every such meeting its names. Only what came after the
         // restart can sit at the wrong place on the timeline.
-        let timeline = recordedCallAudio(
-            segmentStarts: [1_000, 1_030], restartAt: 1_055
-        )
+        let timeline = recordedAudio(remoteStarts: [1_000, 1_030], restarts: [1_055])
         var recorder = SensorRecorder(anchorMonotonic: 1_000)
-        let roster = [participant("A"), participant("B")]
-        func read(_ at: Double, _ speaking: String?) {
-            recorder.record(
-                SensorReading(
-                    source: "google_meet-dom", provider: .googleMeet, at: at,
-                    participants: roster, speakingID: speaking
-                ))
-        }
-        for tick in stride(from: 1_010.0, through: 1_020, by: 0.5) { read(tick, "A") }
-        for tick in stride(from: 1_040.0, through: 1_058, by: 0.5) { read(tick, "B") }
+        recordSpeaking(&recorder, "A", from: 1_010, through: 1_020)
+        recordSpeaking(&recorder, "B", from: 1_040, through: 1_058)
 
         let finished = recorder.finish(on: timeline)
         let raw = try #require(finished)
@@ -487,28 +477,36 @@ struct SensorShiftTests {
         #expect(abs(last.end - 55) <= 0.001, "cut at the restart, got \(last.end)")
     }
 
-    @Test("a gap between segments keeps only the turns before it")
-    func aGapBetweenSegmentsKeepsOnlyTheTurnsBeforeIt() async throws {
-        // Twenty seconds of call audio are missing after the first
-        // segment, so everything later sits twenty seconds early on the
-        // joined timeline and would name the wrong stretch.
-        let timeline = recordedCallAudio(segmentStarts: [1_000, 1_050])
+    @Test("the cut is placed on the meeting timeline, not on the call audio or the commit")
+    func theCutIsPlacedOnTheMeetingTimeline() async throws {
+        // The microphone usually starts before the call audio, and
+        // detection starts counting after the pre-roll, so the three zeros
+        // differ. The meeting timeline starts at the microphone's first
+        // frame (990): a restart at 1055 is 65 s into the meeting. The
+        // earlier of two restarts is the one that matters.
+        let timeline = recordedAudio(
+            remoteStarts: [1_000, 1_030], micStart: 990, restarts: [1_058, 1_055]
+        )
+        var recorder = SensorRecorder(anchorMonotonic: 1_005)
+        recordSpeaking(&recorder, "A", from: 1_040, through: 1_060)
+
+        let finished = recorder.finish(on: timeline)
+        let raw = try #require(finished)
+        let turn = try #require(raw.turns.first)
+        #expect(abs(turn.start - 50) <= 0.001, "got \(turn.start)")
+        #expect(abs(turn.end - 65) <= 0.001, "got \(turn.end)")
+    }
+
+    @Test("a gap between segments keeps only the turns before the segment it is in")
+    func aGapBetweenSegmentsKeepsOnlyTheTurnsBeforeTheSegmentItIsIn() async throws {
+        // The second segment's thirty seconds of audio took fifty seconds
+        // to record. The writer rotates on frames and pads a hole only up
+        // to a cap, so the missing stretch can be anywhere inside that
+        // segment, and anything placed after its first frame may sit early.
+        let timeline = recordedAudio(remoteStarts: [1_000, 1_030, 1_080])
         var recorder = SensorRecorder(anchorMonotonic: 1_000)
-        let roster = [participant("A"), participant("B")]
-        for tick in stride(from: 1_010.0, through: 1_020, by: 0.5) {
-            recorder.record(
-                SensorReading(
-                    source: "google_meet-dom", provider: .googleMeet, at: tick,
-                    participants: roster, speakingID: "A"
-                ))
-        }
-        for tick in stride(from: 1_055.0, through: 1_065, by: 0.5) {
-            recorder.record(
-                SensorReading(
-                    source: "google_meet-dom", provider: .googleMeet, at: tick,
-                    participants: roster, speakingID: "B"
-                ))
-        }
+        recordSpeaking(&recorder, "A", from: 1_010, through: 1_020)
+        recordSpeaking(&recorder, "B", from: 1_040, through: 1_050)
 
         let finished = recorder.finish(on: timeline)
         let raw = try #require(finished)
@@ -516,10 +514,23 @@ struct SensorShiftTests {
         #expect(raw.participants.map(\.id) == ["A", "B"], "the roster does not depend on timing")
     }
 
-    /// Thirty-second call-audio segments starting at the given host times, with
-    /// an optional capture restart.
-    private func recordedCallAudio(
-        segmentStarts: [Double], restartAt restart: Double? = nil
+    /// Meet readings saying `speaker` holds the floor, twice a second.
+    private func recordSpeaking(
+        _ recorder: inout SensorRecorder, _ speaker: String, from start: Double, through end: Double
+    ) {
+        for tick in stride(from: start, through: end, by: 0.5) {
+            recorder.record(
+                SensorReading(
+                    source: "google_meet-dom", provider: .googleMeet, at: tick,
+                    participants: [participant("A"), participant("B")], speakingID: speaker
+                ))
+        }
+    }
+
+    /// Thirty-second call-audio segments starting at the given host times, an
+    /// optional microphone segment, and remote capture restarts.
+    private func recordedAudio(
+        remoteStarts: [Double], micStart: Double? = nil, restarts: [Double] = []
     ) -> RecordingTimeline {
         let rate = 48_000.0
         let frames = Int64(rate * 30)
@@ -533,31 +544,32 @@ struct SensorShiftTests {
                     ))
             )
         ]
-        for (offset, host) in segmentStarts.enumerated() {
-            let index = offset + 1
+        var segments = remoteStarts.enumerated().map { (track: CaptureTrack.remote, index: $0 + 1, host: $1) }
+        if let micStart { segments.append((track: .mic, index: 1, host: micStart)) }
+        for segment in segments {
             lines.append(
                 ManifestLine(
-                    hostTime: host, wallClock: Date(timeIntervalSince1970: host),
+                    hostTime: segment.host, wallClock: Date(timeIntervalSince1970: segment.host),
                     event: .segmentOpen(
                         .init(
-                            track: .remote, index: index,
-                            file: String(format: "%@.%04d.caf", CaptureTrack.remote.segmentPrefix, index),
+                            track: segment.track, index: segment.index,
+                            file: String(format: "%@.%04d.caf", segment.track.segmentPrefix, segment.index),
                             firstFrameHostTime: nil, startFrame: 0,
                             sampleRate: rate, channelCount: 1, reason: "rotate"
                         ))
                 ))
             lines.append(
                 ManifestLine(
-                    hostTime: host + 30, wallClock: Date(timeIntervalSince1970: host + 30),
+                    hostTime: segment.host + 30, wallClock: Date(timeIntervalSince1970: segment.host + 30),
                     event: .segmentClose(
                         .init(
-                            track: .remote, index: index, frameCount: frames,
+                            track: segment.track, index: segment.index, frameCount: frames,
                             byteCount: frames * 4, seconds: 30,
-                            firstFrameHostTime: host, reason: "rotate"
+                            firstFrameHostTime: segment.host, reason: "rotate"
                         ))
                 ))
         }
-        if let restart {
+        for restart in restarts {
             lines.append(
                 ManifestLine(
                     hostTime: restart, wallClock: Date(timeIntervalSince1970: restart),

@@ -215,7 +215,10 @@ struct ManifestTests {
                     host: 1_050.0
                 ),
             ]))
-        #expect(gapped.firstGapHostTime(track: .remote) == 1_030, "where the first segment ran out")
+        #expect(
+            gapped.firstGapHostTime(track: .remote) == 1_000,
+            "the hole can be anywhere in the first segment, so only its start is known to be in place"
+        )
     }
 
     @Test("a restart inside the last segment is a gap, an earlier one is not")
