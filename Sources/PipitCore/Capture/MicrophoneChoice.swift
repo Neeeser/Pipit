@@ -267,9 +267,10 @@ public struct InputRecorder: Sendable, Equatable {
     ///   no input. That is either a headset used both ways or a moment while
     ///   the app sets up its microphone; a browser did the second for 120 to
     ///   250 ms each time it opened a microphone, and reading it as the input
-    ///   switched the recording to the call's output device. Bluetooth
-    ///   headphones are not one device: their microphone is an input device
-    ///   of its own, which a call using it lists apart from the output.
+    ///   switched the recording to the call's output device. The Bluetooth
+    ///   headphones measured on macOS 27.2 were not one device: their
+    ///   microphone was an input device of its own, which a call using it
+    ///   listed apart from the output.
     public static func recordingInputs(inputSide: [String], outputSide: [String], isRunningOutput: Bool) -> [String] {
         guard isRunningOutput else { return inputSide }
         let played = Set(outputSide)

@@ -301,10 +301,10 @@ struct RecordingInputsTests {
     @Test("a call that briefly lists only its output device keeps the microphone it uses")
     func briefOutputOnlyListing() {
         // Recording the built-in microphone through a meeting app, then one
-        // read where the app lists only the headphones it plays to.
+        // read where the app lists only the USB headset it plays to.
         let devices = [
             InputDeviceState(uid: "built-in", transport: .builtIn, isInUseByOthers: false, inputChannelCount: 1),
-            InputDeviceState(uid: "headset", transport: .bluetooth, isInUseByOthers: false, inputChannelCount: 1),
+            InputDeviceState(uid: "headset", transport: .usb, isInUseByOthers: false, inputChannelCount: 1),
         ]
         let browser = InputRecorder(
             target: RemoteAudioTarget(
