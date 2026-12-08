@@ -689,7 +689,7 @@ struct CaptureEngineHardeningTests {
             plus the 2.5 s the stall cost
             """
         )
-        // Not `isContiguous`: a restart after a track's first frame is exactly
+        // Not `firstGapHostTime`: a restart after a track's first frame is exactly
         // what that refuses, and one just happened.
         #expect(timeline.restarts.contains { $0.track == .mic })
     }

@@ -188,21 +188,23 @@ public struct RecordingTimeline: Sendable, Equatable {
         CaptureTrack.allCases.compactMap { firstFrameHostTime(track: $0) }.min()
     }
 
-    /// Whether one track's audio runs without a gap in it.
+    /// Host time at which one track's audio first broke off, or nil where it
+    /// runs without a gap.
     ///
     /// The meeting timeline is concatenated-audio time: segments are joined
     /// with nothing between them, so a stretch of missing audio makes
     /// everything after it sit earlier on the timeline than in host time by the
     /// length of the gap. Anything placed by a single host-time shift, which is
-    /// how sensor readings land, is only valid while this holds.
+    /// how sensor readings land, is only valid before this moment.
     ///
     /// Segment count says nothing about this. The writer rotates every thirty
     /// seconds, so a five minute call is ten segments recorded back to back.
     /// What matters is whether each segment begins where the one before it
     /// ended, measured on the capture clock and allowed a rotation's worth of
     /// slack, well above the buffer boundary a rotation actually costs.
-    public func isContiguous(track: CaptureTrack, tolerance: Double = 0.5) -> Bool {
+    public func firstGapHostTime(track: CaptureTrack, tolerance: Double = 0.5) -> Double? {
         let ordered = segments(track: track)
+        var breaks: [Double] = []
         // A restart inside the last segment is the one gap no boundary can
         // show: a restart does not force a rotation, so the frames stop and
         // resume inside the same file with nothing after it to measure.
@@ -211,12 +213,12 @@ public struct RecordingTimeline: Sendable, Equatable {
         // audio at all: it happens once before a track's first frame on the
         // path where a generic call becomes a recognised one, and again
         // whenever a browser's helper processes come and go. Those are caught
-        // by the boundary check below if they cost anything, and treating every
-        // restart as a gap threw the record away for most real meetings.
+        // by the boundary check below if they cost anything.
         if let last = ordered.last, let start = last.resolvedFirstFrameHostTime,
-            restartMoments.contains(where: { $0.track == track && $0.hostTime > start })
+            let restart = restartMoments.filter({ $0.track == track && $0.hostTime > start })
+                .map(\.hostTime).min()
         {
-            return false
+            breaks.append(restart)
         }
         for (previous, next) in zip(ordered, ordered.dropFirst()) {
             // A segment whose start was never resolved cannot be compared. It
@@ -227,9 +229,12 @@ public struct RecordingTimeline: Sendable, Equatable {
             else { continue }
             let recorded = previous.seconds
             guard recorded > 0 else { continue }
-            if following - (start + recorded) > tolerance { return false }
+            if following - (start + recorded) > tolerance {
+                breaks.append(start + recorded)
+                break
+            }
         }
-        return true
+        return breaks.min()
     }
 
     /// How long after the meeting started this track's first frame arrived.
