@@ -417,10 +417,6 @@ public final class SettingsModel {
         }
     }
 
-    public func installLocalModels() async {
-        await runtime.installLocalModels()
-    }
-
     /// Reads and writes one settings value in place.
     public func binding<Value>(_ keyPath: WritableKeyPath<AppSettings, Value>) -> Binding<Value> {
         Binding(
@@ -963,6 +959,11 @@ public final class MeetingReviewModel {
     /// processed with, so it needs the models. Without this the Run button
     /// started a 650 MB download from a control that says nothing about one.
     public var localModelsReady: Bool { runtime.localModelState.isUsable }
+
+    /// Fetches the on-device models re-analysis needs, on the person's click.
+    public func downloadLocalModels() {
+        Task { await runtime.installLocalModels() }
+    }
 
     /// Whether the typed count is one a clusterer can act on. Empty is valid
     /// and means decide automatically.

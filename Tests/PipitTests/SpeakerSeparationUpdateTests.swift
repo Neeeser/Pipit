@@ -9,7 +9,7 @@ import Testing
 @testable import PipitServices
 
 /// Nemotron 3 Diarization as an optional unit: a fresh install gets it, a Mac
-/// that updated without it is offered it, and meetings run on the previous
+/// that updated without it fetches it at launch, and meetings run on the previous
 /// speaker model until it is there.
 @Suite("Speaker separation update")
 struct SpeakerSeparationUpdateTests {
@@ -59,13 +59,10 @@ struct SpeakerSeparationUpdateTests {
 
         runtime.localModelState = .notInstalled(LocalModelSnapshot())
         #expect(runtime.speakerSeparationMissingUnits == both, "a fresh Mac needs both")
-        #expect(runtime.speakerSeparationInstalledBytes == nil)
 
         runtime.localModelState = .installed(
             LocalModelSnapshot(receipts: [.diarizer: Self.receipt(bytes: 21_000_000)]))
         #expect(runtime.speakerSeparationMissingUnits == [.nemotronDiarizer], "an upgraded Mac needs Nemotron")
-        #expect(runtime.speakerSeparationUpdateAvailable)
-        #expect(runtime.speakerSeparationInstalledBytes == 21_000_000)
 
         runtime.localModelState = .installed(
             LocalModelSnapshot(receipts: [.nemotronDiarizer: Self.receipt(bytes: 190_000_000)]))
@@ -76,14 +73,13 @@ struct SpeakerSeparationUpdateTests {
                 .diarizer: Self.receipt(bytes: 21_000_000),
                 .nemotronDiarizer: Self.receipt(bytes: 190_000_000),
             ]))
-        #expect(!runtime.speakerSeparationUpdateAvailable)
-        #expect(runtime.speakerSeparationInstalledBytes == 211_000_000, "one row, both sizes together")
+        #expect(runtime.speakerSeparationMissingUnits.isEmpty)
 
         settings.processing.transcription = .openAI
         settings.processing.diarization = .openAI
         runtime.update(settings: settings)
         runtime.localModelState = .installed(LocalModelSnapshot())
-        #expect(!runtime.speakerSeparationUpdateAvailable, "a cloud diarizer never reaches it")
+        #expect(runtime.speakerSeparationMissingUnits.isEmpty, "a cloud diarizer never reaches it")
     }
 
     // MARK: downloading, then compiling in the background
@@ -100,7 +96,7 @@ struct SpeakerSeparationUpdateTests {
         }
 
         func download(
-            root: URL, force: Bool, progress: @escaping @Sendable (Double, String) -> Void
+            root: URL, progress: @escaping @Sendable (Double, String) -> Void
         ) async throws {
             events.withLock { $0.append("download") }
             if let downloadError { throw downloadError }
@@ -127,27 +123,21 @@ struct SpeakerSeparationUpdateTests {
     private struct CompileFailure: Error {}
 
     private static func manager(
-        source: FakeSource, required: Set<LocalModelUnit> = [.nemotronDiarizer],
-        preparing: LockedBox<[Bool]> = LockedBox([])
+        source: FakeSource, required: Set<LocalModelUnit> = [.nemotronDiarizer]
     ) throws -> LocalModelManager {
         let root = try TestPaths.makeTemporaryDirectory()
-        return LocalModelManager(
-            applicationSupport: root, required: required, nemotron: source,
-            onPreparationChange: { value in preparing.withLock { $0.append(value) } }
-        )
+        return LocalModelManager(applicationSupport: root, required: required, nemotron: source)
     }
 
     @Test("an install that includes Nemotron downloads it, then compiles it in the background")
     func anInstallThatIncludesNemotronDownloadsItThenCompilesItInTheBackground() async throws {
         let source = FakeSource()
-        let preparing = LockedBox<[Bool]>([])
-        let manager = try Self.manager(source: source, preparing: preparing)
+        let manager = try Self.manager(source: source)
 
         _ = try await manager.install(units: [.nemotronDiarizer])
         await manager.waitForNemotronPreparation()
 
         #expect(source.events.withLock { $0 } == ["download", "prepare"])
-        #expect(preparing.withLock { $0 } == [true, false])
     }
 
     @Test("the update installs and compiles Nemotron without making it required")
@@ -164,20 +154,44 @@ struct SpeakerSeparationUpdateTests {
         #expect(await manager.currentState.isUsable, "the install leaves the machine usable")
     }
 
-    @Test("a download that fails is reported, and a retry that works clears it")
+    @Test("launch fetches Nemotron on a Mac that has the speaker models, and nothing on one that has none")
     @MainActor
-    func aDownloadThatFailsIsReportedAndARetryThatWorksClearsIt() async throws {
+    func launchFetchesNemotronOnAMacThatHasTheSpeakerModelsAndNothingOnOneThatHasNone() async throws {
+        let root = try TestPaths.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let runtime = PipitRuntime(settingsDirectory: root)
+        var settings = runtime.settings
+        settings.processing.diarization = .local
+        runtime.update(settings: settings)
+        let source = FakeSource()
+        runtime.models = try Self.manager(source: source, required: [])
+
+        runtime.localModelState = .notInstalled(LocalModelSnapshot())
+        await runtime.installSpeakerSeparationAfterUpdate()
+        #expect(source.events.withLock { $0 }.isEmpty, "a Mac before setup is asked first")
+
+        runtime.localModelState = .installed(
+            LocalModelSnapshot(receipts: [.diarizer: Self.receipt(bytes: 21_000_000)]))
+        await runtime.installSpeakerSeparationAfterUpdate()
+        #expect(source.events.withLock { $0 }.first == "download")
+        await runtime.models?.waitForNemotronPreparation()
+    }
+
+    @Test("a download that fails leaves Nemotron missing, and a retry installs it")
+    @MainActor
+    func aDownloadThatFailsLeavesNemotronMissingAndARetryInstallsIt() async throws {
         let root = try TestPaths.makeTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
         let runtime = PipitRuntime(settingsDirectory: root)
 
         runtime.models = try Self.manager(source: FakeSource(downloadError: DownloadFailure()), required: [])
         await runtime.installSpeakerSeparation(units: [.nemotronDiarizer])
-        #expect(runtime.speakerSeparationUpdateFailed)
+        #expect(runtime.localModelState.present.bytes(for: .nemotronDiarizer) == nil)
+        #expect(!runtime.speakerSeparationUpdating)
 
         runtime.models = try Self.manager(source: FakeSource(), required: [])
         await runtime.installSpeakerSeparation(units: [.nemotronDiarizer])
-        #expect(!runtime.speakerSeparationUpdateFailed)
+        #expect(runtime.localModelState.present.bytes(for: .nemotronDiarizer) != nil)
     }
 
     private struct DownloadFailure: Error {}
@@ -213,7 +227,7 @@ struct SpeakerSeparationUpdateTests {
         // the update button did nothing and stayed on screen.
         let source = FakeSource()
         let manager = try Self.manager(source: source, required: [])
-        try await source.download(root: manager.locations.root, force: false, progress: { _, _ in })
+        try await source.download(root: manager.locations.root, progress: { _, _ in })
         #expect(await manager.currentState.present.bytes(for: .nemotronDiarizer) == nil)
 
         _ = try await manager.install(units: [.nemotronDiarizer])

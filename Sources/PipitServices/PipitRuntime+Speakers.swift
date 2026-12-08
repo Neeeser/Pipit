@@ -217,10 +217,71 @@ extension PipitRuntime {
         return LocalModelUnit.required(for: updated)
     }
 
-    /// Picking a model is the consent for its download, so the fetch starts on
-    /// the click rather than at the next meeting.
-    public func chooseLocalTranscriptionModel(_ model: LocalTranscriptionModel) async {
-        await installLocalModels(applyLocalTranscriptionModel(model))
+    /// Downloads a transcription model from its row in Settings, then uses it.
+    ///
+    /// Settings lists only engines that are on this Mac as choices, so the
+    /// download is the click that makes one a choice. It switches to the model
+    /// when it finishes, unless the person picked another one meanwhile.
+    public func downloadTranscriptionModel(_ model: LocalTranscriptionModel) async {
+        // One at a time, and not behind another install: the row's bar and
+        // Cancel belong to this download alone.
+        guard let models, transcriptionDownload == nil, !localModelState.isBusy, !model.downloadUnits.isEmpty
+        else { return }
+        let chosenAtStart = settings.processing.localTranscriptionModel
+        transcriptionDownload = model
+        transcriptionDownloadFailed = nil
+        do {
+            _ = try await models.install(units: model.downloadUnits)
+        } catch  where LocalModelError.isCancellation(error) {
+            // Cancel deletes what was fetched; that is not a failure to show.
+        } catch {
+            Log.app.error("model download failed: \(logSafeDescription(error), privacy: .public)")
+            transcriptionDownloadFailed = model
+        }
+        transcriptionDownload = nil
+        await refreshLocalModelState()
+        let installed = model.downloadUnits.allSatisfy { localModelState.present.bytes(for: $0) != nil }
+        if installed, settings.processing.localTranscriptionModel == chosenAtStart {
+            applyLocalTranscriptionModel(model)
+        }
+        // The chosen engine may have gone while this ran and the fallback
+        // waited on it.
+        fallBackFromMissingTranscriptionModel()
+    }
+
+    /// Stops the running transcription model download and removes what it
+    /// fetched.
+    public func cancelTranscriptionDownload() async {
+        guard let unit = transcriptionDownload?.modelUnit else { return }
+        await removeLocalModel(unit)
+    }
+
+    /// Deletes a transcription model's files. Deleting the one in use switches
+    /// to the fallback, so the next meeting does not download it again.
+    public func deleteTranscriptionModel(_ model: LocalTranscriptionModel) async {
+        guard let unit = model.modelUnit else { return }
+        await removeLocalModel(unit)
+        fallBackFromMissingTranscriptionModel(evenWhileBusy: true)
+    }
+
+    /// Switches away from an on-device engine whose model is not on disk,
+    /// such as one deleted outside Pipit or a download the app quit during.
+    ///
+    /// Waits while a download runs, which may be fetching the chosen engine,
+    /// unless `evenWhileBusy`: a Delete removed the chosen engine itself, so
+    /// nothing running can bring it back.
+    public func fallBackFromMissingTranscriptionModel(evenWhileBusy: Bool = false) {
+        guard settings.processing.usesLocalTranscription,
+            evenWhileBusy || (transcriptionDownload == nil && !localModelState.isBusy)
+        else { return }
+        let installed = Set(LocalModelUnit.allCases.filter { localModelState.present.bytes(for: $0) != nil })
+        guard
+            let fallback = LocalTranscriptionModel.fallback(
+                for: settings.processing.localTranscriptionModel, installed: installed)
+        else { return }
+        Log.app.notice(
+            "transcription model missing, switched to \(fallback.rawValue, privacy: .public)")
+        applyLocalTranscriptionModel(fallback)
     }
 
     /// The two units Settings and setup show as one item, Nemotron 3
@@ -237,23 +298,13 @@ extension PipitRuntime {
         return Self.speakerSeparationUnits.filter { localModelState.present.bytes(for: $0) == nil }
     }
 
-    public var speakerSeparationUpdateAvailable: Bool { !speakerSeparationMissingUnits.isEmpty }
-
-    /// Disk used by the speaker separation units that are installed, or nil
-    /// when neither is.
-    public var speakerSeparationInstalledBytes: Int64? {
-        let sizes = Self.speakerSeparationUnits.compactMap { localModelState.present.bytes(for: $0) }
-        return sizes.isEmpty ? nil : sizes.reduce(0, +)
-    }
-
-    /// Downloads whichever speaker separation units are missing, on the
-    /// person's request. The Nemotron compile starts in the background when
-    /// its download finishes.
+    /// Downloads whichever speaker separation units are missing. The Nemotron
+    /// compile starts in the background when its download finishes.
     ///
-    /// Nothing else fetches Nemotron for a machine that has none, so the
-    /// download is always someone's click. It is not in the required set the
-    /// manager judges itself against, so a failed download leaves the state it
-    /// had.
+    /// Launch calls it (`installSpeakerSeparationAfterUpdate`); setup fetches
+    /// Nemotron with the other units it downloads. Nemotron is not in the required set the manager judges itself against,
+    /// so a failed download leaves the state it had, and meetings keep using
+    /// the previous speaker model.
     public func installSpeakerSeparation() async {
         await installSpeakerSeparation(units: speakerSeparationMissingUnits)
     }
@@ -262,40 +313,42 @@ extension PipitRuntime {
     func installSpeakerSeparation(units missing: Set<LocalModelUnit>) async {
         guard let models else { return }
         guard !missing.isEmpty, !speakerSeparationUpdating else { return }
-        speakerSeparationUpdateFailed = false
-        speakerSeparationUpdateBytes = missing.reduce(Int64(0)) { $0 + $1.approximateBytes }
         speakerSeparationUpdating = true
         defer { speakerSeparationUpdating = false }
         do {
             _ = try await models.install(units: missing)
         } catch {
             Log.app.error("speaker separation install failed: \(logSafeDescription(error), privacy: .public)")
-            speakerSeparationUpdateFailed = true
         }
         await refreshLocalModelState()
     }
 
-    /// Removes both speaker separation units.
-    public func removeSpeakerSeparation() async {
-        for unit in Self.speakerSeparationUnits { await removeLocalModel(unit) }
+    /// Refetches the models an older build pinned to other files. At launch,
+    /// in the background: Settings has no button for it, and meetings keep
+    /// using the copy on disk until the new one is in place.
+    func updateOutdatedModels() async {
+        guard let models else { return }
+        do {
+            try await models.updateOutdated()
+        } catch {
+            Log.app.error("model update failed: \(logSafeDescription(error), privacy: .public)")
+        }
+        await refreshLocalModelState()
+    }
+
+    /// Fetches Nemotron 3 Diarization on a Mac that updated from a build
+    /// without it, at launch and without asking: it is part of how meetings
+    /// are processed, not a choice. A Mac with no speaker models at all has
+    /// not been through setup, which asks first.
+    func installSpeakerSeparationAfterUpdate() async {
+        guard localModelState.present.bytes(for: .diarizer) != nil else { return }
+        await installSpeakerSeparation()
     }
 
     /// Removes one unit's files. The other units stay usable.
     public func removeLocalModel(_ unit: LocalModelUnit) async {
         guard let models else { return }
         await models.remove(unit: unit)
-        await refreshLocalModelState()
-    }
-
-    /// Fetches the models again even though a usable copy is on disk. What the
-    /// Re-download button calls, for an install pinned by an older build.
-    public func reinstallLocalModels() async {
-        guard let models else { return }
-        do {
-            try await models.reinstall()
-        } catch {
-            Log.app.error("model reinstall failed: \(logSafeDescription(error), privacy: .public)")
-        }
         await refreshLocalModelState()
     }
 

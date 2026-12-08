@@ -23,7 +23,7 @@ struct RecordingSettingsPane: View {
                 if LiveTranscriptSettings.engines.count > 1 {
                     Picker("Engine", selection: liveBinding(\.engine)) {
                         ForEach(LiveTranscriptSettings.engines, id: \.self) { engine in
-                            Text(LocalModelChoicePicker.title(engine)).tag(engine)
+                            Text(engine.title).tag(engine)
                         }
                     }
                     .disabled(!runtime.settings.live.isEnabled)
