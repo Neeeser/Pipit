@@ -77,7 +77,10 @@ struct DockPresenceTests {
         autoreleasepool { opened?.close() }
         try await Task.sleep(for: .milliseconds(100))
         autoreleasepool { windows.releaseHiddenMeetingsWindow() }
-        for _ in 0..<20 where opened != nil {
+        // A deadline rather than a count of sleeps: on a loaded machine each
+        // sleep runs long and a count gives no fixed amount of time.
+        let deadline = ContinuousClock.now + .seconds(10)
+        while opened != nil, ContinuousClock.now < deadline {
             try await Task.sleep(for: .milliseconds(20))
         }
         #expect(opened == nil, "memory pressure lets it go")

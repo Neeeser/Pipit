@@ -37,7 +37,7 @@ struct SidebarToggleTests {
                 ),
             ]
             for (name, content) in windows {
-                let labels = try await toolbarLabels(content)
+                let labels = try await toolbarLabels(content, showingButton: hidden)
                 #expect(
                     labels.contains("Show Sidebar") == hidden,
                     "\(name) with the sidebar \(hidden ? "hidden" : "shown") has toolbar items \(labels)")
@@ -58,13 +58,11 @@ struct SidebarToggleTests {
         WindowRender.orderInOutOfSight(window)
         defer { window.close() }
         window.contentView?.layoutSubtreeIfNeeded()
-        try await Task.sleep(for: .milliseconds(400))
+        let before = try await Self.labels(of: window) { !$0.isEmpty }
         let split = try #require(window.contentView.flatMap(Self.splitView(in:)))
-        let before = window.toolbar?.items.map(\.label) ?? []
         #expect(!before.contains("Show Sidebar"), "before the drag, toolbar items \(before)")
         split.setPosition(0, ofDividerAt: 0)
-        try await Task.sleep(for: .milliseconds(400))
-        let after = window.toolbar?.items.map(\.label) ?? []
+        let after = try await Self.labels(of: window) { $0.contains("Show Sidebar") }
         #expect(after.contains("Show Sidebar"), "after the drag, toolbar items \(after)")
     }
 
@@ -76,13 +74,27 @@ struct SidebarToggleTests {
         return nil
     }
 
-    private func toolbarLabels(_ content: AnyView) async throws -> [String] {
+    /// The window's toolbar labels once SwiftUI has filled the toolbar and
+    /// `ready` holds, or as they stand after ten seconds. A fixed wait read an
+    /// empty toolbar on a slow machine.
+    private static func labels(of window: NSWindow, until ready: ([String]) -> Bool) async throws -> [String] {
+        let deadline = ContinuousClock.now + .seconds(10)
+        while true {
+            let labels = window.toolbar?.items.map(\.label) ?? []
+            if (!labels.isEmpty && ready(labels)) || ContinuousClock.now >= deadline { return labels }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+    }
+
+    /// The labels of a split window around `content`. With `showingButton`
+    /// they are read once the button is there; without it, once the toolbar
+    /// has its other items, which arrive together with the button.
+    private func toolbarLabels(_ content: AnyView, showingButton: Bool) async throws -> [String] {
         let window = WindowManager.makeSplitWindow(
             title: "Sidebar", size: NSSize(width: 1_000, height: 640), content: content)
         WindowRender.orderInOutOfSight(window)
         defer { window.close() }
         window.contentView?.layoutSubtreeIfNeeded()
-        try await Task.sleep(for: .milliseconds(400))
-        return window.toolbar?.items.map(\.label) ?? []
+        return try await Self.labels(of: window) { !showingButton || $0.contains("Show Sidebar") }
     }
 }

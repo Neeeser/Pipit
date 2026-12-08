@@ -151,12 +151,21 @@ the update window.
 
 Squash-merge the pull request once CI passes. The release workflow starts when
 CI finishes on `main`. A push to `main` runs every test, slow suites included, and
-the `Build and test` check is green only when all of them passed. Its first job
-reads `VERSION` on the commit CI tested and
+the `Build and test` check is green only when all of them passed. A release
+pull request changes only `VERSION`, `CHANGELOG.md`, `project.yml` and
+`Pipit.xcodeproj`, which the tests do not read, so when the commit before it
+passed every test, CI passes the release commit without running them again
+(`scripts/ci-plan.sh`). The released code is still code that passed the full
+suite. CI on `main` runs one commit at a time, so a release merged right after
+another pull request waits for that pull request's run instead of cancelling
+it. Merge the release after `main` is green: a release commit whose parent
+failed runs the full suite and fails the same way.
+
+The release workflow's first job reads `VERSION` on the commit CI tested and
 stops when the tag `v<version>` already exists, which is the case for every
 merge that is not a release. Otherwise it checks that `CHANGELOG.md` has notes
-for the version and starts the macOS build. CI has already tested that commit,
-so the build skips the test suite.
+for the version and starts the macOS 26 build, on the runner and Xcode CI tests
+with. CI has already tested that commit, so the build skips the test suite.
 
 The tag goes on the merged commit only after the signing, the notarization and
 the packaging have succeeded, so a failed build leaves no tag behind. Fix the

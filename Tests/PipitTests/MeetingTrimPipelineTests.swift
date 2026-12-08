@@ -1,9 +1,10 @@
 import Foundation
 import PipitCore
-import PipitServices
 import PipitSpeakers
 import Synchronization
 import Testing
+
+@testable import PipitServices
 
 /// Trim through the processing pipeline: what a person reads afterwards, and
 /// what is finished when something stops part way.
@@ -362,7 +363,14 @@ struct MeetingTrimPipelineTests {
                 return nil
             } catch { return error }
         }
-        try await Task.sleep(for: .milliseconds(300))
+        // Released only once the job is parked on the slot: released sooner,
+        // the trim could finish first and the job would run on the result.
+        let slot = await made.pipeline.jobLock
+        let deadline = ContinuousClock.now + .seconds(30)
+        while slot.waitingCount == 0, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        #expect(slot.waitingCount == 1, "the summary queued behind the trim")
         gate.release()
 
         let outcome = await trimming.value
@@ -389,11 +397,17 @@ struct MeetingTrimPipelineTests {
         }
         // Regenerating the summary holds the folder while its request is out.
         let finishRequest = Gate()
+        let requestSent = Gate()
+        let regenerating = Mutex<Task<Void, Never>?>(nil)
         await made.pipeline.setTrimCheckpoint { [pipeline = made.pipeline, id = made.id] stage in
             guard stage == "settling" else { return }
-            backend.enrichInterference = { await finishRequest.wait() }
-            Task { try? await pipeline.generateEnrichment(meetingID: id) }
-            try? await Task.sleep(for: .milliseconds(300))
+            backend.enrichInterference = {
+                requestSent.release()
+                await finishRequest.wait()
+            }
+            regenerating.withLock { $0 = Task { try? await pipeline.generateEnrichment(meetingID: id) } }
+            // The request goes out after the job has taken the folder.
+            await requestSent.wait()
         }
 
         _ = await made.pipeline.trim(
@@ -402,7 +416,7 @@ struct MeetingTrimPipelineTests {
         let during = try #require(made.repository.findMeeting(id: made.id))
         #expect(during.store.layout.root.lastPathComponent == name, "not renamed with a job in the folder")
         finishRequest.release()
-        try await Task.sleep(for: .milliseconds(300))
+        await regenerating.withLock { $0 }?.value
         made.repository.settleFolderNames()
         let after = try #require(made.repository.findMeeting(id: made.id))
         #expect(after.store.layout.root.lastPathComponent != name, "the launch sweep does it")

@@ -227,8 +227,9 @@ public actor ProcessingPipeline {
 
     /// One heavy job at a time. Transcription is 92% of the work and the local
     /// models share one Neural Engine, so a second concurrent meeting takes
-    /// time from the first rather than adding any.
-    private let jobLock = ProcessingJobLock()
+    /// time from the first rather than adding any. Internal rather than
+    /// private so a test can see a job queue for it.
+    let jobLock = ProcessingJobLock()
     /// Which of the step's tracks is running, so each track's progress fills
     /// its share of the step instead of starting the bar over.
     private var trackShare = TrackShare.whole

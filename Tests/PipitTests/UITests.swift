@@ -513,14 +513,12 @@ struct UITests {
         #expect(status.displayHealth == .idle)
 
         status.sessionState = .recording
-        status.startedAt = Date().addingTimeInterval(-125)
+        let now = Date(timeIntervalSince1970: 1_787_000_000)
+        status.startedAt = now.addingTimeInterval(-125)
         status.health = CaptureHealthSnapshot(mic: .healthy, remote: .idleButBound)
         #expect(status.isRecording)
         #expect(status.displayHealth == .healthy)
-        #expect(
-            abs((status.elapsed(now: Date())) - 125) <= 2,
-            "expected \(125) ± \(2), got \((status.elapsed(now: Date())))"
-        )
+        #expect(status.elapsed(now: now) == 125)
         #expect(Format.duration(125) == "02:05")
 
         // A failing required source is never displayed as healthy.

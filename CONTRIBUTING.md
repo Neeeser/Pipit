@@ -87,9 +87,14 @@ a new suite when its tests take several seconds each.
 
 Pull request CI runs one macOS 26 job: lint, the project file check, one debug
 build and `./scripts/test.sh --fast`. The slow suites, the Xcode project build
-and the release bundle run after merge, on the push to `main`, on macOS 15, and
-a release needs them to pass. Run `./scripts/test.sh --slow` locally before opening a pull
-request that changes audio or processing code.
+and the release bundle run after merge, on the push to `main`, and a release
+needs them to pass. `scripts/ci-plan.sh` splits that full run across three
+parallel jobs. CI tests on macOS 26 only. Run
+`./scripts/test.sh --slow` locally before opening a pull request that changes
+audio or processing code.
+
+When CI fails on `main`, it opens an issue titled "CI is failing on main" and
+closes it once `main` passes again.
 
 Run the browser sensor tests after changing `extension/`:
 

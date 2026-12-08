@@ -97,7 +97,9 @@ jobs:
     name: Build and publish
     needs: check
     if: needs.check.outputs.release == 'true'
-    runs-on: macos-15
+    # The runner and Xcode CI tests with, so the release is built by the
+    # toolchain that ran the full suite on this code.
+    runs-on: macos-26
     timeout-minutes: 120
     permissions:
       contents: write
@@ -109,23 +111,18 @@ jobs:
           # would make every release build number 1.
           fetch-depth: 0
 
-      - name: Select the newest Xcode on the image
+      # A release built without the macOS 26 SDK ships without the Apple
+      # speech engine: the compile gate keeps such a build correct, but the
+      # newest toolchain is what keeps the engine in the product.
+      - uses: ./.github/actions/select-xcode
         id: toolchain
-        # A release built without the macOS 26 SDK ships without the Apple
-        # speech engine: the compile gate keeps such a build correct, but the
-        # newest toolchain is what keeps the engine in the product.
-        run: |
-          newest="$(ls -d /Applications/Xcode*.app | sort -V | tail -1)"
-          echo "selecting $newest"
-          sudo xcode-select -s "$newest"
-          echo "xcode=$(xcodebuild -version | head -1)" >> "$GITHUB_OUTPUT"
 
       - name: Cache the SwiftPM build directory
         # A release warms from the last release built with this toolchain and
-        # resolved dependency set. ci.yml keeps no cache: there a restored
-        # .build still compiled every dependency, so it cost time. .build
-        # holds the checkouts, the artifacts and both configurations, so
-        # nothing is excluded. It runs a few gigabytes, and GitHub evicts by
+        # resolved dependency set. ci.yml keeps its own cache of the debug test
+        # build; this one holds the release configuration. .build holds the
+        # checkouts, the artifacts and both configurations, so nothing is
+        # excluded. It runs a few gigabytes, and GitHub evicts by
         # age under the 10 GB repository limit. A change to Package.resolved
         # or Package.swift moves the key onto a fresh entry, which the
         # restore-keys prefix still warms from the last one.
@@ -162,6 +159,11 @@ jobs:
         # lands. When that run already passed on this exact commit, the test
         # step below repeats it and costs the job around half an hour, so it
         # is skipped. The name must match the job name in ci.yml.
+        #
+        # A release pull request changes only VERSION, CHANGELOG.md and the
+        # Xcode project, none of which the tests read. CI passes such a commit
+        # without testing it again when its parent passed every test (see
+        # scripts/ci-plan.sh), so the code released is code that passed.
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
