@@ -99,6 +99,20 @@ struct TeamsMeetingWindowTests {
                 == "Chat with the team")
         #expect(TeamsMeetingWindow.meetingName(windowTitle: "Meeting compact view | Microsoft Teams") == nil)
     }
+
+    @Test("a signed-in app's titles end with the account, which is not the meeting's name")
+    func signedInTitles() {
+        #expect(
+            TeamsMeetingWindow.meetingName(
+                windowTitle: "Meeting join | Microsoft Teams meeting | Personal | someone@example.com") == nil)
+        #expect(
+            TeamsMeetingWindow.meetingName(windowTitle: "Weekly planning | Personal | someone@example.com")
+                == "Weekly planning")
+        #expect(
+            TeamsMeetingWindow.meetingName(windowTitle: "Weekly planning | Example Corp | someone@example.com")
+                == "Weekly planning")
+        #expect(TeamsMeetingWindow.meetingName(windowTitle: "Meet | Personal | someone@example.com") == nil)
+    }
 }
 
 @Suite("MeetingWindowDetector with Teams")

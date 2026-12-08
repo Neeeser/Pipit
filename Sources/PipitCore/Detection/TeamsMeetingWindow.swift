@@ -59,10 +59,17 @@ public enum TeamsMeetingWindow {
     /// The meeting's name in a window title such as
     /// "Meet | Weekly sync | Microsoft Teams": the first part that is not one
     /// of Teams' own.
+    ///
+    /// A signed-in app ends every title with the account, as in
+    /// "Weekly sync | Personal | someone@example.com": the organization (or
+    /// "Personal") and then the address. Both are cut before looking for the
+    /// name, or a lobby title with no meeting name would yield "Personal".
     static func meetingName(windowTitle: String) -> String? {
-        windowTitle.components(separatedBy: " | ")
-            .map { $0.trimmingCharacters(in: .whitespaces) }
-            .first { !$0.isEmpty && !genericTitleParts.contains($0) }
+        var parts = windowTitle.components(separatedBy: " | ").map { $0.trimmingCharacters(in: .whitespaces) }
+        if let account = parts.firstIndex(where: { $0.contains("@") }) {
+            parts = Array(parts[..<max(account - 1, 0)])
+        }
+        return parts.first { !$0.isEmpty && !genericTitleParts.contains($0) }
     }
 
     static func tile(from node: AccessibilityNode) -> MeetingWindowTile? {
