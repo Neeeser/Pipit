@@ -119,10 +119,10 @@ jobs:
 
       - name: Cache the SwiftPM build directory
         # A release warms from the last release built with this toolchain and
-        # resolved dependency set. ci.yml keeps no cache: there a restored
-        # .build still compiled every dependency, so it cost time. .build
-        # holds the checkouts, the artifacts and both configurations, so
-        # nothing is excluded. It runs a few gigabytes, and GitHub evicts by
+        # resolved dependency set. ci.yml keeps its own cache of the debug test
+        # build; this one holds the release configuration. .build holds the
+        # checkouts, the artifacts and both configurations, so nothing is
+        # excluded. It runs a few gigabytes, and GitHub evicts by
         # age under the 10 GB repository limit. A change to Package.resolved
         # or Package.swift moves the key onto a fresh entry, which the
         # restore-keys prefix still warms from the last one.

@@ -69,21 +69,23 @@ jobs:
       - uses: actions/checkout@v7
 
       - uses: ./.github/actions/select-xcode
+        id: xcode
 
-      - name: Restore the package checkouts
-        # The dependency sources and binary artifacts, so a job skips cloning
-        # them. Compiled objects are left out on purpose: SwiftPM's native
-        # build system compares each input's inode, which a cache restore
-        # changes, so a restored .build compiles everything again anyway.
+      - name: Restore the build from main
+        # Every test job builds the same debug test product, so one cache
+        # serves them all. A restored .build still recompiles FluidAudio and
+        # Pipit's own modules, and skips the rest: measured on a hosted runner,
+        # the build went from 6.7 to 4.5 minutes, and the restore takes under
+        # half a minute. Only main saves an entry (the last step), which every
+        # pull request can read; GitHub drops the least recently used entries
+        # past the repository's 10 GB.
         if: matrix.tests != ''
-        uses: actions/cache@v6
+        uses: actions/cache/restore@v6
         with:
-          path: |
-            .build/checkouts
-            .build/repositories
-            .build/artifacts
-            .build/workspace-state.json
-          key: spm-checkouts-${{ hashFiles('Package.resolved') }}
+          path: .build
+          key: tests-${{ runner.os }}-${{ steps.xcode.outputs.xcode }}-${{ hashFiles('Package.resolved') }}-${{ github.sha }}
+          restore-keys: |
+            tests-${{ runner.os }}-${{ steps.xcode.outputs.xcode }}-${{ hashFiles('Package.resolved') }}-
 
       - name: Install SwiftLint and XcodeGen
         if: matrix.checks == '1'
@@ -160,6 +162,14 @@ jobs:
           set -f
           # shellcheck disable=SC2086 # TESTS holds several arguments.
           ./scripts/test.sh $TESTS
+
+      - name: Save the build for the next run
+        # One job per push to main saves; the others build the same product.
+        if: github.event_name == 'push' && matrix.checks == '1' && matrix.tests != ''
+        uses: actions/cache/save@v6
+        with:
+          path: .build
+          key: tests-${{ runner.os }}-${{ steps.xcode.outputs.xcode }}-${{ hashFiles('Package.resolved') }}-${{ github.sha }}
 
   build-and-test:
     # The required check, and the one the release workflow looks for. It
