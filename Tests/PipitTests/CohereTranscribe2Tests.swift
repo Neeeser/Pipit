@@ -401,6 +401,36 @@ struct HuggingFaceSnapshotDownloadTests {
         #expect(reports.values.last == 1)
     }
 
+    @Test("an update swaps in the changed files, keeps an unchanged one, and clears files left by a quit")
+    func anUpdateSwapsInTheChangedFiles() async throws {
+        let same = Data("unchanged".utf8)
+        let oldB = Data("old b".utf8)
+        let newB = Data("new b".utf8)
+        let newSums = "\(Self.sha(same))  a.bin\n\(Self.sha(newB))  b.bin\n"
+        SnapshotStubProtocol.lock.withLock {
+            SnapshotStubProtocol.files = ["SHA256SUMS": Data(newSums.utf8), "a.bin": same, "b.bin": newB]
+            SnapshotStubProtocol.requested = []
+        }
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try same.write(to: folder.appendingPathComponent("a.bin"))
+        try oldB.write(to: folder.appendingPathComponent("b.bin"))
+        try Data("\(Self.sha(same))  a.bin\n\(Self.sha(oldB))  b.bin\n".utf8)
+            .write(to: folder.appendingPathComponent("SHA256SUMS"))
+        try Data("left by a quit".utf8).write(to: folder.appendingPathComponent(".download-stale"))
+        let snapshot = HuggingFaceSnapshot(repository: "owner/model", revision: "def")
+        try await snapshot.download(to: folder, session: Self.session()) { _ in }
+        #expect(try Data(contentsOf: folder.appendingPathComponent("b.bin")) == newB)
+        #expect(try Data(contentsOf: folder.appendingPathComponent("SHA256SUMS")) == Data(newSums.utf8))
+        let requested = SnapshotStubProtocol.lock.withLock { SnapshotStubProtocol.requested }
+        #expect(!requested.contains { $0.hasSuffix("/a.bin") }, "an unchanged file is not fetched")
+        let leftovers = try FileManager.default.contentsOfDirectory(atPath: folder.path).filter {
+            $0.hasPrefix(".download-")
+        }
+        #expect(leftovers.isEmpty)
+    }
+
     @Test("an update that fails part way leaves every file of the copy it found")
     func anUpdateThatFailsPartWayLeavesEveryFileOfTheCopyItFound() async throws {
         let oldA = Data("old a".utf8)

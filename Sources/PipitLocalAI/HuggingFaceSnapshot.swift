@@ -57,14 +57,23 @@ struct HuggingFaceSnapshot: Sendable {
     /// A first download moves each file into place as it passes its check, so
     /// an interrupted one resumes from the files it finished. An update of a
     /// copy already there keeps every changed file aside until all of them
-    /// have passed, then swaps them in: a model is never left half one
-    /// revision and half another.
+    /// have passed, then swaps them in, so an update that fails or is
+    /// cancelled leaves the copy as it was. That costs disk for the changed
+    /// files twice while it runs, and an update stopped part way starts over;
+    /// a quit during the swap itself can leave a mix, which the next update
+    /// mends file by file.
     func download(
         to directory: URL, session: URLSession = .shared,
         progress: @escaping @Sendable (Double) -> Void
     ) async throws {
         let manager = FileManager.default
         try manager.createDirectory(at: directory, withIntermediateDirectories: true)
+        // Files a download staged before the app was quit; one install runs
+        // at a time, so none of them belongs to a download in progress.
+        for name in (try? manager.contentsOfDirectory(atPath: directory.path)) ?? []
+        where name.hasPrefix(Self.stagingPrefix) {
+            try? manager.removeItem(at: directory.appendingPathComponent(name))
+        }
         let checksums = directory.appendingPathComponent("SHA256SUMS")
         let updating = manager.fileExists(atPath: checksums.path)
         let (listData, listResponse) = try await session.data(from: resolveURL("SHA256SUMS"))
@@ -82,7 +91,7 @@ struct HuggingFaceSnapshot: Sendable {
             let size = sizes[entry.path] ?? 1
             if (try? Self.digest(of: target)) != entry.sha256 {
                 let base = done
-                let staged = directory.appendingPathComponent(".download-\(UUID().uuidString)")
+                let staged = directory.appendingPathComponent(Self.stagingPrefix + UUID().uuidString)
                 waiting.append((staged, target))
                 try await fetch(resolveURL(entry.path), to: staged, session: session) { received in
                     progress(Double(base + min(received, size)) / Double(total))
@@ -103,11 +112,17 @@ struct HuggingFaceSnapshot: Sendable {
         try Data(listData).write(to: checksums, options: .atomic)
     }
 
+    private static let stagingPrefix = ".download-"
+
+    /// Puts `staged` where `target` is, in one step when a file is there.
     private static func replace(_ target: URL, with staged: URL) throws {
         let manager = FileManager.default
         try manager.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
-        if manager.fileExists(atPath: target.path) { try manager.removeItem(at: target) }
-        try manager.moveItem(at: staged, to: target)
+        if manager.fileExists(atPath: target.path) {
+            _ = try manager.replaceItemAt(target, withItemAt: staged)
+        } else {
+            try manager.moveItem(at: staged, to: target)
+        }
     }
 
     /// One file to `destination`, reporting the bytes received as they arrive.
