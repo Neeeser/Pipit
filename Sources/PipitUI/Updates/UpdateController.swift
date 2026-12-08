@@ -81,6 +81,20 @@ public final class UpdateController: NSObject, SPUUpdaterDelegate {
         noticeLaunchAfterUpdate()
     }
 
+    /// Replaces the agent skill copies Pipit installed with the one this app
+    /// ships. Off the main actor, since it reads and writes files in the home
+    /// folder.
+    private func refreshAgentSkills() {
+        let installer = AgentsModel.appInstaller()
+        Task.detached(priority: .utility) {
+            let result = installer.refreshInstalledSkills()
+            guard !result.refreshed.isEmpty || !result.failed.isEmpty else { return }
+            Log.ui.info(
+                "agent skill refreshed: \(result.refreshed.count) updated, \(result.failed.count) failed"
+            )
+        }
+    }
+
     /// The first launch under a new version is the second step of the update.
     ///
     /// Sparkle's installer reports "installed and relaunched" to the process
@@ -101,6 +115,7 @@ public final class UpdateController: NSObject, SPUUpdaterDelegate {
             settings.lastLaunchedVersion = running
             runtime.update(settings: settings)
         }
+        if Self.shouldRefreshAgentSkills(previous: previous, running: running) { refreshAgentSkills() }
         guard Self.isFirstLaunchAfterUpdate(previous: previous, running: running, existingInstall: existingInstall)
         else { return }
         model.syncAddOn(from: runtime.status)
@@ -108,6 +123,17 @@ public final class UpdateController: NSObject, SPUUpdaterDelegate {
         if model.installedAndRelaunched(acknowledge: { [weak self] in self?.windows.closeUpdate() }) {
             windows.showUpdate(model, installAddOn: installAddOn, activating: false)
         }
+    }
+
+    /// Whether this launch should bring the installed agent skill up to the
+    /// one in this app: the first launch of a version newer than the last one
+    /// that ran, whether Sparkle installed it or it was copied in by hand. An
+    /// older copy run beside a newer one leaves the skill alone, so the two do
+    /// not swap it back and forth on every launch.
+    public nonisolated static func shouldRefreshAgentSkills(previous: String?, running: String) -> Bool {
+        guard !running.isEmpty else { return false }
+        guard let previous else { return true }
+        return SUStandardVersionComparator.default.compareVersion(running, toVersion: previous) == .orderedDescending
     }
 
     /// Whether this launch follows an update.

@@ -219,6 +219,31 @@ public struct AgentInstaller: Sendable {
         return ["Installed the skill in \(destination.path)."]
     }
 
+    /// Brings each copy of the skill that Pipit installed up to the one in this
+    /// app, so an app update reaches the agents without a visit to Settings.
+    ///
+    /// An agent without the skill stays without it. A folder that links to
+    /// another installer's copy, as `npx skills add` makes, is that installer's
+    /// to update, so it is passed over. A copy that cannot be replaced is
+    /// reported in `failed` and left as it was. Edits made by hand to an
+    /// installed copy are replaced along with the rest of it.
+    public func refreshInstalledSkills() -> (refreshed: [SkillTarget], failed: [SkillTarget]) {
+        guard canInstallSkill else { return ([], []) }
+        var refreshed: [SkillTarget] = []
+        var failed: [SkillTarget] = []
+        for target in SkillTarget.allCases where skillState(target) == .updateAvailable {
+            let folder = skillFolder(for: target)
+            guard (try? FileManager.default.destinationOfSymbolicLink(atPath: folder.path)) == nil else { continue }
+            do {
+                try installSkill(target)
+                refreshed.append(target)
+            } catch {
+                failed.append(target)
+            }
+        }
+        return (refreshed, failed)
+    }
+
     @discardableResult
     public func removeSkill(_ target: SkillTarget) throws -> [String] {
         let folder = skillFolder(for: target)
