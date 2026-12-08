@@ -272,8 +272,14 @@ public actor LocalModelManager {
         units requestedUnits: Set<LocalModelUnit>? = nil, outdated: Set<LocalModelUnit> = []
     ) async throws -> LocalModelSnapshot {
         let wanted = requestedUnits ?? required
-        if let installTask {
-            _ = try? await installTask.value
+        // Until the slot is free, not just once: two callers waiting on the
+        // same install both resume when it ends, and the first to run takes
+        // the slot again. A finished task stays in the slot until its owner
+        // clears it, so one already waited on is not waited on again.
+        var waitedOn: Task<LocalModelSnapshot, Error>?
+        while let running = installTask, running != waitedOn {
+            waitedOn = running
+            _ = try? await running.value
         }
 
         // A unit counts as installed only with its receipt, because the state

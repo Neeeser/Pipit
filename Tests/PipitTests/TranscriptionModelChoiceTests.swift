@@ -319,4 +319,37 @@ struct TranscriptionModelDownloadTests {
         #expect(runtime.transcriptionDownloadFailed == nil)
         if case .failed = await manager.currentState { Issue.record("a cancel published a failure") }
     }
+
+    @Test("installs that waited on the same running install run one after another")
+    func installsThatWaitedOnTheSameRunningInstallRunOneAfterAnother() async throws {
+        let root = try TestPaths.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let manager = LocalModelManager(applicationSupport: root, required: [])
+        let gate = Gate()
+        let running = LockedBox(0)
+        let mostAtOnce = LockedBox(0)
+        await manager.setUnitFetchOverride { _, directory, _ in
+            let now = running.withLock {
+                $0 += 1
+                return $0
+            }
+            mostAtOnce.withLock { $0 = max($0, now) }
+            gate.started.withLock { $0 += 1 }
+            while !gate.opened.withLock({ $0 }) { try? await Task.sleep(for: .milliseconds(5)) }
+            try? await Task.sleep(for: .milliseconds(20))
+            try TranscriptionModelDownloadTests.writeCohere2Files(into: directory)
+            running.withLock { $0 -= 1 }
+        }
+        let first = Task { try await manager.install(units: [.cohere2Nano]) }
+        try await Self.waitUntil { gate.started.withLock { $0 } == 1 }
+        // Both wait on the first; when it ends, only one may start.
+        let second = Task { try await manager.install(units: [.cohere2]) }
+        let third = Task { try await manager.install(units: [.cohere2, .cohere2Nano]) }
+        try await Task.sleep(for: .milliseconds(50))
+        gate.opened.withLock { $0 = true }
+        _ = try await first.value
+        _ = try await second.value
+        _ = try await third.value
+        #expect(mostAtOnce.withLock { $0 } == 1)
+    }
 }
