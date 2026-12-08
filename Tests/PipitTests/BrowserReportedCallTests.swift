@@ -233,6 +233,9 @@ struct BrowserReportedCallTests {
         #expect(muted?.meetingID == "hzc-josd-epv")
         let named = BrowserWindowTitle.parse("Meet - Design review \u{1F50A}")
         #expect(named?.title == "Design review")
+        // A symbol inside a meeting's own name is the meeting's.
+        let party = BrowserWindowTitle.parse("Meet - Launch \u{1F534} party \u{1F50A}")
+        #expect(party?.title == "Launch \u{1F534} party")
     }
 
     @Test("a coded Meet call the extension cannot see does not inherit a named call's report")
