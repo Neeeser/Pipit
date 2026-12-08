@@ -267,9 +267,10 @@ public enum ProcessingBackendChoice: String, Codable, Sendable, CaseIterable {
     case local
     case openAI = "openai"
 
+    /// The name Settings gives the place a stage runs.
     public var displayName: String {
         switch self {
-        case .local: "Local"
+        case .local: "This Mac"
         case .openAI: "OpenAI"
         }
     }

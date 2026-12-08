@@ -306,6 +306,23 @@ struct WindowDrawingTests {
                 appearance: appearance, name: "setup-\(look)")
         }
     }
+
+    @Test("Setup's model step lays out its engines in the shared model rows")
+    func setupModelStepLaysOut() async throws {
+        let root = try TestPaths.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        NSApplication.shared.setActivationPolicy(.prohibited)
+        let runtime = PipitRuntime(settingsDirectory: root)
+        var settings = runtime.settings
+        settings.processing.transcription = .local
+        runtime.update(settings: settings)
+        let model = SetupModel(runtime: runtime, install: { _, _ in })
+        for (look, appearance) in WindowRender.looks {
+            try await WindowRender.render(
+                ModelsStep(model: model).padding(24), size: CGSize(width: 560, height: 520),
+                appearance: appearance, name: "setup-models-\(look)")
+        }
+    }
 }
 
 /// Checks on the meetings window that need it drawn: where the keys go when it

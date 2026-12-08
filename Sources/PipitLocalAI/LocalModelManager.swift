@@ -558,15 +558,6 @@ public actor LocalModelManager {
         guard missing.isEmpty else { throw LocalModelError.notInstalled }
     }
 
-    /// Fetches the required units again whatever the current state.
-    ///
-    /// What the Re-download button calls. Plain `install()` skips files that
-    /// are present, which is right for a processing stage and wrong for a user
-    /// asking for the versions this build was measured against.
-    public func reinstall() async throws {
-        _ = try await install(force: true)
-    }
-
     // MARK: - loading
 
     /// The loaded Whisper transcriber.

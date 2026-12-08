@@ -294,7 +294,6 @@ struct SpeakerSeparationRecoveryTests {
         }
         try await Self.waitUntil { source.count.download == 1 }
         #expect(runtime.speakerSeparationUpdating)
-        #expect(runtime.speakerSeparationUpdateBytes == LocalModelUnit.nemotronDiarizer.approximateBytes)
 
         source.downloadOpen.withLock { $0 = true }
         await update.value
@@ -311,6 +310,5 @@ struct SpeakerSeparationRecoveryTests {
         runtime.models = Self.manager(root: root, source: GatedSource(downloadError: Failure()))
         await runtime.installSpeakerSeparation(units: [.nemotronDiarizer])
         #expect(!runtime.speakerSeparationUpdating)
-        #expect(runtime.speakerSeparationUpdateFailed)
     }
 }

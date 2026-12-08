@@ -224,28 +224,7 @@ public enum LocalModelUnit: String, Codable, CaseIterable, Sendable {
         // count and a machine without the Nemotron unit.
         var units: Set<LocalModelUnit> = [.diarizer, .voiceActivity]
         if settings.processing.usesLocalTranscription {
-            switch settings.processing.localTranscriptionModel {
-            case .cohere:
-                units.insert(.cohere)
-                units.insert(.ctcAligner)
-            case .cohere2Nano:
-                units.insert(.cohere2Nano)
-            case .cohere2:
-                units.insert(.cohere2)
-            case .canary:
-                units.insert(.canary)
-                units.insert(.ctcAligner)
-            case .apple:
-                // System assets, installed and owned by the OS. Nothing of
-                // Pipit's to download; the base diarizer is already in.
-                break
-            case .parakeet:
-                units.insert(.parakeet)
-            case .parakeetUltra:
-                units.insert(.parakeetUltra)
-            case .whisper:
-                units.insert(.whisper)
-            }
+            units.formUnion(settings.processing.localTranscriptionModel.downloadUnits)
         }
         if !settings.processing.usesLocalTranscription,
             AIModelSettings.transcriptionTiming(for: settings.models.transcription) == .text
@@ -261,7 +240,7 @@ public enum LocalModelUnit: String, Codable, CaseIterable, Sendable {
     /// Nemotron is not required because a machine that upgraded without it
     /// diarizes with the previous model, and that machine must not download 190 MB
     /// to process a meeting or to read as having no models. Setup installs it,
-    /// and Settings offers it to a machine that has none.
+    /// and launch fetches it on a machine that updated without it.
     public static func recommended(for settings: AppSettings) -> Set<LocalModelUnit> {
         var units = required(for: settings)
         // Only where diarization runs on this Mac: a cloud diarizer never
@@ -358,6 +337,55 @@ public enum LocalTranscriptionModel: String, Codable, CaseIterable, Sendable {
     /// click away from a download nobody asked for.
     public static func pickerRows(selected: LocalTranscriptionModel) -> [LocalTranscriptionModel] {
         offered.contains(selected) ? offered : offered + [selected]
+    }
+
+    /// What this engine downloads beyond the units every configuration has.
+    /// Empty for Apple Speech, whose assets the system owns.
+    public var downloadUnits: Set<LocalModelUnit> {
+        switch self {
+        case .apple: []
+        case .parakeet: [.parakeet]
+        case .parakeetUltra: [.parakeetUltra]
+        case .cohere: [.cohere, .ctcAligner]
+        case .cohere2Nano: [.cohere2Nano]
+        case .cohere2: [.cohere2]
+        case .canary: [.canary, .ctcAligner]
+        case .whisper: [.whisper]
+        }
+    }
+
+    /// The unit that is this engine's own model, which Settings downloads,
+    /// shows and deletes as the engine. The aligner some engines also need is
+    /// shared, so it is never deleted with one of them.
+    public var modelUnit: LocalModelUnit? {
+        switch self {
+        case .apple: nil
+        case .parakeet: .parakeet
+        case .parakeetUltra: .parakeetUltra
+        case .cohere: .cohere
+        case .cohere2Nano: .cohere2Nano
+        case .cohere2: .cohere2
+        case .canary: .canary
+        case .whisper: .whisper
+        }
+    }
+
+    /// What to switch to when `selected` has nothing on disk to run with, or
+    /// nil to keep it.
+    ///
+    /// Settings only lets a person pick an engine that is on this Mac, so a
+    /// missing one was deleted, or its download never finished. Apple Speech
+    /// needs no download and is the answer wherever it is offered. Before
+    /// macOS 26 it is the first offered engine that is installed; with none,
+    /// the choice stays and the next meeting downloads it, so a meeting is
+    /// never left without a transcript.
+    public static func fallback(
+        for selected: LocalTranscriptionModel, installed: Set<LocalModelUnit>,
+        offered: [LocalTranscriptionModel] = offered
+    ) -> LocalTranscriptionModel? {
+        guard !selected.downloadUnits.isSubset(of: installed) else { return nil }
+        if offered.contains(.apple) { return .apple }
+        return offered.first { $0 != selected && $0.downloadUnits.isSubset(of: installed) }
     }
 
     /// Whether the engine can also write a transcript while the meeting is

@@ -172,10 +172,16 @@ struct ModelsStep: View {
             )
 
             if runtime.settings.processing.usesLocalTranscription {
-                LocalModelChoicePicker(
-                    selected: model.localModel,
-                    select: { choice in Task { await model.chooseLocalModel(choice) } }
-                )
+                // Picking an engine here is the consent for its download, so
+                // every row is a choice and shows what it costs.
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(LocalTranscriptionModel.pickerRows(selected: model.localModel), id: \.rawValue) { engine in
+                        ModelChoiceRow(
+                            title: engine.title, caption: engine.summary, isSelected: model.localModel == engine,
+                            availability: .ready(size: Self.downloadSize(engine)),
+                            select: { Task { await model.chooseLocalModel(engine) } })
+                    }
+                }
             }
 
             VStack(alignment: .leading, spacing: 6) {
@@ -192,6 +198,11 @@ struct ModelsStep: View {
 
             downloadControls
         }
+    }
+
+    private static func downloadSize(_ engine: LocalTranscriptionModel) -> String? {
+        let bytes = engine.downloadUnits.reduce(Int64(0)) { $0 + $1.approximateBytes }
+        return bytes > 0 ? ProcessingSettingsPane.megabytes(bytes) : nil
     }
 
     /// The speaker models fold into the Nemotron row when both are listed, so
