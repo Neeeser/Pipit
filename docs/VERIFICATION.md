@@ -38,8 +38,8 @@ The extension suite covers event ordering, stale tab state, provider detection,
 and manifest generation.
 
 A pull request runs the browser suite and, in one macOS 26 job, lint and the
-application tests that are not tagged `.slow`. A push to `main` also runs the
-`.slow` suites in a second macOS 26 job, built optimised, and a third job builds
+application tests that are not tagged `.slow`. A push to `main` instead runs
+every application test, split across three macOS 26 jobs, and a fourth job builds
 the Xcode project, builds the release configuration, assembles the application
 bundle, verifies its signature and resources, and archives the debug symbols.
 A Linux job scans the repository for keys and audio files. The

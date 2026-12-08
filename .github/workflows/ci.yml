@@ -65,8 +65,6 @@ jobs:
       # Every swift build and the test run compile with -warnings-as-errors.
       # scripts/spm-env.sh reads this variable. A local build leaves it unset.
       PIPIT_WARNINGS_AS_ERRORS: '1'
-      # The slow suites build optimised; see scripts/spm-env.sh.
-      PIPIT_OPTIMIZE: ${{ matrix.optimize }}
     steps:
       - uses: actions/checkout@v7
 
@@ -88,7 +86,7 @@ jobs:
           key: spm-checkouts-${{ hashFiles('Package.resolved') }}
 
       - name: Install SwiftLint and XcodeGen
-        if: matrix.tests == '' || matrix.part == 'fast'
+        if: matrix.checks == '1'
         run: brew install swiftlint xcodegen
 
       - name: Show toolchain
@@ -106,14 +104,14 @@ jobs:
       - name: Lint
         # Style and defect rules. It fails on any file that has not been run
         # through scripts/format.sh, and on a SwiftLint error.
-        if: matrix.tests == '' || matrix.part == 'fast'
+        if: matrix.checks == '1'
         run: ./scripts/lint.sh
 
       - name: Self-test the release and CI scripts
         # The version label, the version bump, the release notes extraction
         # and the release-commit rule each check themselves against a table
         # of cases.
-        if: matrix.tests == '' || matrix.part == 'fast'
+        if: matrix.checks == '1'
         run: |
           ./scripts/app-version.sh --self-test
           ./scripts/bump-version.sh --self-test
@@ -128,7 +126,7 @@ jobs:
         # directory and derives its identifier from that name, so a clone not
         # named Pipit differs on those two lines alone. Both sides get that
         # name and identifier replaced with fixed text before the comparison.
-        if: matrix.tests == '' || matrix.part == 'fast'
+        if: matrix.checks == '1'
         run: |
           committed="$(mktemp)"
           git show HEAD:Pipit.xcodeproj/project.pbxproj >"$committed"
@@ -149,18 +147,12 @@ jobs:
           }
           diff -u <(normalise "$committed") <(normalise Pipit.xcodeproj/project.pbxproj)
 
-      - name: Build the tests
-        # A step of its own so the log shows how long the build takes apart
-        # from the run.
-        if: matrix.tests != ''
-        run: |
-          source scripts/spm-env.sh
-          swift build --build-tests "${PIPIT_SWIFT_FLAGS[@]+"${PIPIT_SWIFT_FLAGS[@]}"}"
-
-      - name: Run the tests
-        # Live OpenAI and live device tests are skipped: they need a key or
-        # hardware, and CI must not spend money or depend on a network
-        # service.
+      - name: Build and run the tests
+        # One step: a separate `swift build --build-tests` first left
+        # `swift test` recompiling FluidAudio for another minute. The log's
+        # "Build complete!" line gives the build time. Live OpenAI and live
+        # device tests are skipped: they need a key or hardware, and CI must
+        # not spend money or depend on a network service.
         if: matrix.tests != ''
         env:
           TESTS: ${{ matrix.tests }}

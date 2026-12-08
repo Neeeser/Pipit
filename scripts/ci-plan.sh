@@ -5,7 +5,7 @@
 #   scripts/ci-plan.sh --self-test check the release-only rule against cases
 #
 # A pull request runs the fast tests. A push to main, or a run started by hand,
-# runs every test, split across parallel jobs.
+# runs every test, split across three parallel jobs.
 #
 # A release commit changes only the files below, none of which the Swift
 # package reads, so its tests would repeat its parent's exactly. When the
@@ -60,19 +60,37 @@ if [ "${1:-}" = "--self-test" ]; then
 fi
 
 # Each part is one job of the matrix in ci.yml: a name for the check, the
-# arguments to scripts/test.sh, and whether the build is optimised (see
-# PIPIT_OPTIMIZE in scripts/spm-env.sh). The slow suites spend their time in
-# audio arithmetic, which optimisation makes several times faster than the
-# extra compile time costs; the fast suites do not.
-FAST='{"part":"fast","tests":"--fast","optimize":"0"}'
-SLOW='{"part":"slow","tests":"--slow","optimize":"1"}'
-CHECKS='{"part":"checks only","tests":"","optimize":"0"}'
+# arguments to scripts/test.sh, and whether it also runs lint, the project check
+# and the script self-tests, which one job per run does. Each job builds the tests itself, which takes
+# about seven minutes on a hosted runner, so a split pays only where the tests
+# it separates run longer than that. The full suite is split by the suites'
+# measured run time on a hosted runner, about 25 minutes run one after
+# another: the microphone cleaner alone (about 7 minutes), four more suites
+# that run the echo cancellers or draw whole windows (about 6), and everything
+# else (about 7). The last part skips the suites the others run, so a new suite
+# always runs somewhere.
+SPLIT_A='MicrophoneCleanerTests'
+SPLIT_B='EchoEvalTests|MicrophoneRedoTests|CleanerReportingTests|WindowDrawingTests'
+FAST='{"part":"fast","tests":"--fast","checks":"1"}'
+ALL_A="{\"part\":\"all, 1 of 3\",\"tests\":\"--filter \\\\.($SPLIT_A)/\",\"checks\":\"0\"}"
+ALL_B="{\"part\":\"all, 2 of 3\",\"tests\":\"--filter \\\\.($SPLIT_B)/\",\"checks\":\"0\"}"
+ALL_C="{\"part\":\"all, 3 of 3\",\"tests\":\"--skip \\\\.($SPLIT_A|$SPLIT_B)/\",\"checks\":\"1\"}"
+CHECKS='{"part":"checks only","tests":"","checks":"1"}'
+
+# A suite named above that no longer exists would leave its part running
+# nothing, so the plan fails instead.
+for suite in $(printf '%s|%s' "$SPLIT_A" "$SPLIT_B" | tr '|' ' '); do
+    if ! grep -rqE "(struct|class|final class|actor|enum) $suite\b" Tests; then
+        echo "ci-plan: suite $suite is not declared under Tests/; update the split" >&2
+        exit 1
+    fi
+done
 
 if [ "$EVENT_NAME" = pull_request ]; then
     plan="[$FAST]"
     reason="a pull request runs the fast tests"
 else
-    plan="[$FAST,$SLOW]"
+    plan="[$ALL_A,$ALL_B,$ALL_C]"
     reason="$EVENT_NAME runs every test"
 fi
 
