@@ -165,13 +165,14 @@ The following paths have been exercised outside unit tests:
   participant, and paused after the disconnect. In Safari, until the add-on was
   allowed on discord.com, Pipit asked about the call as an unrecognised one,
   and switched to Discord once the add-on reported it.
-- A Google Meet call joined in Firefox 162 and in Safari on macOS 27.2,
-  signed in to a Google account and asking to join a meeting another account
-  hosted: Meet's waiting screen shows its Leave call button. In Firefox, Pipit
-  held the call as waiting for 36 seconds and recorded it as Google Meet from
-  the moment the host let the guest in. In Safari, once the add-on was allowed
-  on meet.google.com, Pipit recorded the call as Google Meet and paused when
-  the guest left.
+- A Google Meet call joined in Firefox 162, signed in to a Google account and
+  asking to join a meeting another account hosted: Meet's waiting screen shows
+  its Leave call button and the line "Please wait until a meeting host brings
+  you into the call". Pipit held the call as waiting for 36 seconds and
+  recorded it as Google Meet from the moment the host let the guest in.
+- The same in Safari on macOS 27.2, before the add-on read that line: once the
+  add-on was allowed on meet.google.com, Pipit recorded the call as Google Meet
+  from the waiting screen and paused when the guest left.
 - Safari on macOS 27.2 listed the add-on of a build signed with an Apple
   Development certificate in its Extensions settings without unsigned
   extensions being allowed, and asked once per site before the add-on could
