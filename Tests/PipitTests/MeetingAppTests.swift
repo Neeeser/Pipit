@@ -243,9 +243,37 @@ struct GenericCallDetectorMeetingAppTests {
         #expect(MeetingApp.discord.desktopBundleIdentifiers.first == "com.hnc.Discord")
     }
 
-    @Test("Discord is the one shipped app the fallback files by its processes")
-    func fallbackFilesOnlyDiscord() {
+    @Test("Discord and FaceTime are the shipped apps the fallback files by their processes")
+    func fallbackFilesDiscordAndFaceTime() {
         let filed = GenericCallDetector().apps.filter { !$0.desktopAudioBundlePrefixes.isEmpty }
-        #expect(filed.map(\.provider) == [.discord])
+        #expect(filed.map(\.provider) == [.discord, .faceTime])
+    }
+
+    /// FaceTime's call audio runs in the system's conferencing service, not in
+    /// the FaceTime app: `avconferenced` takes the microphone and the output as
+    /// the call starts and lets go as it ends.
+    @Test("a FaceTime call is filed as FaceTime and ends when the conferencing service lets go")
+    func faceTimeConferencingServiceIsAFaceTimeCall() {
+        var detector = GenericCallDetector()
+        let service = [Self.holding("com.apple.avconferenced", pid: 690)]
+        var now = 0.0
+        while now <= 8 {
+            _ = detector.update(states: service, at: now)
+            now += 0.5
+        }
+        let evidence = detector.currentEvidence()
+        #expect(evidence.count == 1)
+        #expect(evidence.first?.provider == .faceTime)
+        #expect(evidence.first?.confidence == .confirmed)
+        #expect(evidence.first?.applicationBundleID == "com.apple.FaceTime")
+        #expect(evidence.first?.audioBundlePrefixes == ["com.apple.avconferenced"])
+
+        var ended: [GenericCallDetector.Event] = []
+        while now <= 16 {
+            ended += detector.update(states: [], at: now)
+            now += 0.5
+        }
+        #expect(ended == [.callEnded(bundleIdentifier: "com.apple.avconferenced")])
+        #expect(detector.currentEvidence().isEmpty)
     }
 }

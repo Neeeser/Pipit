@@ -17,7 +17,8 @@
     "https://teams.live.com/*",
     "https://teams.cloud.microsoft/*",
     "https://app.slack.com/*",
-    "https://discord.com/*"
+    "https://discord.com/*",
+    "https://facetime.apple.com/*"
   ],
   "background": {
     "scripts": [
@@ -33,7 +34,8 @@
         "https://teams.live.com/*",
         "https://teams.cloud.microsoft/*",
         "https://app.slack.com/*",
-        "https://discord.com/*"
+        "https://discord.com/*",
+        "https://facetime.apple.com/*"
       ],
       "js": [
         "shared/provider.js",

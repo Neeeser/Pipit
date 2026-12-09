@@ -20,6 +20,7 @@ import {
   discordInCall,
   createSpeakingTracker,
   createCallSettler,
+  faceTimeInCall,
   meetTileName,
   controlsFromDocuments,
   pageTextFromDocuments,
@@ -807,4 +808,27 @@ test('a call reported by a page that just changed waits until it holds', () => {
   assert.equal(settler.settle(inCall, inCall, 21_500), inCall);
   assert.equal(settler.settle(inCall, waiting, 22_000), waiting);
   assert.equal(settler.settle(null, { state: 'browsing' }, 23_000).state, 'browsing');
+});
+
+// A FaceTime web page keeps its controls inside custom elements' shadow roots.
+function shadowHost(children) {
+  return { tagName: 'CALL-CONTROLS', getAttribute: () => null, textContent: '', shadowRoot: shadowTree(children) };
+}
+function shadowTree(children) {
+  return { querySelectorAll: () => children };
+}
+function faceTimeButton(label) {
+  return { tagName: 'BUTTON', getAttribute: (name) => (name === 'aria-label' ? label : null), textContent: label };
+}
+function faceTimePage(buttons, text) {
+  return { ...shadowTree([shadowHost(buttons)]), body: { innerText: text } };
+}
+
+test('FaceTime on the web is in a call once let in, from its Leave button', () => {
+  const controls = [faceTimeButton('Leave'), faceTimeButton('Camera'), faceTimeButton('Mute')];
+  assert.equal(faceTimeInCall(faceTimePage(controls, 'Call controls\nFaceTime Call')), true);
+  // The guest waiting to be let in already has the Leave button.
+  assert.equal(faceTimeInCall(faceTimePage(controls, 'Waiting to be let in…\nCall controls')), false);
+  // The name screen and the join screen have no Leave button.
+  assert.equal(faceTimeInCall(faceTimePage([faceTimeButton('Join')], 'Join as "A Guest"')), false);
 });

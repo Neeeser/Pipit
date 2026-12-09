@@ -180,6 +180,16 @@ The following paths have been exercised outside unit tests:
 - The same in Safari on macOS 27.2, before the add-on read that line: once the
   add-on was allowed on meet.google.com, Pipit recorded the call as Google Meet
   from the waiting screen and paused when the guest left.
+- A FaceTime call on macOS 27.2, joined from a FaceTime link in the FaceTime
+  app: the call's microphone and output were held by `com.apple.avconferenced`,
+  not by the FaceTime app, from the moment the call was joined until it ended.
+  Pipit armed as the call was joined, filed it as FaceTime after eight seconds,
+  asked whether to keep it under FaceTime's default policy, tapped
+  `avconferenced` for the call audio, and saw the call end when FaceTime quit.
+- The same link opened in Chrome 158 on macOS: FaceTime on the web works there,
+  and the add-on reported the name, join and waiting screens as not in a call.
+  Slack showed no huddle control in Safari, which Slack does not support for
+  huddles.
 - Safari on macOS 27.2 listed the add-on of a build signed with an Apple
   Development certificate in its Extensions settings without unsigned
   extensions being allowed, and asked once per site before the add-on could

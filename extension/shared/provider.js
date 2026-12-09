@@ -554,6 +554,36 @@ export function buildState({
   };
 }
 
+/// Elements of a page and of every shadow root inside it, up to `limit`.
+/// FaceTime on the web draws its controls inside custom elements' shadow
+/// roots, which a page's own `querySelectorAll` does not reach.
+function elementsWithShadowRoots(root, limit = 3000) {
+  const found = [];
+  const pending = [root];
+  while (pending.length && found.length < limit) {
+    for (const element of pending.shift().querySelectorAll('*')) {
+      found.push(element);
+      if (element.shadowRoot) pending.push(element.shadowRoot);
+      if (found.length >= limit) break;
+    }
+  }
+  return found;
+}
+
+const FACETIME_WAITING = /waiting to be let in/i;
+
+/// Whether a FaceTime web page is in the call. The call's Leave button
+/// appears as the guest asks to join, so the page counts as joined only once
+/// its "Waiting to be let in" line is gone.
+export function faceTimeInCall(doc) {
+  const leave = elementsWithShadowRoots(doc).some((element) => (
+    (element.tagName === 'BUTTON' || element.getAttribute('role') === 'button')
+    && (element.getAttribute('aria-label') || element.textContent || '').trim() === 'Leave'
+  ));
+  if (!leave) return false;
+  return !FACETIME_WAITING.test((doc.body && doc.body.innerText) || '');
+}
+
 /// Holds back a page's first reading of being in a call until it has held for
 /// `settleMs`. Meet shows its Leave call button a moment before the line that
 /// says the guest is still waiting, and Pipit starts recording on the first

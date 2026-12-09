@@ -85,8 +85,13 @@ extension MeetingApp {
         browserExtensionID: "discord"
     )
 
-    /// Not detected yet: a FaceTime call is found by the generic detector, as
-    /// "Call". Asks first by default, like any unrecognised call.
+    /// Found by the generic microphone detector and filed as FaceTime. The
+    /// call's audio runs in the system's conferencing service, not in the
+    /// FaceTime app: `avconferenced` takes the microphone and the output as a
+    /// call starts and lets go as it ends, and Pipit taps it for the far side.
+    /// Asks first by default, since FaceTime calls are often personal. The
+    /// browser add-on reads FaceTime on the web, where a person without an
+    /// Apple device joins a call from a link.
     public static let faceTime = MeetingApp(
         provider: .faceTime,
         source: .faceTime,
@@ -94,6 +99,9 @@ extension MeetingApp {
         symbolName: "person.crop.rectangle.fill",
         tint: .mint,
         settingsKey: "faceTime",
-        defaultPolicy: ProviderPolicy(autoStart: .ask)
+        defaultPolicy: ProviderPolicy(autoStart: .ask),
+        desktopBundleIdentifiers: ["com.apple.FaceTime"],
+        desktopAudioBundlePrefixes: ["com.apple.avconferenced"],
+        browserExtensionID: "facetime"
     )
 }
