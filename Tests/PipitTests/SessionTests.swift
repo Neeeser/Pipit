@@ -858,6 +858,22 @@ struct BackToBackMeetingTests {
         #expect(actions.contains(where: Self.isCommit))
     }
 
+    /// The next meeting's waiting room is reported while the first is still
+    /// recording; its name belongs to the next meeting.
+    @Test("a waiting room for the next join does not rename the meeting being recorded")
+    func nextJoinDoesNotRename() {
+        var controller = SessionController()
+        let wall = Date(timeIntervalSince1970: 1_787_070_000)
+        var first = Self.zoomDesktop(join: 1)
+        first.title = "Standup"
+        _ = controller.update(evidence: [first], now: 100, wallClock: wall)
+        var next = Self.zoomDesktop(join: 2)
+        next.confidence = .candidate
+        next.title = "Design review"
+        _ = controller.update(evidence: [next], now: 100.5, wallClock: wall)
+        #expect(controller.snapshot.title == "Standup")
+    }
+
     @Test("the same Zoom join coming back inside the reconnect window resumes the recording")
     func theSameJoinResumes() {
         var controller = SessionController()

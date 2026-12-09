@@ -548,7 +548,8 @@ public final class DetectionEngine: @unchecked Sendable {
             title: detector.topic,
             applicationBundleID: app.desktopBundleIdentifiers[0],
             audioBundlePrefixes: prefixes,
-            joinID: detector.joinCount
+            // A stage before a meeting belongs to the next join.
+            joinID: detector.state == .candidate ? detector.joinCount + 1 : detector.joinCount
         )
     }
 

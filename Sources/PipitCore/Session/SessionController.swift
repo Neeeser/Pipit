@@ -400,7 +400,9 @@ public struct SessionController: Sendable {
             // starts the clock, because over-recording is the cheaper failure.
             // The evidence has to come from this meeting's own provider: Slack
             // touching the microphone must not hold a Meet recording open.
-            if let best, best.confidence == .candidate, best.provider == snapshot.provider {
+            if let best, best.confidence == .candidate, best.provider == snapshot.provider,
+                matchesCurrentMeeting(best)
+            {
                 pendingEnd = nil
                 return absorbEvidence(best)
             }

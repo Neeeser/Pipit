@@ -374,6 +374,23 @@ struct MeetingWindowDetectorZoomTests {
         #expect(detector.state == .joined && detector.joinCount == 1)
     }
 
+    /// Leaving one meeting and opening the next one's waiting room while Zoom
+    /// keeps the microphone: the first meeting is over, not still going.
+    @Test("a waiting room after a meeting ends that meeting")
+    func waitingRoomAfterAMeetingEndsIt() {
+        var detector = Self.zoomDetector()
+        detector.update(
+            observation: observe(ZoomTree.galleryView), holdsMicrophone: true, producesOutput: true, at: 0)
+        detector.update(observation: observe(ZoomTree.home), holdsMicrophone: true, producesOutput: true, at: 5)
+        detector.update(
+            observation: observe(ZoomTree.waitingRoom), holdsMicrophone: true, producesOutput: true, at: 10)
+        #expect(detector.state == .candidate)
+        #expect(detector.topic == "Quarterly planning")
+        detector.update(
+            observation: observe(ZoomTree.galleryView), holdsMicrophone: true, producesOutput: true, at: 20)
+        #expect(detector.state == .joined && detector.joinCount == 2)
+    }
+
     @Test("each new meeting counts as its own join")
     func joinsAreCounted() {
         var detector = Self.zoomDetector()

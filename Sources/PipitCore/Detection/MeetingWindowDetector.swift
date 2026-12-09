@@ -231,6 +231,15 @@ public struct MeetingWindowDetector: Sendable {
             }
 
         case .joined, .leaving:
+            // A stage before a meeting in so many words, after a meeting, is
+            // the next meeting's preview or waiting room: this one is over.
+            if observation.isBeforeMeeting, !joinedWhileBlind {
+                reset()
+                state = .candidate
+                topic = observation.topic
+                isWaiting = holdsMicrophone
+                return
+            }
             // The window can read again and shows a stage before the meeting:
             // the audio that joined was the join screen's or the lobby's.
             if joinedWhileBlind, !blind, observation.hasMeetingWindow, !observation.isInMeeting {
