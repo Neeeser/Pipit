@@ -11,7 +11,7 @@
 /* global zoomParticipantFromLabel, createSpeakingTracker, createCallSettler */
 /* global teamsParticipantFromLabel, teamsParticipantID, slackParticipantFromTile */
 /* global discordPersonFromLabel, discordUserIDFromAvatar, discordChannelIDFromHref, discordInCall */
-/* global faceTimeInCall */
+/* global faceTimeInCall, discordUsernameFromTileLabel, discordMuteSwitchState, DISCORD_PANELS */
 /* global DISCORD_PANEL_SECTION, DISCORD_PANEL_STATUS */
 
 const api = globalThis.browser ?? globalThis.chrome;
@@ -289,8 +289,8 @@ function readDiscordTiles() {
       idsByName.set(key, idsByName.has(key) && idsByName.get(key) !== id ? null : id);
       // The tile's own label carries the username, which the panel at the
       // foot of the list shows for the account signed in.
-      const username = (tile.querySelector('[aria-label^="Call tile, "]')?.getAttribute('aria-label') || '')
-        .slice('Call tile, '.length).trim();
+      const username = discordUsernameFromTileLabel(tile.getAttribute('aria-label')
+        || tile.querySelector('[aria-label*=", "]')?.getAttribute('aria-label'));
       if (username && panelLines.includes(username)) selfIDs.add(id);
     }
   }
@@ -358,6 +358,8 @@ const SITE_READERS = {
     speaker: flaggedSpeaker,
     title: () => discordVoicePanelLink()?.textContent.trim() || null,
     inCall: () => discordInCall(document),
+    muted: () => discordMuteSwitchState([...document.querySelectorAll(`${DISCORD_PANELS} button[role="switch"]`)]
+      .map((button) => ({ ariaChecked: button.getAttribute('aria-checked') }))),
     pageText: false,
   },
   // FaceTime on the web, for a guest joining from a link. Its Leave button is
@@ -389,6 +391,16 @@ function readInCall(reader) {
   if (!reader.inCall) return undefined;
   try {
     return reader.inCall();
+  } catch {
+    return undefined;
+  }
+}
+
+// The signed-in person's mute state where a site's reader finds it itself.
+function readMuted(reader) {
+  if (!reader.muted) return undefined;
+  try {
+    return reader.muted();
   } catch {
     return undefined;
   }
@@ -427,6 +439,7 @@ function tick() {
     people: tiles,
     activeSpeaker: reader.speaker ? reader.speaker(tiles) : speaking.update(tiles, now),
     inCall: readInCall(reader),
+    muted: readMuted(reader),
   });
   // A held reading is read again by the next poll.
   if (!settler.settle(previous, snapshot, now)) return;
