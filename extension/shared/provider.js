@@ -433,6 +433,48 @@ export function zoomParticipantFromLabel(label) {
   };
 }
 
+// What Teams appends to a name to say what kind of attendee it is.
+const TEAMS_ATTENDEE_MARKERS = [' (Guest)', ' (Unverified)', ' (External)'];
+// The name Teams shows for a participant it cannot name.
+const TEAMS_PLACEHOLDER_NAMES = new Set(['Unknown user']);
+
+/// Reads one Teams tile out of its accessible label.
+///
+/// Measured on Teams on the web (teams.live.com, December 2026), your own tile
+/// reads `Myself video, Marlow Fenn, Unmuted, Has context menu` and everyone
+/// else's `Marlow Fenn (Guest), Context menu is available`. Only your own label
+/// carries the mute state. No element carries a participant identifier, so
+/// people are keyed on the name, as the desktop app's are.
+export function teamsParticipantFromLabel(label) {
+  const parts = String(label || '').split(', ').map((part) => part.trim());
+  let raw;
+  let isSelf = false;
+  let muted;
+  if (parts.length >= 2 && parts[0] === 'Myself video') {
+    raw = parts[1];
+    isSelf = true;
+    const rest = parts.slice(2);
+    muted = rest.includes('Muted') ? true : rest.includes('Unmuted') ? false : undefined;
+  } else if (parts.length >= 2 && parts[parts.length - 1] === 'Context menu is available') {
+    raw = parts.slice(0, -1).join(', ');
+  } else {
+    return null;
+  }
+  let name = raw;
+  for (const marker of TEAMS_ATTENDEE_MARKERS) {
+    if (name.endsWith(marker)) name = name.slice(0, -marker.length);
+  }
+  name = name.trim();
+  if (!name || TEAMS_PLACEHOLDER_NAMES.has(name)) return null;
+  return { name: name.slice(0, 80), isSelf, muted };
+}
+
+/// The identifier a Teams participant gets, here and in the desktop app's
+/// reading, which knows people only by name too.
+export function teamsParticipantID(name) {
+  return `teams-name:${String(name).toLowerCase()}`;
+}
+
 /// Builds the message the native host relays to Pipit.
 export function buildState({
   href, title, controls, pageText, tabId, now, participants, people, activeSpeaker,

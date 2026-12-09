@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Pipit browser sensor for Google Meet and Zoom.",
+  "description": "Pipit browser sensor for meeting sites.",
   "scripts": {
     "test": "node --test test/*.test.js",
     "lint": "eslint .",

@@ -121,6 +121,20 @@ The following paths have been exercised outside unit tests:
   the waiting room on macOS 26, armed capture in the waiting room, recorded from
   the moment the guest was let in, was filed as Zoom under the meeting's name
   with both participants, and ended within three seconds of leaving.
+- A Microsoft Teams 26 desktop meeting, joined as a guest through the join
+  screen and the lobby on macOS 26, armed capture on the join screen, recorded
+  from the moment the guest was let in, was filed as Microsoft Teams with the
+  guest's own tile in the roster, and ended within four seconds of leaving.
+- The same flow in the Teams desktop app signed in to a personal Microsoft
+  account, whose window titles end with the account: armed on the join screen,
+  recorded from admission, and filed under the meeting's name.
+- The same meeting joined in Chrome on Teams on the web: the add-on reported
+  the call, Pipit recorded it from admission as Microsoft Teams, and it ended
+  when the tab closed.
+- The same meeting joined as a guest in Firefox 162 with the add-on loaded
+  temporarily: Pipit recorded it from admission as Microsoft Teams and paused
+  when the guest left. Teams' guest page in Firefox draws its tiles without
+  the labels the add-on reads, so that call has no roster.
 - The Swift diagnostic log, report builder, Keychain secret store, and sender
   sent a synthetic failure to the production website, replayed the same body,
   looked up its receipt, and deleted it. A separate database check confirmed
@@ -230,6 +244,9 @@ These paths still need direct observation:
   WebKit's process, and Settings showing it off within three minutes of being
   turned off
 - A full Google Meet join, refresh, leave, and reconnect through the sensor
+- Other participants' names in the Teams desktop app with a signed-in account,
+  which Teams shows a guest as "Unknown user"
+- Speaker turns from Teams on the web saved with a recording
 - Sleep, wake, screen lock, and Bluetooth device changes during capture
 - Other applications' playback level is unchanged from the moment recording starts
 - A call taken on speakers: `raw/audio/mic.cleaned.m4a` holds the local user and

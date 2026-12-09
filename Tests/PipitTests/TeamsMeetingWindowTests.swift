@@ -1,0 +1,228 @@
+import Testing
+
+@testable import PipitCore
+
+/// Windows shaped like the ones Teams 26 exposes, flattened the way the reader
+/// copies them, with made-up names.
+private enum TeamsTree {
+    static func window(_ title: String, _ children: [AccessibilityNode]) -> AccessibilityNode {
+        AccessibilityNode(role: "AXWindow", title: title, children: children)
+    }
+
+    static func button(_ label: String, dom: String = "") -> AccessibilityNode {
+        AccessibilityNode(role: "AXButton", domIdentifier: dom, description: label)
+    }
+
+    static let chat = window(
+        "Chat | Avery Example | Microsoft Teams", [button("Meet now"), button("New message")]
+    )
+
+    static let joinScreen = window(
+        "Meeting join | Microsoft Teams meeting",
+        [button("Cancel"), button("Join now", dom: "prejoin-join-button")]
+    )
+
+    static let signedInJoinScreen = window(
+        "Meet | Meeting join | Weekly planning | Microsoft Teams",
+        [button("Join now", dom: "prejoin-join-button")]
+    )
+
+    static let meeting = window(
+        "Microsoft Teams meeting",
+        [
+            button("Chat", dom: "chat-button"),
+            button("Mute mic", dom: "microphone-button"),
+            button("Leave", dom: "hangup-button"),
+            AccessibilityNode(role: "AXImage", description: "Myself video, Sam Sample, Unmuted, Has context menu"),
+            AccessibilityNode(role: "AXMenuItem", description: "Avery Example, Context menu is available"),
+            AccessibilityNode(role: "AXMenuItem", description: "Riley Test (Guest), Context menu is available"),
+            AccessibilityNode(role: "AXMenuItem", description: "Unknown user, Context menu is available"),
+        ]
+    )
+
+    static let afterLeaving = window(
+        "Microsoft Teams meeting", [button("Learn about Teams"), button("Sign in")]
+    )
+}
+
+@Suite("TeamsMeetingWindow")
+struct TeamsMeetingWindowTests {
+    @Test("Teams without a meeting on screen is no meeting")
+    func noMeeting() {
+        #expect(TeamsMeetingWindow.observe(windows: [TeamsTree.chat]) == .noWindow)
+    }
+
+    @Test("the join screen and the lobby are a meeting window, not the meeting")
+    func joinScreen() {
+        let observation = TeamsMeetingWindow.observe(windows: [TeamsTree.chat, TeamsTree.joinScreen])
+        #expect(observation.hasMeetingWindow)
+        #expect(!observation.isInMeeting)
+        // A guest's window is titled with Teams' own words only.
+        #expect(observation.topic == nil)
+        #expect(observation.tiles.isEmpty)
+    }
+
+    @Test("a signed-in join screen's title names the meeting")
+    func signedInTitle() {
+        #expect(TeamsMeetingWindow.observe(windows: [TeamsTree.signedInJoinScreen]).topic == "Weekly planning")
+    }
+
+    @Test("a chat window's title is not taken for the meeting's")
+    func chatTitleIgnored() {
+        let observation = TeamsMeetingWindow.observe(windows: [TeamsTree.chat, TeamsTree.meeting])
+        #expect(observation.topic == nil)
+    }
+
+    @Test("the leave button is the meeting, and the tiles name everyone Teams can name")
+    func meeting() {
+        let observation = TeamsMeetingWindow.observe(windows: [TeamsTree.meeting])
+        #expect(observation.isInMeeting)
+        #expect(
+            observation.tiles == [
+                MeetingWindowTile(
+                    id: "teams-name:sam sample", displayName: "Sam Sample", isMuted: false, isSelf: true
+                ),
+                MeetingWindowTile(id: "teams-name:avery example", displayName: "Avery Example", isMuted: nil),
+                MeetingWindowTile(id: "teams-name:riley test", displayName: "Riley Test", isMuted: nil),
+            ])
+    }
+
+    @Test("after leaving, the window is no meeting")
+    func afterLeaving() {
+        #expect(!TeamsMeetingWindow.observe(windows: [TeamsTree.afterLeaving]).hasMeetingWindow)
+    }
+
+    @Test("titles are split on Teams' separator, keeping a name that contains other words")
+    func titleParts() {
+        #expect(
+            TeamsMeetingWindow.meetingName(windowTitle: "Meet | Chat with the team | Microsoft Teams")
+                == "Chat with the team")
+        #expect(TeamsMeetingWindow.meetingName(windowTitle: "Meeting compact view | Microsoft Teams") == nil)
+    }
+
+    @Test("a signed-in app's titles end with the account, which is not the meeting's name")
+    func signedInTitles() {
+        #expect(
+            TeamsMeetingWindow.meetingName(
+                windowTitle: "Meeting join | Microsoft Teams meeting | Personal | someone@example.com") == nil)
+        #expect(
+            TeamsMeetingWindow.meetingName(windowTitle: "Weekly planning | Personal | someone@example.com")
+                == "Weekly planning")
+        #expect(
+            TeamsMeetingWindow.meetingName(windowTitle: "Weekly planning | Example Corp | someone@example.com")
+                == "Weekly planning")
+        #expect(TeamsMeetingWindow.meetingName(windowTitle: "Meet | Personal | someone@example.com") == nil)
+    }
+}
+
+@Suite("MeetingWindowDetector with Teams")
+struct MeetingWindowDetectorTeamsTests {
+    private func observe(_ window: AccessibilityNode) -> MeetingWindowObservation {
+        TeamsMeetingWindow.observe(windows: [TeamsTree.chat, window])
+    }
+
+    @Test("the join screen holds the microphone for its level meter but is not the meeting")
+    func joinScreenIsNotJoined() {
+        var detector = MeetingWindowDetector()
+        for second in 0...30 {
+            detector.update(
+                observation: observe(TeamsTree.joinScreen), holdsMicrophone: true, producesOutput: false,
+                at: Double(second)
+            )
+        }
+        #expect(detector.state == .candidate)
+    }
+
+    /// Teams keeps a silent speaker running on the join screen and in the
+    /// lobby, so its output has been on for as long as the person waited. A
+    /// single read where the window comes back empty must not count that
+    /// wait as eight seconds of a call nobody can see.
+    @Test("one unreadable read on the join screen does not join, however long Teams has played")
+    func unreadableBlipOnTheJoinScreen() {
+        var detector = MeetingWindowDetector()
+        for second in 0...20 {
+            detector.update(
+                observation: observe(TeamsTree.joinScreen), holdsMicrophone: true, producesOutput: true,
+                at: Double(second)
+            )
+        }
+        #expect(detector.state == .candidate)
+        detector.update(observation: .unreadable, holdsMicrophone: true, producesOutput: true, at: 21)
+        #expect(detector.state == .candidate)
+        detector.update(
+            observation: observe(TeamsTree.joinScreen), holdsMicrophone: true, producesOutput: true, at: 22)
+        #expect(detector.state == .candidate)
+    }
+
+    /// Eight seconds of a window that cannot be read while Teams holds two-way
+    /// audio is a call; the join screen coming back readable says it was not.
+    @Test("a join on audio alone is dropped when the window reads as the join screen again")
+    func audioJoinDroppedByTheJoinScreen() {
+        var detector = MeetingWindowDetector()
+        detector.update(
+            observation: observe(TeamsTree.joinScreen), holdsMicrophone: true, producesOutput: true, at: 0)
+        for second in 1...9 {
+            detector.update(observation: .unreadable, holdsMicrophone: true, producesOutput: true, at: Double(second))
+        }
+        #expect(detector.state == .joined)
+        #expect(detector.joinedByAudio)
+        detector.update(
+            observation: observe(TeamsTree.joinScreen), holdsMicrophone: true, producesOutput: true, at: 10)
+        #expect(detector.state == .candidate)
+        #expect(!detector.joinedByAudio)
+    }
+
+    @Test("being let in joins, keeping the name the join screen showed")
+    func joins() {
+        var detector = MeetingWindowDetector()
+        detector.update(
+            observation: observe(TeamsTree.signedInJoinScreen), holdsMicrophone: true, producesOutput: false, at: 0)
+        detector.update(observation: observe(TeamsTree.meeting), holdsMicrophone: true, producesOutput: true, at: 5)
+        #expect(detector.state == .joined)
+        #expect(detector.topic == "Weekly planning")
+    }
+
+    @Test("an unreadable window mid-meeting keeps the meeting while Teams holds the microphone")
+    func unreadable() {
+        var detector = MeetingWindowDetector()
+        detector.update(observation: observe(TeamsTree.meeting), holdsMicrophone: true, producesOutput: true, at: 0)
+        for second in 1...10 {
+            detector.update(observation: .unreadable, holdsMicrophone: true, producesOutput: true, at: Double(second))
+        }
+        #expect(detector.state == .joined)
+        detector.update(observation: .unreadable, holdsMicrophone: false, producesOutput: false, at: 11)
+        detector.update(observation: .unreadable, holdsMicrophone: false, producesOutput: false, at: 14)
+        #expect(detector.state == .idle)
+    }
+
+    @Test("leaving ends the meeting after the grace, though the window stays open")
+    func leaving() {
+        var detector = MeetingWindowDetector()
+        detector.update(observation: observe(TeamsTree.meeting), holdsMicrophone: true, producesOutput: true, at: 0)
+        detector.update(
+            observation: observe(TeamsTree.afterLeaving), holdsMicrophone: false, producesOutput: false, at: 1)
+        #expect(detector.state == .leaving)
+        detector.update(
+            observation: observe(TeamsTree.afterLeaving), holdsMicrophone: false, producesOutput: false, at: 3)
+        #expect(detector.state == .idle)
+    }
+}
+
+@Suite("Teams tab titles")
+struct TeamsTabTitleTests {
+    @Test("a Teams meeting tab is Teams, named by the meeting")
+    func meetingTab() {
+        let parsed = BrowserWindowTitle.parse("Meet | Weekly planning | Microsoft Teams - Google Chrome")
+        #expect(parsed?.provider == .teams)
+        #expect(parsed?.title == "Weekly planning")
+        #expect(parsed?.isLanding == false)
+    }
+
+    @Test("Teams' own pages name nothing, and a Teams meeting named after Zoom stays Teams")
+    func ownPages() {
+        #expect(BrowserWindowTitle.parse("Microsoft Teams")?.isLanding == true)
+        #expect(BrowserWindowTitle.parse("Meet | Microsoft Teams")?.title == nil)
+        #expect(BrowserWindowTitle.parse("Meet | Zoom migration | Microsoft Teams")?.provider == .teams)
+        #expect(BrowserWindowTitle.meetingName("Meet | Weekly planning | Microsoft Teams") == "Weekly planning")
+    }
+}

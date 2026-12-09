@@ -107,8 +107,8 @@ struct ZoomMeetingWindowTests {
         #expect(observation.topic == nil)
         #expect(
             observation.tiles == [
-                ZoomMeetingTile(displayName: "Avery Example", isMuted: false),
-                ZoomMeetingTile(displayName: "Sam Sample", isMuted: true),
+                MeetingWindowTile(id: "zoom-name:avery example", displayName: "Avery Example", isMuted: false),
+                MeetingWindowTile(id: "zoom-name:sam sample", displayName: "Sam Sample", isMuted: true),
             ])
     }
 
@@ -139,21 +139,26 @@ struct ZoomMeetingWindowTests {
     }
 }
 
-@Suite("ZoomMeetingDetector")
-struct ZoomMeetingDetectorTests {
-    private func observe(_ window: AccessibilityNode) -> ZoomMeetingObservation {
+@Suite("MeetingWindowDetector with Zoom")
+struct MeetingWindowDetectorZoomTests {
+    /// Configured as the detection engine configures Zoom's.
+    private static func zoomDetector() -> MeetingWindowDetector {
+        MeetingWindowDetector(configuration: .init(windowFallbackPromotionSeconds: 60))
+    }
+
+    private func observe(_ window: AccessibilityNode) -> MeetingWindowObservation {
         ZoomMeetingWindow.observe(windows: [window, ZoomTree.home])
     }
 
     @Test("the waiting room holds the microphone but is not the meeting")
     func waitingRoomIsNotJoined() {
-        var detector = ZoomMeetingDetector()
+        var detector = MeetingWindowDetector()
         detector.update(
-            observation: observe(ZoomTree.preview), zoomHoldsMicrophone: false, zoomProducesOutput: false, at: 0)
+            observation: observe(ZoomTree.preview), holdsMicrophone: false, producesOutput: false, at: 0)
         #expect(detector.state == .candidate)
         for second in 1...30 {
             detector.update(
-                observation: observe(ZoomTree.waitingRoom), zoomHoldsMicrophone: true, zoomProducesOutput: true,
+                observation: observe(ZoomTree.waitingRoom), holdsMicrophone: true, producesOutput: true,
                 at: Double(second)
             )
         }
@@ -162,13 +167,13 @@ struct ZoomMeetingDetectorTests {
 
     @Test("being let in joins, keeping the name the preview showed")
     func joinKeepsTopic() {
-        var detector = ZoomMeetingDetector()
+        var detector = MeetingWindowDetector()
         detector.update(
-            observation: observe(ZoomTree.preview), zoomHoldsMicrophone: false, zoomProducesOutput: false, at: 0)
+            observation: observe(ZoomTree.preview), holdsMicrophone: false, producesOutput: false, at: 0)
         detector.update(
-            observation: observe(ZoomTree.waitingRoom), zoomHoldsMicrophone: true, zoomProducesOutput: true, at: 1)
+            observation: observe(ZoomTree.waitingRoom), holdsMicrophone: true, producesOutput: true, at: 1)
         detector.update(
-            observation: observe(ZoomTree.galleryView), zoomHoldsMicrophone: true, zoomProducesOutput: true, at: 5)
+            observation: observe(ZoomTree.galleryView), holdsMicrophone: true, producesOutput: true, at: 5)
         #expect(detector.state == .joined)
         #expect(detector.topic == "Quarterly planning")
     }
@@ -178,29 +183,29 @@ struct ZoomMeetingDetectorTests {
     /// meeting's name and dropped the armed capture.
     @Test("being let in survives the moment Zoom rebuilds its window")
     func admissionGap() {
-        var detector = ZoomMeetingDetector()
+        var detector = MeetingWindowDetector()
         detector.update(
-            observation: observe(ZoomTree.waitingRoom), zoomHoldsMicrophone: true, zoomProducesOutput: true, at: 0)
+            observation: observe(ZoomTree.waitingRoom), holdsMicrophone: true, producesOutput: true, at: 0)
         #expect(detector.isWaiting)
         detector.update(
-            observation: observe(ZoomTree.home), zoomHoldsMicrophone: false, zoomProducesOutput: false, at: 0.5)
+            observation: observe(ZoomTree.home), holdsMicrophone: false, producesOutput: false, at: 0.5)
         #expect(detector.state == .candidate)
         #expect(detector.isWaiting)
         detector.update(
-            observation: observe(ZoomTree.galleryView), zoomHoldsMicrophone: true, zoomProducesOutput: true, at: 1.5)
+            observation: observe(ZoomTree.galleryView), holdsMicrophone: true, producesOutput: true, at: 1.5)
         #expect(detector.state == .joined)
         #expect(detector.topic == "Quarterly planning")
     }
 
     @Test("leaving the waiting room forgets it once the grace has passed")
     func waitingRoomAbandoned() {
-        var detector = ZoomMeetingDetector()
+        var detector = MeetingWindowDetector()
         detector.update(
-            observation: observe(ZoomTree.waitingRoom), zoomHoldsMicrophone: true, zoomProducesOutput: false, at: 0)
+            observation: observe(ZoomTree.waitingRoom), holdsMicrophone: true, producesOutput: false, at: 0)
         detector.update(
-            observation: observe(ZoomTree.home), zoomHoldsMicrophone: false, zoomProducesOutput: false, at: 1)
+            observation: observe(ZoomTree.home), holdsMicrophone: false, producesOutput: false, at: 1)
         detector.update(
-            observation: observe(ZoomTree.home), zoomHoldsMicrophone: false, zoomProducesOutput: false, at: 3)
+            observation: observe(ZoomTree.home), holdsMicrophone: false, producesOutput: false, at: 3)
         #expect(detector.state == .idle)
         #expect(!detector.isWaiting)
         #expect(detector.topic == nil)
@@ -208,30 +213,30 @@ struct ZoomMeetingDetectorTests {
 
     @Test("the preview alone is not waiting, so it does not arm capture")
     func previewIsNotWaiting() {
-        var detector = ZoomMeetingDetector()
+        var detector = MeetingWindowDetector()
         detector.update(
-            observation: observe(ZoomTree.preview), zoomHoldsMicrophone: false, zoomProducesOutput: false, at: 0)
+            observation: observe(ZoomTree.preview), holdsMicrophone: false, producesOutput: false, at: 0)
         #expect(detector.state == .candidate)
         #expect(!detector.isWaiting)
     }
 
     @Test("a meeting joined with no preview or waiting room has no name")
     func noTopicWithoutPreview() {
-        var detector = ZoomMeetingDetector()
+        var detector = MeetingWindowDetector()
         detector.update(
-            observation: observe(ZoomTree.speakerView), zoomHoldsMicrophone: true, zoomProducesOutput: true, at: 0)
+            observation: observe(ZoomTree.speakerView), holdsMicrophone: true, producesOutput: true, at: 0)
         #expect(detector.state == .joined)
         #expect(detector.topic == nil)
     }
 
     @Test("a window that stops showing tiles mid-meeting is still the meeting")
     func tilesHiddenStaysJoined() {
-        var detector = ZoomMeetingDetector()
+        var detector = MeetingWindowDetector()
         detector.update(
-            observation: observe(ZoomTree.galleryView), zoomHoldsMicrophone: true, zoomProducesOutput: true, at: 0)
+            observation: observe(ZoomTree.galleryView), holdsMicrophone: true, producesOutput: true, at: 0)
         for second in 1...20 {
             detector.update(
-                observation: observe(ZoomTree.tilesHidden), zoomHoldsMicrophone: false, zoomProducesOutput: false,
+                observation: observe(ZoomTree.tilesHidden), holdsMicrophone: false, producesOutput: false,
                 at: Double(second)
             )
         }
@@ -240,21 +245,21 @@ struct ZoomMeetingDetectorTests {
 
     @Test("the meeting window closing ends the meeting after the grace, not on one missed read")
     func windowClosingEnds() {
-        var detector = ZoomMeetingDetector()
+        var detector = MeetingWindowDetector()
         detector.update(
-            observation: observe(ZoomTree.preview), zoomHoldsMicrophone: false, zoomProducesOutput: false, at: 0)
+            observation: observe(ZoomTree.preview), holdsMicrophone: false, producesOutput: false, at: 0)
         detector.update(
-            observation: observe(ZoomTree.galleryView), zoomHoldsMicrophone: true, zoomProducesOutput: true, at: 1)
+            observation: observe(ZoomTree.galleryView), holdsMicrophone: true, producesOutput: true, at: 1)
         detector.update(
-            observation: observe(ZoomTree.home), zoomHoldsMicrophone: false, zoomProducesOutput: false, at: 2)
+            observation: observe(ZoomTree.home), holdsMicrophone: false, producesOutput: false, at: 2)
         #expect(detector.state == .leaving)
         detector.update(
-            observation: observe(ZoomTree.galleryView), zoomHoldsMicrophone: true, zoomProducesOutput: true, at: 2.5)
+            observation: observe(ZoomTree.galleryView), holdsMicrophone: true, producesOutput: true, at: 2.5)
         #expect(detector.state == .joined)
         detector.update(
-            observation: observe(ZoomTree.home), zoomHoldsMicrophone: false, zoomProducesOutput: false, at: 3)
+            observation: observe(ZoomTree.home), holdsMicrophone: false, producesOutput: false, at: 3)
         detector.update(
-            observation: observe(ZoomTree.home), zoomHoldsMicrophone: false, zoomProducesOutput: false, at: 5)
+            observation: observe(ZoomTree.home), holdsMicrophone: false, producesOutput: false, at: 5)
         #expect(detector.state == .idle)
         // The next meeting does not inherit this one's name.
         #expect(detector.topic == nil)
@@ -262,16 +267,16 @@ struct ZoomMeetingDetectorTests {
 
     @Test("without accessibility, two-way audio joins and its end leaves")
     func audioOnly() {
-        var detector = ZoomMeetingDetector()
-        detector.update(observation: .unavailable, zoomHoldsMicrophone: true, zoomProducesOutput: false, at: 0)
+        var detector = MeetingWindowDetector()
+        detector.update(observation: .unavailable, holdsMicrophone: true, producesOutput: false, at: 0)
         #expect(detector.state == .candidate)
-        detector.update(observation: .unavailable, zoomHoldsMicrophone: true, zoomProducesOutput: true, at: 1)
-        detector.update(observation: .unavailable, zoomHoldsMicrophone: true, zoomProducesOutput: true, at: 8)
+        detector.update(observation: .unavailable, holdsMicrophone: true, producesOutput: true, at: 1)
+        detector.update(observation: .unavailable, holdsMicrophone: true, producesOutput: true, at: 8)
         #expect(detector.state == .candidate)
-        detector.update(observation: .unavailable, zoomHoldsMicrophone: true, zoomProducesOutput: true, at: 9)
+        detector.update(observation: .unavailable, holdsMicrophone: true, producesOutput: true, at: 9)
         #expect(detector.state == .joined)
-        detector.update(observation: .unavailable, zoomHoldsMicrophone: false, zoomProducesOutput: false, at: 20)
-        detector.update(observation: .unavailable, zoomHoldsMicrophone: false, zoomProducesOutput: false, at: 23)
+        detector.update(observation: .unavailable, holdsMicrophone: false, producesOutput: false, at: 20)
+        detector.update(observation: .unavailable, holdsMicrophone: false, producesOutput: false, at: 23)
         #expect(detector.state == .idle)
     }
 
@@ -279,15 +284,15 @@ struct ZoomMeetingDetectorTests {
     /// the generic detector no longer covers Zoom.
     @Test("with accessibility, two-way audio and no meeting window Pipit can read still joins")
     func audioJoinsWhenTheWindowIsNotFound() {
-        var detector = ZoomMeetingDetector()
+        var detector = Self.zoomDetector()
         let home = observe(ZoomTree.home)
         #expect(!home.hasMeetingWindow && !home.accessibilityUnavailable)
-        detector.update(observation: home, zoomHoldsMicrophone: true, zoomProducesOutput: true, at: 0)
+        detector.update(observation: home, holdsMicrophone: true, producesOutput: true, at: 0)
         #expect(detector.state == .candidate)
-        detector.update(observation: home, zoomHoldsMicrophone: true, zoomProducesOutput: true, at: 9)
+        detector.update(observation: home, holdsMicrophone: true, producesOutput: true, at: 9)
         #expect(detector.state == .joined)
-        detector.update(observation: home, zoomHoldsMicrophone: false, zoomProducesOutput: false, at: 20)
-        detector.update(observation: home, zoomHoldsMicrophone: false, zoomProducesOutput: false, at: 23)
+        detector.update(observation: home, holdsMicrophone: false, producesOutput: false, at: 20)
+        detector.update(observation: home, holdsMicrophone: false, producesOutput: false, at: 23)
         #expect(detector.state == .idle)
     }
 
@@ -296,43 +301,64 @@ struct ZoomMeetingDetectorTests {
     /// recognises.
     @Test("a minute of two-way audio joins even where the window reads as a waiting room")
     func longTwoWayAudioJoins() {
-        var detector = ZoomMeetingDetector()
+        var detector = Self.zoomDetector()
         for second in 0...59 {
             detector.update(
-                observation: observe(ZoomTree.waitingRoom), zoomHoldsMicrophone: true, zoomProducesOutput: true,
+                observation: observe(ZoomTree.waitingRoom), holdsMicrophone: true, producesOutput: true,
                 at: Double(second)
             )
         }
         #expect(detector.state == .candidate)
         detector.update(
-            observation: observe(ZoomTree.waitingRoom), zoomHoldsMicrophone: true, zoomProducesOutput: true, at: 61)
+            observation: observe(ZoomTree.waitingRoom), holdsMicrophone: true, producesOutput: true, at: 61)
         #expect(detector.state == .joined)
     }
 
     @Test("the first name Zoom shows is kept, and its free plan's label is not a name")
     func keepsTheFirstName() {
         #expect(observe(ZoomTree.window(title: "Zoom Meeting  40-minutes", [])).topic == nil)
-        var detector = ZoomMeetingDetector()
+        var detector = Self.zoomDetector()
         detector.update(
-            observation: observe(ZoomTree.preview), zoomHoldsMicrophone: false, zoomProducesOutput: false, at: 0)
+            observation: observe(ZoomTree.preview), holdsMicrophone: false, producesOutput: false, at: 0)
         let named = detector.topic
         #expect(named != nil)
         detector.update(
             observation: observe(ZoomTree.window(title: "Somebody else's meeting", [])),
-            zoomHoldsMicrophone: true, zoomProducesOutput: false, at: 1
+            holdsMicrophone: true, producesOutput: false, at: 1
         )
         #expect(detector.topic == named)
     }
 
+    /// Joined straight from a link, so no stage before the meeting named it.
+    /// Mid-meeting a shared screen hides the tiles, and the reader falls back
+    /// to the window's first line of text, which is the sharing banner and
+    /// names whoever shares.
+    @Test("a sharing banner mid-meeting does not name a meeting joined from a link")
+    func sharingBannerIsNotAName() {
+        var detector = Self.zoomDetector()
+        detector.update(
+            observation: observe(ZoomTree.galleryView), holdsMicrophone: true, producesOutput: true, at: 0)
+        #expect(detector.state == .joined)
+        #expect(detector.topic == nil)
+        let sharing = ZoomTree.window(
+            title: "Zoom Meeting",
+            [AccessibilityNode(role: "AXStaticText", value: "Riley Test's screen")]
+        )
+        #expect(observe(sharing).topic == "Riley Test's screen")
+        detector.update(observation: observe(sharing), holdsMicrophone: true, producesOutput: true, at: 1)
+        #expect(detector.state == .joined)
+        #expect(detector.topic == nil)
+    }
+
     @Test("closing the preview without joining leaves nothing behind")
     func previewClosed() {
-        var detector = ZoomMeetingDetector()
+        var detector = MeetingWindowDetector()
         detector.update(
-            observation: observe(ZoomTree.preview), zoomHoldsMicrophone: false, zoomProducesOutput: false, at: 0)
+            observation: observe(ZoomTree.preview), holdsMicrophone: false, producesOutput: false, at: 0)
         detector.update(
-            observation: observe(ZoomTree.home), zoomHoldsMicrophone: false, zoomProducesOutput: false, at: 1)
+            observation: observe(ZoomTree.home), holdsMicrophone: false, producesOutput: false, at: 1)
         detector.update(
-            observation: observe(ZoomTree.home), zoomHoldsMicrophone: false, zoomProducesOutput: false, at: 3)
+            observation: observe(ZoomTree.home), holdsMicrophone: false, producesOutput: false, at: 3)
         #expect(detector.state == .idle)
         #expect(detector.topic == nil)
     }

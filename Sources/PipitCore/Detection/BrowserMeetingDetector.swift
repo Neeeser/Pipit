@@ -124,6 +124,8 @@ public enum BrowserWindowTitle {
                 title: isCode ? nil : code, isLanding: false, isMeetingPage: true
             )
         }
+        // Before Zoom's check, which a Teams meeting named after Zoom would pass.
+        if let teams = teamsTitle(title) { return teams }
         if title.localizedCaseInsensitiveContains("zoom") {
             if title.localizedCaseInsensitiveContains("Join from Zoom") {
                 return Parsed(provider: .zoom, meetingID: nil, title: nil, isLanding: true)
@@ -161,6 +163,17 @@ public enum BrowserWindowTitle {
             )
         }
         return nil
+    }
+
+    /// Teams on the web titles its tab "Section | Name | Microsoft Teams", the
+    /// same way as its desktop app: "Meet | Weekly planning | Microsoft Teams"
+    /// in a meeting, "Chat | Avery Example | Microsoft Teams" in a chat, where
+    /// a one-to-one call is held. A tab that names nothing is Teams' own page.
+    private static func teamsTitle(_ title: String) -> Parsed? {
+        let stripped = strippingBrowserSuffix(title)
+        guard stripped == "Microsoft Teams" || stripped.hasSuffix(" | Microsoft Teams") else { return nil }
+        let name = TeamsMeetingWindow.meetingName(windowTitle: stripped)
+        return Parsed(provider: .teams, meetingID: nil, title: name, isLanding: name == nil)
     }
 
     /// Takes off what a browser appends to a window title, such as a

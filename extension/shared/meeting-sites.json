@@ -8,5 +8,10 @@
     "provider": "zoom",
     "matches": ["https://*.zoom.us/*"],
     "meetingIdPatterns": ["/(?:j|wc|s)(?:/join)?/(\\d{9,})", "(\\d{9,})"]
+  },
+  {
+    "provider": "teams",
+    "matches": ["https://teams.microsoft.com/*", "https://teams.live.com/*", "https://teams.cloud.microsoft/*"],
+    "meetingIdPatterns": ["/meet/(\\d{6,})"]
   }
 ]

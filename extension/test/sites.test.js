@@ -12,6 +12,14 @@ test('a wildcard site covers its domain and subdomains, with a dot boundary', ()
   assert.equal(providerForURL('https://notzoom.us/wc/1/join'), 'unknown');
 });
 
+test('Teams covers its personal, work and cloud hosts, and nothing like them', () => {
+  assert.equal(providerForURL('https://teams.live.com/v2/'), 'teams');
+  assert.equal(providerForURL('https://teams.microsoft.com/v2/'), 'teams');
+  assert.equal(providerForURL('https://teams.cloud.microsoft/'), 'teams');
+  assert.equal(providerForURL('https://notteams.live.com/v2/'), 'unknown');
+  assert.equal(providerForURL('https://live.com/'), 'unknown');
+});
+
 test('a plain site covers only its own host', () => {
   assert.equal(providerForURL('https://meet.google.com/jfp-btbt-owm'), 'meet');
   assert.equal(providerForURL('https://notmeet.google.com/jfp-btbt-owm'), 'unknown');
