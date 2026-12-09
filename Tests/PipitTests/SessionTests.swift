@@ -925,6 +925,25 @@ struct OneMissedPollTests {
     }
 }
 
+@Suite("SessionController start notice")
+struct StartNoticeTests {
+    /// A Slack huddle on the web is first reported by Slack's main window,
+    /// named after whichever conversation is open there, and that name is
+    /// provisional until the huddle's own window reports.
+    @Test("the start notice leaves out a name that is only provisional")
+    func provisionalNameIsNotAnnounced() {
+        var controller = SessionController()
+        let huddle = ProviderEvidence(
+            provider: .slack, confidence: .confirmed, source: .browserSensor, title: "general",
+            titleOrigin: .provisional, browser: .chrome, applicationBundleID: "com.google.Chrome",
+            audioBundlePrefixes: ["com.google.Chrome"]
+        )
+        let actions = controller.update(
+            evidence: [huddle], now: 100, wallClock: Date(timeIntervalSince1970: 1_787_070_000))
+        #expect(actions.contains(.notify(.startedRecording(provider: .slack, title: nil))))
+    }
+}
+
 @Suite("ReconnectMatcher")
 struct ReconnectMatcherTests {
     @Test("the same meeting ID resumed quickly merges automatically")
