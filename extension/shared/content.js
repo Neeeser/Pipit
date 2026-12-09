@@ -10,7 +10,7 @@
 /* global controlsFromDocuments, pageTextFromDocuments */
 /* global zoomParticipantFromLabel, createSpeakingTracker */
 /* global teamsParticipantFromLabel, teamsParticipantID, slackParticipantFromTile */
-/* global discordPersonFromLabel, discordUserIDFromAvatar, discordChannelIDFromHref */
+/* global discordPersonFromLabel, discordUserIDFromAvatar, discordChannelIDFromHref, discordInCall */
 
 const api = globalThis.browser ?? globalThis.chrome;
 const POLL_MS = 500;
@@ -311,7 +311,7 @@ const SITE_READERS = {
     tiles: readDiscordTiles,
     speaker: flaggedSpeaker,
     title: () => discordVoicePanelLink()?.textContent.trim() || null,
-    inCall: () => !!discordVoicePanelLink(),
+    inCall: () => discordInCall(document),
     pageText: false,
   },
 };

@@ -413,6 +413,7 @@ public final class DetectionEngine: @unchecked Sendable {
             browserDetectors[browser]?.closeTab(tabID, at: now)
         case .goodbye(let browser):
             // One browser's host exiting says nothing about another's.
+            forgetTabStates(of: browser)
             noteDisconnect(browser, reason: .closed)
             browserDetectors[browser]?.sensorDisconnected(at: now)
         }
@@ -426,6 +427,7 @@ public final class DetectionEngine: @unchecked Sendable {
         // No relay is connected at all, so no browser that reports through one
         // is reporting. Safari reports through its own socket.
         for (browser, var detector) in browserDetectors where browser != .safari {
+            forgetTabStates(of: browser)
             noteDisconnect(browser, reason: .closed)
             detector.sensorDisconnected(at: now)
             browserDetectors[browser] = detector
@@ -447,6 +449,13 @@ public final class DetectionEngine: @unchecked Sendable {
             state=\(event.state.rawValue, privacy: .public) people=\(event.people?.count ?? 0, privacy: .public)
             """
         )
+    }
+
+    /// Drops a browser's logged tab states when its add-on goes away, so the
+    /// first report after it comes back is logged. The caller holds the lock.
+    private func forgetTabStates(of browser: BrowserKind) {
+        let prefix = "\(browser.rawValue):"
+        lastTabStates = lastTabStates.filter { !$0.key.hasPrefix(prefix) }
     }
 
     /// Records an add-on going away, if it was there. The caller holds the

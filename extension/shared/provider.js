@@ -605,3 +605,11 @@ export function discordChannelIDFromHref(href) {
   const match = /^\/channels\/(?:\d+|@me)\/(\d+)/.exec(String(href || ''));
   return match ? match[1] : null;
 }
+
+/// Whether Discord's voice panel shows you connected: its bare Disconnect
+/// button, at the foot of the channel list. A direct-message call or a Stage
+/// channel may show the panel without a link to a server channel, so the
+/// button alone is the call; the link only names it.
+export function discordInCall(doc) {
+  return doc.querySelector('section button[aria-label="Disconnect"]') !== null;
+}
