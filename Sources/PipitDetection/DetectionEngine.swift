@@ -626,7 +626,8 @@ public final class DetectionEngine: @unchecked Sendable {
                     muted: slackDetector.isMuted,
                     applicationBundleID: configuration.slackBundleIdentifier,
                     audioBundlePrefixes: configuration.slackAudioPrefixes,
-                    joinID: slackDetector.joinCount
+                    // A candidate is the next huddle, never the last one.
+                    joinID: slackDetector.state == .candidate ? slackDetector.joinCount + 1 : slackDetector.joinCount
                 ))
         }
 

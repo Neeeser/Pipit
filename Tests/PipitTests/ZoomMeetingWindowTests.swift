@@ -384,11 +384,27 @@ struct MeetingWindowDetectorZoomTests {
         detector.update(observation: observe(ZoomTree.home), holdsMicrophone: true, producesOutput: true, at: 5)
         detector.update(
             observation: observe(ZoomTree.waitingRoom), holdsMicrophone: true, producesOutput: true, at: 10)
+        detector.update(
+            observation: observe(ZoomTree.waitingRoom), holdsMicrophone: true, producesOutput: true, at: 13)
         #expect(detector.state == .candidate)
         #expect(detector.topic == "Quarterly planning")
         detector.update(
             observation: observe(ZoomTree.galleryView), holdsMicrophone: true, producesOutput: true, at: 20)
         #expect(detector.state == .joined && detector.joinCount == 2)
+    }
+
+    /// Being let in rebuilds Zoom's window; one poll that still shows the
+    /// waiting room's toolbar is not the next meeting.
+    @Test("one poll of a waiting room mid-meeting does not end the meeting")
+    func oneWaitingRoomPollKeepsTheMeeting() {
+        var detector = Self.zoomDetector()
+        detector.update(
+            observation: observe(ZoomTree.galleryView), holdsMicrophone: true, producesOutput: true, at: 0)
+        detector.update(
+            observation: observe(ZoomTree.waitingRoom), holdsMicrophone: true, producesOutput: true, at: 0.5)
+        detector.update(
+            observation: observe(ZoomTree.galleryView), holdsMicrophone: true, producesOutput: true, at: 1)
+        #expect(detector.state == .joined && detector.joinCount == 1)
     }
 
     @Test("each new meeting counts as its own join")
