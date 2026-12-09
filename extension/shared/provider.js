@@ -564,22 +564,23 @@ export function teamsParticipantID(name) {
   return `teams-name:${String(name).toLowerCase()}`;
 }
 
-// Teams' join screen and lobby show the microphone and camera controls.
-const DEVICE_CONTROL_PATTERN = /camera|microphone|\bmic\b|mute/;
-
-/// Whether a Teams page shows the join screen's or lobby's device controls.
-/// Teams runs its whole app at /v2/ and joins a calendar meeting without
-/// putting a number in the address, so there the address cannot say the page
-/// is for one meeting. A chat or calendar page can show a join button or the
-/// words "please wait", but not the device controls.
-function teamsDeviceScreen(href, controls) {
-  return providerForURL(href) === 'teams'
-    && controls.some((control) => DEVICE_CONTROL_PATTERN.test(labelFor(control)));
+/// The stage before a Teams meeting a page shows, from the test ids Teams puts
+/// on its join screen and lobby, or null. The whole Teams app runs at /v2/ and
+/// a guest joins at /light-meetings/launch, so the address cannot say the page
+/// is for one meeting, and these ids read the same in every language.
+export function teamsStage(doc) {
+  if (doc.querySelector('[data-tid="calling-lobby-screen"]')) return 'waiting';
+  if (doc.querySelector('[data-tid="calling-prejoin-screen"]')) return 'prejoin';
+  return null;
 }
 
 /// Builds the message the native host relays to Pipit.
 export function buildState({
+<<<<<<< HEAD
   href, title, controls, pageText, tabId, now, participants, people, activeSpeaker, inCall, muted,
+=======
+  href, title, controls, pageText, tabId, now, participants, people, activeSpeaker, inCall, stage,
+>>>>>>> 40b292d (Read Teams' join screen and lobby from their markers, and keep the accessibility flag off after a stop)
 }) {
   const roster = people && people.length ? rosterFromTiles(people) : null;
   const meetingId = (meetingIdForURL(href) || '').slice(0, 64) || null;
@@ -593,11 +594,12 @@ export function buildState({
   // A reader that cannot tell returns undefined and leaves it to the controls.
   let state;
   if (inCall === true) state = 'in_call';
+  // A site reader that sees its own join screen or lobby says so directly,
+  // whatever leave control the page also shows and whatever its address.
+  else if (stage) state = stage;
   else if (inCall === false) state = 'browsing';
   else state = stateFromControls(controls, pageText);
-  if ((state === 'prejoin' || state === 'waiting') && !meetingId && !teamsDeviceScreen(href, controls)) {
-    state = 'browsing';
-  }
+  if ((state === 'prejoin' || state === 'waiting') && !meetingId && !stage) state = 'browsing';
   return {
     type: 'state',
     provider: providerForURL(href),

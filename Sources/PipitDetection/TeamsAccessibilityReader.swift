@@ -31,17 +31,24 @@ public struct TeamsAccessibilityReader: Sendable {
     static let labelledRoles: Set<String> = ["AXButton", "AXImage", "AXMenuItem"]
     static let enhancedInterface = "AXEnhancedUserInterface"
 
-    private static let flag = EnhancedInterfaceFlag { pid, on in
-        AXUIElementSetAttributeValue(
-            AXUIElement.forApplication(pid: pid), enhancedInterface as CFString,
-            (on ? kCFBooleanTrue : kCFBooleanFalse) as CFBoolean
-        ).rawValue
-    }
+    private static let flag = EnhancedInterfaceFlag(
+        isOn: { pid in
+            (AccessibilityBridge.attribute(AXUIElement.forApplication(pid: pid), enhancedInterface) as? Bool) == true
+        },
+        apply: { pid, on in
+            AXUIElementSetAttributeValue(
+                AXUIElement.forApplication(pid: pid), enhancedInterface as CFString,
+                (on ? kCFBooleanTrue : kCFBooleanFalse) as CFBoolean
+            ).rawValue
+        }
+    )
 
     /// Clears the flag on every Teams process Pipit set it on. Called when
     /// detection stops, which includes Pipit quitting, so Teams is not left
     /// animating and exposing its page for other assistive software.
     public static func clearEnhancedInterface() { flag.clearAll() }
+    /// Lets the reader turn the flag on again when detection starts.
+    public static func resumeEnhancedInterface() { flag.resume() }
     /// The last summary logged, so a read is logged only when what it found
     /// changes.
     private static let lastSummary = OSAllocatedUnfairLock<String>(initialState: "")

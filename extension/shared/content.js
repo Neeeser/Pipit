@@ -11,7 +11,12 @@
 /* global zoomParticipantFromLabel, createSpeakingTracker, createCallSettler */
 /* global teamsParticipantFromLabel, teamsParticipantID, slackParticipantFromTile */
 /* global discordPersonFromLabel, discordUserIDFromAvatar, discordChannelIDFromHref, discordInCall */
+<<<<<<< HEAD
 /* global faceTimeInCall, discordUsernameFromTileLabel, discordMuteSwitchState, DISCORD_PANELS */
+=======
+/* global teamsStage */
+/* global faceTimeInCall */
+>>>>>>> 40b292d (Read Teams' join screen and lobby from their markers, and keep the accessibility flag off after a stop)
 /* global DISCORD_PANEL_SECTION, DISCORD_PANEL_STATUS */
 
 const api = globalThis.browser ?? globalThis.chrome;
@@ -336,7 +341,12 @@ const DEFAULT_READER = { documents: () => [document], tiles: () => [] };
 const SITE_READERS = {
   meet: { documents: () => [document], tiles: readMeetTiles },
   zoom: { documents: readDocuments, tiles: readZoomTiles },
-  teams: { documents: () => [document], tiles: readTeamsTiles, speaker: flaggedSpeaker },
+  teams: {
+    documents: () => [document],
+    tiles: readTeamsTiles,
+    speaker: flaggedSpeaker,
+    stage: () => teamsStage(document),
+  },
   slack: {
     documents: () => [document],
     tiles: readSlackTiles,
@@ -396,11 +406,19 @@ function readInCall(reader) {
   }
 }
 
+<<<<<<< HEAD
 // The signed-in person's mute state where a site's reader finds it itself.
 function readMuted(reader) {
   if (!reader.muted) return undefined;
   try {
     return reader.muted();
+=======
+// The stage before a meeting a site's reader sees on its own page.
+function readStage(reader) {
+  if (!reader.stage) return undefined;
+  try {
+    return reader.stage() || undefined;
+>>>>>>> 40b292d (Read Teams' join screen and lobby from their markers, and keep the accessibility flag off after a stop)
   } catch {
     return undefined;
   }
@@ -439,7 +457,11 @@ function tick() {
     people: tiles,
     activeSpeaker: reader.speaker ? reader.speaker(tiles) : speaking.update(tiles, now),
     inCall: readInCall(reader),
+<<<<<<< HEAD
     muted: readMuted(reader),
+=======
+    stage: readStage(reader),
+>>>>>>> 40b292d (Read Teams' join screen and lobby from their markers, and keep the accessibility flag off after a stop)
   });
   // A held reading is read again by the next poll.
   if (!settler.settle(previous, snapshot, now)) return;
