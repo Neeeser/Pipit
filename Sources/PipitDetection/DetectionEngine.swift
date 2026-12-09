@@ -329,6 +329,7 @@ public final class DetectionEngine: @unchecked Sendable {
         lock.unlock()
         timer?.cancel()
         audioObserver.stop()
+        TeamsAccessibilityReader.clearEnhancedInterface()
         server?.stop()
         safariServer?.stop()
     }

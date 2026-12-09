@@ -1,0 +1,42 @@
+import ApplicationServices
+import PipitCore
+import os
+
+/// Tracks the processes `AXEnhancedUserInterface` was turned on for, so Pipit
+/// turns it off again for exactly those, once per change.
+///
+/// A relaunched app has a new pid, so it is set again.
+final class EnhancedInterfaceFlag: Sendable {
+    /// Writes the flag for a process and returns the raw `AXError` code.
+    private let apply: @Sendable (pid_t, Bool) -> Int32
+    private let pids = OSAllocatedUnfairLock<Set<pid_t>>(initialState: [])
+
+    init(apply: @escaping @Sendable (pid_t, Bool) -> Int32) {
+        self.apply = apply
+    }
+
+    func set(_ on: Bool, pid: pid_t) {
+        let changes = pids.withLock { pids in
+            if on { return pids.insert(pid).inserted }
+            return pids.remove(pid) != nil
+        }
+        guard changes else { return }
+        write(on, pid: pid)
+    }
+
+    func clearAll() {
+        let cleared = pids.withLock { pids in
+            defer { pids.removeAll() }
+            return pids.sorted()
+        }
+        for pid in cleared { write(false, pid: pid) }
+    }
+
+    /// The result code is logged as a state, never anything from the app.
+    private func write(_ on: Bool, pid: pid_t) {
+        let result = apply(pid, on)
+        Log.detection.notice(
+            "accessibility enhanced interface \(on ? "set" : "cleared", privacy: .public) result=\(result)"
+        )
+    }
+}

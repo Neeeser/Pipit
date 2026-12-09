@@ -31,9 +31,17 @@ public struct TeamsAccessibilityReader: Sendable {
     static let labelledRoles: Set<String> = ["AXButton", "AXImage", "AXMenuItem"]
     static let enhancedInterface = "AXEnhancedUserInterface"
 
-    /// The Teams processes the flag is set on, so it can be cleared once the
-    /// meeting is over.
-    private static let enhanced = OSAllocatedUnfairLock<Set<pid_t>>(initialState: [])
+    private static let flag = EnhancedInterfaceFlag { pid, on in
+        AXUIElementSetAttributeValue(
+            AXUIElement.forApplication(pid: pid), enhancedInterface as CFString,
+            (on ? kCFBooleanTrue : kCFBooleanFalse) as CFBoolean
+        ).rawValue
+    }
+
+    /// Clears the flag on every Teams process Pipit set it on. Called when
+    /// detection stops, which includes Pipit quitting, so Teams is not left
+    /// animating and exposing its page for other assistive software.
+    public static func clearEnhancedInterface() { flag.clearAll() }
     /// The last summary logged, so a read is logged only when what it found
     /// changes.
     private static let lastSummary = OSAllocatedUnfairLock<String>(initialState: "")
@@ -48,10 +56,10 @@ public struct TeamsAccessibilityReader: Sendable {
         else { return .noWindow }
         let application = AXUIElement.forApplication(pid: pid)
         guard mayBeInMeeting else {
-            Self.setEnhancedInterface(false, application: application, pid: pid)
+            Self.flag.set(false, pid: pid)
             return .noWindow
         }
-        Self.setEnhancedInterface(true, application: application, pid: pid)
+        Self.flag.set(true, pid: pid)
 
         let windows =
             (AccessibilityBridge.attribute(application, kAXWindowsAttribute as String) as? [AXUIElement]) ?? []
@@ -104,19 +112,6 @@ public struct TeamsAccessibilityReader: Sendable {
         for child in AccessibilityBridge.children(element) {
             collect(child, depth: depth + 1, budget: &budget, into: &found, sawWebContent: &sawWebContent)
         }
-    }
-
-    /// Sets or clears the flag once per change. A relaunched Teams has a new
-    /// pid, so it is set again.
-    private static func setEnhancedInterface(_ on: Bool, application: AXUIElement, pid: pid_t) {
-        let changes = enhanced.withLock { pids in
-            if on { return pids.insert(pid).inserted }
-            return pids.remove(pid) != nil
-        }
-        guard changes else { return }
-        _ = AXUIElementSetAttributeValue(
-            application, enhancedInterface as CFString, (on ? kCFBooleanTrue : kCFBooleanFalse) as CFBoolean
-        )
     }
 
     /// Counts and flags only: what was read, never anything the call contains.
