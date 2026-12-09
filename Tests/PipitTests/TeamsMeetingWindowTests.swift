@@ -133,6 +133,45 @@ struct MeetingWindowDetectorTeamsTests {
         #expect(detector.state == .candidate)
     }
 
+    /// Teams keeps a silent speaker running on the join screen and in the
+    /// lobby, so its output has been on for as long as the person waited. A
+    /// single read where the window comes back empty must not count that
+    /// wait as eight seconds of a call nobody can see.
+    @Test("one unreadable read on the join screen does not join, however long Teams has played")
+    func unreadableBlipOnTheJoinScreen() {
+        var detector = MeetingWindowDetector()
+        for second in 0...20 {
+            detector.update(
+                observation: observe(TeamsTree.joinScreen), holdsMicrophone: true, producesOutput: true,
+                at: Double(second)
+            )
+        }
+        #expect(detector.state == .candidate)
+        detector.update(observation: .unreadable, holdsMicrophone: true, producesOutput: true, at: 21)
+        #expect(detector.state == .candidate)
+        detector.update(
+            observation: observe(TeamsTree.joinScreen), holdsMicrophone: true, producesOutput: true, at: 22)
+        #expect(detector.state == .candidate)
+    }
+
+    /// Eight seconds of a window that cannot be read while Teams holds two-way
+    /// audio is a call; the join screen coming back readable says it was not.
+    @Test("a join on audio alone is dropped when the window reads as the join screen again")
+    func audioJoinDroppedByTheJoinScreen() {
+        var detector = MeetingWindowDetector()
+        detector.update(
+            observation: observe(TeamsTree.joinScreen), holdsMicrophone: true, producesOutput: true, at: 0)
+        for second in 1...9 {
+            detector.update(observation: .unreadable, holdsMicrophone: true, producesOutput: true, at: Double(second))
+        }
+        #expect(detector.state == .joined)
+        #expect(detector.joinedByAudio)
+        detector.update(
+            observation: observe(TeamsTree.joinScreen), holdsMicrophone: true, producesOutput: true, at: 10)
+        #expect(detector.state == .candidate)
+        #expect(!detector.joinedByAudio)
+    }
+
     @Test("being let in joins, keeping the name the join screen showed")
     func joins() {
         var detector = MeetingWindowDetector()

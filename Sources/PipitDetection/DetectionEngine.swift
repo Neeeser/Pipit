@@ -470,11 +470,10 @@ public final class DetectionEngine: @unchecked Sendable {
         let (app, observation) = reading
         let prefixes = app.desktopAudioBundlePrefixes
         var detector = windowDetectors[app.provider] ?? MeetingWindowDetector()
+        let holdsMicrophone = audioObserver.holdsMicrophone(bundlePrefixes: prefixes, in: audioStates)
+        let producesOutput = audioObserver.producesOutput(bundlePrefixes: prefixes, in: audioStates)
         detector.update(
-            observation: observation,
-            holdsMicrophone: audioObserver.holdsMicrophone(bundlePrefixes: prefixes, in: audioStates),
-            producesOutput: audioObserver.producesOutput(bundlePrefixes: prefixes, in: audioStates),
-            at: now
+            observation: observation, holdsMicrophone: holdsMicrophone, producesOutput: producesOutput, at: now
         )
         windowDetectors[app.provider] = detector
         if detector.state != lastWindowStates[app.provider] ?? .idle {
@@ -487,7 +486,8 @@ public final class DetectionEngine: @unchecked Sendable {
                 tiles=\(observation.tiles.count, privacy: .public) \
                 byAudio=\(detector.joinedByAudio, privacy: .public) \
                 accessibilityUnavailable=\(observation.accessibilityUnavailable, privacy: .public) \
-                unreadable=\(observation.isUnreadable, privacy: .public)
+                unreadable=\(observation.isUnreadable, privacy: .public) \
+                mic=\(holdsMicrophone, privacy: .public) output=\(producesOutput, privacy: .public)
                 """
             )
         }

@@ -149,6 +149,12 @@ public struct MeetingWindowDetector: Sendable {
     private let configuration: Configuration
     private var unseenSince: Double?
     private var outputSince: Double?
+    /// Since when, without a break, the window has not been able to say:
+    /// accessibility off, the window unreadable, or no meeting window found.
+    private var blindSince: Double?
+    /// Joined on audio while the window could not say, so a readable stage
+    /// before the meeting showing up again undoes it.
+    private var joinedWhileBlind = false
     /// Joined on audio rather than on the window, so the meeting lasts while
     /// the app holds the microphone.
     public private(set) var joinedByAudio = false
@@ -178,16 +184,19 @@ public struct MeetingWindowDetector: Sendable {
             self.topic = topic
         }
         outputSince = producesOutput ? (outputSince ?? now) : nil
+        let blind = Self.isBlind(observation)
+        blindSince = blind ? (blindSince ?? now) : nil
 
         switch state {
         case .idle, .candidate:
             if observation.isInMeeting {
                 join()
-            } else if holdsMicrophone, let since = outputSince,
-                let dwell = audioPromotionSeconds(for: observation), now - since >= dwell
+            } else if holdsMicrophone, let since = audioPromotionStart(blind: blind),
+                let dwell = audioPromotionSeconds(blind: blind), now - since >= dwell
             {
                 join()
                 joinedByAudio = true
+                joinedWhileBlind = blind
             } else if holdsMicrophone || observation.hasMeetingWindow {
                 state = .candidate
                 unseenSince = nil
@@ -202,6 +211,22 @@ public struct MeetingWindowDetector: Sendable {
             }
 
         case .joined, .leaving:
+            // The window can read again and shows a stage before the meeting:
+            // the audio that joined was the join screen's or the lobby's.
+            if joinedWhileBlind, !blind, observation.hasMeetingWindow, !observation.isInMeeting {
+                state = .candidate
+                joinedByAudio = false
+                joinedWhileBlind = false
+                unseenSince = nil
+                isWaiting = holdsMicrophone
+                return
+            }
+            // The window shows the meeting: from here it, not the microphone,
+            // says when the meeting is over.
+            if joinedByAudio, !blind, observation.isInMeeting {
+                joinedByAudio = false
+                joinedWhileBlind = false
+            }
             if stillInMeeting(observation, holdsMicrophone: holdsMicrophone) {
                 state = .joined
                 unseenSince = nil
@@ -225,14 +250,27 @@ public struct MeetingWindowDetector: Sendable {
         return observation.hasMeetingWindow
     }
 
+    /// The window cannot say whether the meeting is on.
+    private static func isBlind(_ observation: MeetingWindowObservation) -> Bool {
+        observation.accessibilityUnavailable || observation.isUnreadable || !observation.hasMeetingWindow
+    }
+
+    /// When two-way audio started counting. Where the window cannot say, from
+    /// the later of the output starting and the window going blind: Teams
+    /// keeps a silent speaker running on the join screen and in the lobby, so
+    /// its output alone says nothing about how long a call has been on.
+    private func audioPromotionStart(blind: Bool) -> Double? {
+        guard let outputSince else { return nil }
+        guard blind else { return outputSince }
+        guard let blindSince else { return nil }
+        return max(outputSince, blindSince)
+    }
+
     /// How long two-way audio has to last before it is the meeting: the short
     /// dwell where the window cannot say, the configured long one where it
     /// reads as a stage before the meeting, and never where none is set.
-    private func audioPromotionSeconds(for observation: MeetingWindowObservation) -> Double? {
-        if observation.accessibilityUnavailable || observation.isUnreadable || !observation.hasMeetingWindow {
-            return configuration.audioOnlyPromotionSeconds
-        }
-        return configuration.windowFallbackPromotionSeconds
+    private func audioPromotionSeconds(blind: Bool) -> Double? {
+        blind ? configuration.audioOnlyPromotionSeconds : configuration.windowFallbackPromotionSeconds
     }
 
     private mutating func join() {
@@ -248,5 +286,7 @@ public struct MeetingWindowDetector: Sendable {
         unseenSince = nil
         outputSince = nil
         joinedByAudio = false
+        joinedWhileBlind = false
+        blindSince = nil
     }
 }
