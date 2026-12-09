@@ -275,6 +275,55 @@ struct ZoomMeetingDetectorTests {
         #expect(detector.state == .idle)
     }
 
+    /// A Zoom update that renames its meeting window must not lose the call:
+    /// the generic detector no longer covers Zoom.
+    @Test("with accessibility, two-way audio and no meeting window Pipit can read still joins")
+    func audioJoinsWhenTheWindowIsNotFound() {
+        var detector = ZoomMeetingDetector()
+        let home = observe(ZoomTree.home)
+        #expect(!home.hasMeetingWindow && !home.accessibilityUnavailable)
+        detector.update(observation: home, zoomHoldsMicrophone: true, zoomProducesOutput: true, at: 0)
+        #expect(detector.state == .candidate)
+        detector.update(observation: home, zoomHoldsMicrophone: true, zoomProducesOutput: true, at: 9)
+        #expect(detector.state == .joined)
+        detector.update(observation: home, zoomHoldsMicrophone: false, zoomProducesOutput: false, at: 20)
+        detector.update(observation: home, zoomHoldsMicrophone: false, zoomProducesOutput: false, at: 23)
+        #expect(detector.state == .idle)
+    }
+
+    /// Zoom plays nothing in a real waiting room, so a minute of two-way audio
+    /// in a window that reads as one is a meeting whose tiles Pipit no longer
+    /// recognises.
+    @Test("a minute of two-way audio joins even where the window reads as a waiting room")
+    func longTwoWayAudioJoins() {
+        var detector = ZoomMeetingDetector()
+        for second in 0...59 {
+            detector.update(
+                observation: observe(ZoomTree.waitingRoom), zoomHoldsMicrophone: true, zoomProducesOutput: true,
+                at: Double(second)
+            )
+        }
+        #expect(detector.state == .candidate)
+        detector.update(
+            observation: observe(ZoomTree.waitingRoom), zoomHoldsMicrophone: true, zoomProducesOutput: true, at: 61)
+        #expect(detector.state == .joined)
+    }
+
+    @Test("the first name Zoom shows is kept, and its free plan's label is not a name")
+    func keepsTheFirstName() {
+        #expect(observe(ZoomTree.window(title: "Zoom Meeting  40-minutes", [])).topic == nil)
+        var detector = ZoomMeetingDetector()
+        detector.update(
+            observation: observe(ZoomTree.preview), zoomHoldsMicrophone: false, zoomProducesOutput: false, at: 0)
+        let named = detector.topic
+        #expect(named != nil)
+        detector.update(
+            observation: observe(ZoomTree.window(title: "Somebody else's meeting", [])),
+            zoomHoldsMicrophone: true, zoomProducesOutput: false, at: 1
+        )
+        #expect(detector.topic == named)
+    }
+
     @Test("closing the preview without joining leaves nothing behind")
     func previewClosed() {
         var detector = ZoomMeetingDetector()

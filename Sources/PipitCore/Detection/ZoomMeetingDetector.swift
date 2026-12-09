@@ -145,7 +145,11 @@ public enum ZoomMeetingWindow {
 
     private static func name(_ text: String) -> String? {
         let trimmed = text.trimmingCharacters(in: .whitespaces)
-        guard !trimmed.isEmpty, !genericTitles.contains(trimmed) else { return nil }
+        // The free plan adds its time limit to Zoom's own title: "Zoom Meeting
+        // 40-minutes".
+        guard !trimmed.isEmpty, !genericTitles.contains(trimmed), !trimmed.hasPrefix("Zoom Meeting ") else {
+            return nil
+        }
         return trimmed
     }
 
@@ -180,14 +184,25 @@ public struct ZoomMeetingDetector: Sendable {
         /// when the view changes and when you are let in, and a read can land
         /// in between.
         public var endGraceSeconds: Double
-        /// Without accessibility, a candidate is promoted on two-way audio held
-        /// this long. Zoom plays nothing in the waiting room, so the output is
-        /// what separates it from the meeting.
+        /// Without accessibility, or with no meeting window Pipit can find, a
+        /// candidate is promoted on two-way audio held this long. Zoom plays
+        /// nothing in the waiting room, so the output is what separates it
+        /// from the meeting.
         public var audioOnlyPromotionSeconds: Double
+        /// Two-way audio held this long promotes a candidate even where the
+        /// window reads as the preview or the waiting room. A Zoom update that
+        /// changes the meeting's tiles would otherwise leave the call a
+        /// candidate until it is dropped, and the generic detector no longer
+        /// covers Zoom.
+        public var windowFallbackPromotionSeconds: Double
 
-        public init(endGraceSeconds: Double = 2.0, audioOnlyPromotionSeconds: Double = 8) {
+        public init(
+            endGraceSeconds: Double = 2.0, audioOnlyPromotionSeconds: Double = 8,
+            windowFallbackPromotionSeconds: Double = 60
+        ) {
             self.endGraceSeconds = endGraceSeconds
             self.audioOnlyPromotionSeconds = audioOnlyPromotionSeconds
+            self.windowFallbackPromotionSeconds = windowFallbackPromotionSeconds
         }
     }
 
@@ -203,7 +218,9 @@ public struct ZoomMeetingDetector: Sendable {
     private let configuration: Configuration
     private var unseenSince: Double?
     private var outputSince: Double?
-    private var joinedWithoutAccessibility = false
+    /// Joined on audio rather than on the window, so the meeting lasts while
+    /// Zoom holds the microphone.
+    public private(set) var joinedByAudio = false
 
     public init(configuration: Configuration = Configuration()) {
         self.configuration = configuration
@@ -217,18 +234,22 @@ public struct ZoomMeetingDetector: Sendable {
     public mutating func update(
         observation: ZoomMeetingObservation, zoomHoldsMicrophone: Bool, zoomProducesOutput: Bool, at now: Double
     ) {
-        if let topic = observation.topic, state == .idle || state == .candidate { self.topic = topic }
+        // The first name seen is kept: a later window, such as another
+        // meeting's preview opened while waiting, does not rename this one.
+        if let topic = observation.topic, state == .idle || state == .candidate, self.topic == nil {
+            self.topic = topic
+        }
         outputSince = zoomProducesOutput ? (outputSince ?? now) : nil
 
         switch state {
         case .idle, .candidate:
             if observation.isInMeeting {
                 join()
-            } else if observation.accessibilityUnavailable, zoomHoldsMicrophone,
-                let since = outputSince, now - since >= configuration.audioOnlyPromotionSeconds
+            } else if zoomHoldsMicrophone, let since = outputSince,
+                now - since >= audioPromotionSeconds(for: observation)
             {
                 join()
-                joinedWithoutAccessibility = true
+                joinedByAudio = true
             } else if zoomHoldsMicrophone || observation.hasMeetingWindow {
                 state = .candidate
                 unseenSince = nil
@@ -259,8 +280,16 @@ public struct ZoomMeetingDetector: Sendable {
     /// tiles mid-meeting (a shared screen, minimal view) is still the meeting,
     /// and so is an unreadable one while Zoom keeps the microphone.
     private func stillInMeeting(_ observation: ZoomMeetingObservation, zoomHoldsMicrophone: Bool) -> Bool {
-        if observation.accessibilityUnavailable || joinedWithoutAccessibility { return zoomHoldsMicrophone }
+        if observation.accessibilityUnavailable || joinedByAudio { return zoomHoldsMicrophone }
         return observation.hasMeetingWindow
+    }
+
+    /// How long two-way audio has to last before it is the meeting: the short
+    /// dwell where the window cannot say, the long one where it reads as a
+    /// stage before the meeting.
+    private func audioPromotionSeconds(for observation: ZoomMeetingObservation) -> Double {
+        observation.accessibilityUnavailable || !observation.hasMeetingWindow
+            ? configuration.audioOnlyPromotionSeconds : configuration.windowFallbackPromotionSeconds
     }
 
     private mutating func join() {
@@ -275,6 +304,6 @@ public struct ZoomMeetingDetector: Sendable {
         isWaiting = false
         unseenSince = nil
         outputSince = nil
-        joinedWithoutAccessibility = false
+        joinedByAudio = false
     }
 }

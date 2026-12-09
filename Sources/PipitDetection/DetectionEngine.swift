@@ -110,6 +110,7 @@ public final class DetectionEngine: @unchecked Sendable {
 
     private var slackDetector = SlackHuddleDetector()
     private var zoomDetector = ZoomMeetingDetector()
+    private var lastZoomState = ZoomMeetingDetector.State.idle
     private var browserDetectors: [BrowserKind: BrowserMeetingDetector] = [:]
     private var genericDetector = GenericCallDetector()
     private var timer: DispatchSourceTimer?
@@ -462,6 +463,19 @@ public final class DetectionEngine: @unchecked Sendable {
             zoomProducesOutput: audioObserver.producesOutput(bundlePrefixes: prefixes, in: audioStates),
             at: now
         )
+        if zoomDetector.state != lastZoomState {
+            lastZoomState = zoomDetector.state
+            Log.detection.notice(
+                """
+                zoom detector \(self.zoomDetector.state.rawValue, privacy: .public) \
+                window=\(observation.hasMeetingWindow, privacy: .public) \
+                inMeeting=\(observation.isInMeeting, privacy: .public) \
+                tiles=\(observation.tiles.count, privacy: .public) \
+                byAudio=\(self.zoomDetector.joinedByAudio, privacy: .public) \
+                accessibilityUnavailable=\(observation.accessibilityUnavailable, privacy: .public)
+                """
+            )
+        }
         // The join preview is a candidate to the detector but not to the
         // session: arming capture there would open the microphone while the
         // person is only looking at the preview. The waiting room, where Zoom
@@ -476,7 +490,9 @@ public final class DetectionEngine: @unchecked Sendable {
         return ProviderEvidence(
             provider: .zoom,
             confidence: confidence,
-            source: .accessibility,
+            // Joined on audio, the window said nothing, and diagnostics should
+            // say so.
+            source: zoomDetector.joinedByAudio ? .native : .accessibility,
             title: zoomDetector.topic,
             applicationBundleID: MeetingApp.zoom.desktopBundleIdentifiers[0],
             audioBundlePrefixes: prefixes
@@ -606,6 +622,11 @@ public final class DetectionEngine: @unchecked Sendable {
             _ = genericDetector.update(states: unknownStates, at: now)
             evidence.append(contentsOf: genericDetector.currentEvidence())
         }
+
+        // Never record holds for every detector, not only the generic one
+        // whose prompt fills the list.
+        let neverRecord = genericDetector.configuration.neverRecord
+        evidence.removeAll { $0.isNeverRecorded(neverRecord: neverRecord) }
 
         let snapshot = DetectionSnapshot(
             evidence: evidence,

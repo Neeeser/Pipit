@@ -318,3 +318,22 @@ public struct GenericCallDetector: Sendable {
         return evidence
     }
 }
+
+extension ProviderEvidence {
+    /// Whether the person said never to record the app this desktop call is in.
+    ///
+    /// The list is filled by "Is this a meeting?", which names the app by its
+    /// main bundle identifier. Zoom, Teams and Discord reached that prompt
+    /// through the generic detector before they had definitions of their own,
+    /// so a Never given then has to hold for whichever detector finds the app
+    /// now. A browser's evidence is about the meeting site the add-on reads,
+    /// not the browser, and a browser on the list does not stop it.
+    public func isNeverRecorded(neverRecord: Set<String>) -> Bool {
+        guard browser == nil, !neverRecord.isEmpty else { return false }
+        let identifiers = (provider.app?.desktopBundleIdentifiers ?? []) + [applicationBundleID].compactMap { $0 }
+        return identifiers.contains { identifier in
+            neverRecord.contains(MicrophoneIgnoreList.applicationIdentifier(for: identifier))
+                || neverRecord.contains(identifier)
+        }
+    }
+}
