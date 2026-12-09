@@ -43,7 +43,8 @@ public final class MenuBarController: NSObject, NSMenuDelegate {
 
         MainMenu.install(
             target: self, showAbout: #selector(openAbout), showSettings: #selector(openSettings),
-            reportProblem: #selector(openReportProblem)
+            reportProblem: #selector(openReportProblem), findInTranscript: #selector(findInTranscript),
+            searchMeetings: #selector(searchMeetings)
         )
         runtime.observeStatus { [weak self, weak windows] in
             self?.refreshButton()
@@ -582,6 +583,10 @@ public final class MenuBarController: NSObject, NSMenuDelegate {
 
     @objc private func openMeetings() { windows.showMeetings() }
 
+    @objc private func findInTranscript() { windows.findInTranscript() }
+
+    @objc private func searchMeetings() { windows.searchMeetings() }
+
     @objc private func openLiveTranscript() { windows.showLiveTranscript() }
 
     @objc private func togglePause() {
@@ -631,5 +636,17 @@ public final class MenuBarController: NSObject, NSMenuDelegate {
         // The delegate's applicationShouldTerminate stops the runtime and waits
         // for the recording to be finalised before the process exits.
         NSApp.terminate(nil)
+    }
+}
+
+/// Greys out the Edit menu's two searches outside the meetings window. The
+/// status item's menu sets its items' state itself and does not ask.
+extension MenuBarController: NSMenuItemValidation {
+    public func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        switch item.action {
+        case #selector(findInTranscript): windows.canFindInTranscript
+        case #selector(searchMeetings): windows.canSearchMeetings
+        default: true
+        }
     }
 }

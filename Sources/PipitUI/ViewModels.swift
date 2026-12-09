@@ -537,6 +537,9 @@ public final class MeetingReviewModel {
     /// Whether the search field is up. Separate from `navigation`, which is
     /// nil until the field holds something to look for.
     public var isSearching = false
+    /// Set by Command-F, cleared by the find field once it has the keys, so a
+    /// press while the strip is already up still takes them back.
+    public var findFieldWantsFocus = false
     /// What is typed into the picker and which row the arrow keys are on. Held
     /// here rather than in the popover, which is rebuilt on every assignment.
     @ObservationIgnored public let picker = PeoplePickerModel()
@@ -624,8 +627,13 @@ public final class MeetingReviewModel {
         navigation?.kind == .speaker(name: row.displayName, recordingID: row.recordingID)
     }
 
+    /// Opens the find strip and gives it the keys. With no transcript yet
+    /// there is nothing to search, and a strip opened then appeared only when
+    /// the lines arrived, taking the keys from whatever was being typed.
     public func beginSearch() {
+        guard !combinedLines.isEmpty else { return }
         isSearching = true
+        findFieldWantsFocus = true
         if navigation?.isSearch != true { navigation = nil }
     }
 

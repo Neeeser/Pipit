@@ -109,6 +109,9 @@ public final class MeetingsWindowModel {
     /// detail pane, as the People window does.
     public var selection: Set<String> = []
     public var tab = MeetingDetailTab.transcript
+    /// Set to put the keys in the sidebar's search field, by Option-Command-F
+    /// and when the window opens; the field clears it once it has them.
+    public var searchFieldWantsFocus = false
     public var receipt: MeetingReceipt?
     /// Which of the two lists the sidebar is showing.
     public var mode = MeetingsListMode.timeline
@@ -498,6 +501,12 @@ public final class MeetingsWindowModel {
     /// The row a Shift-click measures its range from: the last one clicked
     /// without Shift.
     private var selectionAnchor: String?
+
+    /// Puts the keys in the sidebar's search field, showing the sidebar if it
+    /// is hidden.
+    public func focusSearchField() {
+        searchFieldWantsFocus = true
+    }
 
     /// `extending` toggles one row (Command-click). `throughRange` selects
     /// every visible row from the anchor to this one (Shift-click), and adds

@@ -11,7 +11,6 @@ import SwiftUI
 public struct MeetingsWindowView: View {
     let model: MeetingsWindowModel
 
-    @FocusState private var searchFocused: Bool
     /// Whether the first list has taken long enough to say so. The list from
     /// the last read usually arrives a frame after the window, and a word that
     /// shows for one frame is a flicker.
@@ -54,14 +53,19 @@ public struct MeetingsWindowView: View {
         // repeat "Meetings" beside the tabs.
         .toolbar(removing: .title)
         .toolbar { ShowSidebarButton(visibility: $sidebar) }
-        // The search field, not the meeting's title, takes the keys when the
-        // window opens: typing should find a meeting rather than rename one.
-        .defaultFocus($searchFocused, true)
+        // Option-Command-F with the sidebar hidden brings it back; its search
+        // field then takes the keys once it is in the window.
+        .onChange(of: model.searchFieldWantsFocus) { _, wants in
+            if wants, sidebar == .detailOnly { sidebar = .all }
+        }
         .frame(minWidth: 900, minHeight: 560)
         .task {
-            // Set as well as defaulted: without a key window the split view
-            // still handed the first key view to the title field.
-            searchFocused = true
+            // The search field, not the meeting's title, takes the keys when
+            // the window opens: typing should find a meeting rather than
+            // rename one. Left to itself the split view handed the first key
+            // view to the title field. Not with the sidebar hidden, which
+            // the request would bring back.
+            if sidebar != .detailOnly { model.focusSearchField() }
             await model.reload()
         }
         .alert(
@@ -235,30 +239,22 @@ public struct MeetingsWindowView: View {
             Image(systemName: "magnifyingglass")
                 .font(.system(size: 12))
                 .foregroundStyle(.secondary)
-            TextField(
-                model.sourceFilter.map { "Search \($0.listName)" } ?? "Search",
-                text: model.text(\.query)
+            FocusableTextField(
+                placeholder: model.sourceFilter.map { "Search \($0.listName)" } ?? "Search",
+                text: model.text(\.query),
+                wantsFocus: Binding(get: { model.searchFieldWantsFocus }, set: { model.searchFieldWantsFocus = $0 }),
+                font: .systemFont(ofSize: 13),
+                onSubmit: { _ in model.takeSuggestedSource() },
+                // Backspace on an empty field drops the source, which is what
+                // narrows the search, the way it drops a token in a field that
+                // holds one. Its tag sits directly under the field.
+                onDeleteWhenEmpty: {
+                    guard SearchFieldKey.dropsHeldSource(query: model.query, hasSource: model.sourceFilter != nil)
+                    else { return false }
+                    model.sourceFilter = nil
+                    return true
+                }
             )
-            .textFieldStyle(.plain)
-            .font(.system(size: 13))
-            .focused($searchFocused)
-            .onSubmit { model.takeSuggestedSource() }
-            // Backspace on an empty field drops the source, which is what
-            // narrows the search, the way it drops a token in a field that
-            // holds one. Its tag sits directly under the field.
-            // The general form rather than `onKeyPress(.delete)`, which was
-            // measured not to fire for the Delete key at all while this one
-            // receives it as "\u{7F}".
-            .onKeyPress { press in
-                guard
-                    SearchFieldKey.dropsHeldSource(
-                        characters: press.characters, query: model.query,
-                        hasSource: model.sourceFilter != nil
-                    )
-                else { return .ignored }
-                model.sourceFilter = nil
-                return .handled
-            }
         }
         .sidebarSearchField(glass: true)
         .help(model.searchesTranscripts ? "Titles, notes, people and transcripts" : "Titles, notes and people")
@@ -615,14 +611,10 @@ struct MeetingsDetailPane: View {
 /// carries rather than through `onKeyPress(.delete)`, which was measured never
 /// to fire for the Delete key here.
 public enum SearchFieldKey {
-    /// What the Delete key sends. `NSDeleteCharacter`, which is the key labelled
-    /// delete on a Mac keyboard rather than forward delete.
-    private static let backspace = "\u{7F}"
-
-    public static func dropsHeldSource(
-        characters: String, query: String, hasSource: Bool
-    ) -> Bool {
-        characters == backspace && query.isEmpty && hasSource
+    /// Whether Delete drops the source the search is held to: only when
+    /// nothing is typed, so with words in the field it edits the words.
+    public static func dropsHeldSource(query: String, hasSource: Bool) -> Bool {
+        query.isEmpty && hasSource
     }
 }
 

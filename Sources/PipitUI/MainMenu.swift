@@ -15,8 +15,12 @@ import AppKit
 enum MainMenu {
     /// Builds the menu and hands it to `NSApp`.
     ///
-    /// `target` owns the items that open Pipit's own windows.
-    static func install(target: AnyObject, showAbout: Selector, showSettings: Selector, reportProblem: Selector) {
+    /// `target` owns the items that open Pipit's own windows and the two
+    /// searches of the meetings window.
+    static func install(
+        target: AnyObject, showAbout: Selector, showSettings: Selector, reportProblem: Selector,
+        findInTranscript: Selector, searchMeetings: Selector
+    ) {
         let bar = NSMenu()
         bar.addItem(
             submenu(
@@ -45,6 +49,14 @@ enum MainMenu {
                     item("Copy", #selector(NSText.copy(_:)), "c"),
                     item("Paste", #selector(NSText.paste(_:)), "v"),
                     item("Select All", #selector(NSText.selectAll(_:)), "a"),
+                    .separator(),
+                    submenu(
+                        NSMenu(title: "Find"),
+                        [
+                            item("Find in Transcript", findInTranscript, "f", target: target),
+                            item("Search Meetings", searchMeetings, "f", [.command, .option], target: target),
+                        ]
+                    ),
                 ]
             )
         )
@@ -67,29 +79,27 @@ enum MainMenu {
 
     private static func submenu(_ menu: NSMenu, _ items: [NSMenuItem]) -> NSMenuItem {
         items.forEach(menu.addItem)
-        let holder = NSMenuItem()
+        let holder = NSMenuItem(title: menu.title, action: nil, keyEquivalent: "")
         holder.submenu = menu
         return holder
     }
 
     /// An item sent to `target`, or down the responder chain when there is none.
     private static func item(
-        _ title: String, _ action: Selector, _ key: String = "", target: AnyObject? = nil
+        _ title: String, _ action: Selector, _ key: String = "",
+        _ modifiers: NSEvent.ModifierFlags = .command, target: AnyObject? = nil
     ) -> NSMenuItem {
         let item = NSMenuItem(title: title, action: action, keyEquivalent: key)
+        item.keyEquivalentModifierMask = modifiers
         item.target = target
         return item
     }
 
     private static func redo() -> NSMenuItem {
-        let item = item("Redo", Selector(("redo:")), "z")
-        item.keyEquivalentModifierMask = [.command, .shift]
-        return item
+        item("Redo", Selector(("redo:")), "z", [.command, .shift])
     }
 
     private static func hideOthers() -> NSMenuItem {
-        let item = item("Hide Others", #selector(NSApplication.hideOtherApplications(_:)), "h")
-        item.keyEquivalentModifierMask = [.command, .option]
-        return item
+        item("Hide Others", #selector(NSApplication.hideOtherApplications(_:)), "h", [.command, .option])
     }
 }

@@ -456,20 +456,21 @@ private struct TurnTimeButton: View {
 struct TranscriptNavigatorBar: View {
     let detail: MeetingReviewModel
     @State private var query = ""
-    @FocusState private var fieldFocused: Bool
 
     var body: some View {
         HStack(spacing: 6) {
             if detail.isSearching {
                 HStack(spacing: 5) {
                     Image(systemName: "magnifyingglass").font(.caption).foregroundStyle(.secondary)
-                    TextField("Find in transcript", text: $query)
-                        .textFieldStyle(.plain)
-                        .font(.callout)
-                        .frame(width: 170)
-                        .focused($fieldFocused)
-                        .onSubmit { detail.stepNavigation(forward: !shiftHeld) }
-                        .onChange(of: query) { _, text in detail.search(text) }
+                    FocusableTextField(
+                        placeholder: "Find in transcript", text: $query,
+                        wantsFocus: Binding(
+                            get: { detail.findFieldWantsFocus }, set: { detail.findFieldWantsFocus = $0 }),
+                        font: .preferredFont(forTextStyle: .callout),
+                        onSubmit: { shift in detail.stepNavigation(forward: !shift) }
+                    )
+                    .frame(width: 170)
+                    .onChange(of: query) { _, text in detail.search(text) }
                 }
                 .padding(.horizontal, 8)
                 .frame(height: 24)
@@ -517,13 +518,5 @@ struct TranscriptNavigatorBar: View {
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 9))
         .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(.separator))
         .shadow(color: .black.opacity(0.25), radius: 8, y: 4)
-        .onAppear {
-            if detail.isSearching { fieldFocused = true }
-        }
-        .onChange(of: detail.isSearching) { _, searching in
-            if searching { fieldFocused = true }
-        }
     }
-
-    private var shiftHeld: Bool { NSEvent.modifierFlags.contains(.shift) }
 }
