@@ -617,5 +617,12 @@ export const DISCORD_PANEL_SECTION = 'section[aria-label="User status and settin
 /// that section, because a Disconnect button elsewhere, such as one unlinking
 /// an account in Settings, is not a call.
 export function discordInCall(doc) {
-  return doc.querySelector(`${DISCORD_PANEL_SECTION} button[aria-label="Disconnect"]`) !== null;
+  return doc.querySelector(`${DISCORD_PANEL_SECTION} button[aria-label="Disconnect"]`) !== null
+    || doc.querySelector(DISCORD_PANEL_STATUS) !== null;
 }
+
+/// The voice panel's connection status, found by the class names Discord
+/// builds the panel with (a prefix and a build suffix) rather than by its
+/// English labels, so a call is found with Discord set to any language. The
+/// status exists only while you are connected, and sits in the same section.
+export const DISCORD_PANEL_STATUS = 'section[class*="panels_"] [class*="rtcConnectionStatus"]';
