@@ -181,6 +181,16 @@ const MEET_TILE_GLUED_CHROME = ['Presentation'];
 const MEET_TILE_CONTROL_LINE = [
   /^Pin .+ to your main screen$/i,
   /^Unpin .+ from your main screen$/i,
+  // Tile button labels rendered on their own line above the name, each of
+  // which arrived as somebody's whole name on a Meet call between 25 November
+  // and 9 December 2026. `meetTileName` also skips whatever text the tile's
+  // own buttons and tooltips carry, which covers labels nobody has seen yet;
+  // these stay as a backstop for where Meet renders a label outside one.
+  /^Mute this participant's microphone$/i,
+  /^Reframe$/i,
+  /^Zoom in$/i,
+  /^Zoom out$/i,
+  /^Others might still see your full video\.?$/i,
 ];
 // Material icon ligatures render as their own text inside the row, glued onto
 // the name with no separator. Matched as whole known tokens rather than by
@@ -281,11 +291,25 @@ function meetLineName(raw) {
 /// before the grid tile has one, and `rosterFromTiles` merges them, so dropping
 /// panel rows would lose names rather than fix them.
 ///
+/// `controlTexts` is the text of the buttons and tooltips inside the tile, read
+/// separately. A line that is one of them is skipped. The lists above only know
+/// labels already seen, and Meet keeps adding tile buttons whose labels render
+/// on a line of their own above the name: `Reframe`, `Zoom in`, and `Mute this
+/// participant's microphone` each became somebody's name that way.
+///
 /// Undefined rather than a placeholder where nothing survives the cut. An
 /// unnamed sensor key renders through the fallback and waits for a person; a
 /// wrong one does not ask to be corrected.
-export function meetTileName(raw) {
+export function meetTileName(raw, controlTexts) {
+  const controlLines = new Set();
+  for (const text of controlTexts || []) {
+    for (const line of String(text ?? '').split('\n')) {
+      const trimmed = line.trim();
+      if (trimmed) controlLines.add(trimmed);
+    }
+  }
   for (const line of String(raw ?? '').split('\n')) {
+    if (controlLines.has(line.trim())) continue;
     const name = meetLineName(line);
     if (name) return name;
   }

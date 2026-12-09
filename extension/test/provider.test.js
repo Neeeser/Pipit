@@ -378,6 +378,42 @@ test('a control built around the name is not a name', () => {
   assert.equal(meetTileName('Pinar Aksoy'), 'Pinar Aksoy');
 });
 
+test("a tile button's label above the name is not a name", () => {
+  // Measured on Meet calls between 25 November and 9 December 2026: each of
+  // these arrived as a participant's whole name, and the app then put one of
+  // them on a remote voice. The tile renders its buttons' text on lines above
+  // the name.
+  assert.equal(
+    meetTileName("Mute this participant's microphone\nBryn Callister"),
+    'Bryn Callister'
+  );
+  assert.equal(meetTileName('Reframe\nBryn Callister'), 'Bryn Callister');
+  assert.equal(meetTileName('Zoom in\nBryn Callister'), 'Bryn Callister');
+  assert.equal(
+    meetTileName('Others might still see your full video.\nBryn Callister'),
+    'Bryn Callister'
+  );
+  assert.equal(meetTileName("Mute this participant's microphone"), undefined);
+});
+
+test("text of the tile's own controls is never the name", () => {
+  // A label Meet adds next month is not on any list. The tile's buttons and
+  // tooltips are read separately, and a line that is one of them is skipped.
+  assert.equal(
+    meetTileName('Spotlight this tile\nBryn Callister', ['Spotlight this tile']),
+    'Bryn Callister'
+  );
+  assert.equal(meetTileName('Spotlight this tile', ['  Spotlight this tile ']), undefined);
+  // A control's text spread over lines is skipped line by line.
+  assert.equal(
+    meetTileName('Adjust\nframing\nBryn Callister', ['Adjust\nframing']),
+    'Bryn Callister'
+  );
+  // Without the controls the reading is unchanged.
+  assert.equal(meetTileName('Bryn Callister', []), 'Bryn Callister');
+  assert.equal(meetTileName('Bryn Callister', undefined), 'Bryn Callister');
+});
+
 test('a ligature glued to the name is cut off it', () => {
   // Both measured on recordings on disk.
   assert.equal(

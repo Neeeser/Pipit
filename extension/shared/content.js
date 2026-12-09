@@ -47,6 +47,24 @@ function readDocuments() {
 // keep it.
 const meetNames = new Map();
 
+// The text of the buttons and tooltips inside a Meet tile, which
+// `meetTileName` skips. Meet renders tile buttons' labels as lines above the
+// name. A control as big as the whole tile is left out: if Meet ever makes the
+// row itself clickable, its text is the name too.
+// Read only while the tile has no cached name, so the innerText cost stays
+// once per participant.
+function meetControlTexts(tile) {
+  const whole = (tile.innerText || '').trim();
+  const texts = [];
+  for (const control of tile.querySelectorAll(
+    'button,[role="button"],[role="tooltip"],[role="menuitem"]'
+  )) {
+    const text = (control.innerText || '').trim();
+    if (text && text !== whole) texts.push(text);
+  }
+  return texts;
+}
+
 function readMeetTiles() {
   // Meet marks the local user's own tile, and finding it matters more than it
   // looks. The remote track is a mixdown of everyone else, so a turn saying the
@@ -65,7 +83,7 @@ function readMeetTiles() {
     // the rest of the call.
     let name = meetNames.get(id);
     if (!name) {
-      name = meetTileName(node.innerText);
+      name = meetTileName(node.innerText, meetControlTexts(node));
       if (name) meetNames.set(id, name);
     }
     // The meter element, by the name Meet currently gives it. When that
