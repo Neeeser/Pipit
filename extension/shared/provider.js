@@ -564,6 +564,19 @@ export function teamsParticipantID(name) {
   return `teams-name:${String(name).toLowerCase()}`;
 }
 
+// Teams' join screen and lobby show the microphone and camera controls.
+const DEVICE_CONTROL_PATTERN = /camera|microphone|\bmic\b|mute/;
+
+/// Whether a Teams page shows the join screen's or lobby's device controls.
+/// Teams runs its whole app at /v2/ and joins a calendar meeting without
+/// putting a number in the address, so there the address cannot say the page
+/// is for one meeting. A chat or calendar page can show a join button or the
+/// words "please wait", but not the device controls.
+function teamsDeviceScreen(href, controls) {
+  return providerForURL(href) === 'teams'
+    && controls.some((control) => DEVICE_CONTROL_PATTERN.test(labelFor(control)));
+}
+
 /// Builds the message the native host relays to Pipit.
 export function buildState({
   href, title, controls, pageText, tabId, now, participants, people, activeSpeaker, inCall, muted,
@@ -582,7 +595,9 @@ export function buildState({
   if (inCall === true) state = 'in_call';
   else if (inCall === false) state = 'browsing';
   else state = stateFromControls(controls, pageText);
-  if ((state === 'prejoin' || state === 'waiting') && !meetingId) state = 'browsing';
+  if ((state === 'prejoin' || state === 'waiting') && !meetingId && !teamsDeviceScreen(href, controls)) {
+    state = 'browsing';
+  }
   return {
     type: 'state',
     provider: providerForURL(href),

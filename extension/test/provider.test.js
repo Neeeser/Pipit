@@ -946,3 +946,34 @@ test('a site reader\'s own mute reading wins over the controls', () => {
   });
   assert.equal(state.muted, true);
 });
+
+test('Teams\' join screen and lobby hold at addresses that carry no meeting number', () => {
+  const join = { ariaLabel: 'Join now', text: 'Join now' };
+  const devices = [{ ariaLabel: 'Camera is off' }, { ariaLabel: 'Mute mic' }];
+  for (const href of [
+    'https://teams.microsoft.com/v2/',
+    'https://teams.live.com/v2/',
+    'https://teams.microsoft.com/l/meetup-join/19%3ameeting_abc%40thread.v2/0',
+    'https://teams.live.com/meet/93383808163391',
+  ]) {
+    const prejoin = buildState({ href, title: 'Microsoft Teams', controls: [join, ...devices], pageText: '', tabId: 1, now: 1 });
+    assert.equal(prejoin.state, 'prejoin', href);
+    const lobby = buildState({
+      href, title: 'Microsoft Teams', controls: devices, pageText: 'Someone in the meeting will let you in soon. Please wait',
+      tabId: 1, now: 1,
+    });
+    assert.equal(lobby.state, 'waiting', href);
+  }
+});
+
+test('a Teams chat or calendar page with a join button is not a meeting', () => {
+  const chat = buildState({
+    href: 'https://teams.microsoft.com/v2/',
+    title: 'Chat | Microsoft Teams',
+    controls: [{ ariaLabel: 'Join now', text: 'Join now' }, { ariaLabel: 'New message' }],
+    pageText: 'Please wait',
+    tabId: 1,
+    now: 1,
+  });
+  assert.equal(chat.state, 'browsing');
+});
