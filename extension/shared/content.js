@@ -215,11 +215,25 @@ function flaggedSpeaker(tiles) {
 // document and reports no people, so it can be detected before anyone writes
 // a reader for its roster.
 const DEFAULT_READER = { documents: () => [document], tiles: () => [] };
+// `inCall`, where present, finds the site's own leave control instead of
+// relying on the capped scan of every control. `pageText: false` marks a site
+// with no waiting room, whose text the state never reads: reading it forces a
+// layout on a page that may stay open all day.
 const SITE_READERS = {
   meet: { documents: () => [document], tiles: readMeetTiles },
   zoom: { documents: readDocuments, tiles: readZoomTiles },
   teams: { documents: () => [document], tiles: readTeamsTiles, speaker: flaggedSpeaker },
-  slack: { documents: () => [document], tiles: readSlackTiles, speaker: flaggedSpeaker },
+  slack: {
+    documents: () => [document],
+    tiles: readSlackTiles,
+    speaker: flaggedSpeaker,
+    // The huddle bar's leave button, in the huddle window and along the
+    // bottom of the main window, and the conversation header's.
+    inCall: () => !!document.querySelector(
+      '[data-qa="huddle_toolbar__leave_button"],[data-qa="huddle_channel_header_button__leave_button"]',
+    ),
+    pageText: false,
+  },
 };
 
 function readTiles(reader) {
@@ -230,6 +244,17 @@ function readTiles(reader) {
     return reader.tiles();
   } catch {
     return [];
+  }
+}
+
+// Whether the site's reader found its own leave control. Undefined where it
+// has no such reader or it threw, which leaves the decision to the controls.
+function readInCall(reader) {
+  if (!reader.inCall) return undefined;
+  try {
+    return reader.inCall();
+  } catch {
+    return undefined;
   }
 }
 
@@ -248,11 +273,12 @@ function tick() {
     href: location.href,
     title: document.title,
     controls: controlsFromDocuments(documents),
-    pageText: pageTextFromDocuments(documents),
+    pageText: reader.pageText === false ? '' : pageTextFromDocuments(documents),
     tabId: null,
     now,
     people: tiles,
     activeSpeaker: reader.speaker ? reader.speaker(tiles) : speaking.update(tiles, now),
+    inCall: readInCall(reader),
   });
   if (!shouldSend(previous, snapshot, lastSentAt, snapshot.sentAt)) return;
   previous = snapshot;
@@ -265,7 +291,19 @@ function tick() {
 }
 
 setInterval(tick, POLL_MS);
-new MutationObserver(() => tick()).observe(document.documentElement, {
+// A page change ticks sooner than the poll, but at most once per window: a
+// chat or a video page changes its DOM many times a second, and each tick
+// scans its controls.
+const OBSERVED_TICK_MS = 250;
+let observedTickPending = false;
+new MutationObserver(() => {
+  if (observedTickPending) return;
+  observedTickPending = true;
+  setTimeout(() => {
+    observedTickPending = false;
+    tick();
+  }, OBSERVED_TICK_MS);
+}).observe(document.documentElement, {
   subtree: true,
   childList: true,
   attributes: true,

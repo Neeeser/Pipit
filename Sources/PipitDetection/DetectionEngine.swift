@@ -121,6 +121,9 @@ public final class DetectionEngine: @unchecked Sendable {
     /// Each window detector's last state, so a change is logged once.
     private var lastWindowStates: [MeetingProvider: MeetingWindowDetector.State] = [:]
     private var browserDetectors: [BrowserKind: BrowserMeetingDetector] = [:]
+    /// Each browser tab's last reported provider and state, by browser and
+    /// tab, so a change is logged once.
+    private var lastTabStates: [String: String] = [:]
     private var genericDetector = GenericCallDetector()
     private var timer: DispatchSourceTimer?
     /// When the timer fires and what each tick does. Used only on `queue`.
@@ -401,6 +404,7 @@ public final class DetectionEngine: @unchecked Sendable {
             }
             browserDetectors[hello.browser]?.sensorConnected(at: now)
         case .event(let event):
+            noteTabState(event)
             browserDetectors[event.browser]?.receive(event, at: now)
         case .tabClosed(let browser, let tabID):
             // Tab identifiers are per browser, and another tab in the same browser
@@ -425,6 +429,23 @@ public final class DetectionEngine: @unchecked Sendable {
             detector.sensorDisconnected(at: now)
             browserDetectors[browser] = detector
         }
+    }
+
+    /// Logs a tab's state when it changes, so a call the add-on missed, or a
+    /// tab that won over another, can be traced afterwards. Identifiers,
+    /// states and counts only: no titles, addresses or names. The caller holds
+    /// the lock.
+    private func noteTabState(_ event: BrowserMeetingEvent) {
+        let key = "\(event.browser.rawValue):\(event.tabID.map(String.init) ?? "-")"
+        let state = "\(event.provider.rawValue):\(event.state.rawValue)"
+        guard lastTabStates[key] != state else { return }
+        lastTabStates[key] = state
+        Log.detection.notice(
+            """
+            browser tab \(key, privacy: .public) provider=\(event.provider.rawValue, privacy: .public) \
+            state=\(event.state.rawValue, privacy: .public) people=\(event.people?.count ?? 0, privacy: .public)
+            """
+        )
     }
 
     /// Records an add-on going away, if it was there. The caller holds the

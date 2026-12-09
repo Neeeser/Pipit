@@ -205,10 +205,12 @@ public enum BrowserWindowTitle {
     /// left is a meeting code or the bare product name, neither of which is a
     /// name anybody chose. A title from a provider with no rules here comes
     /// back as it went in.
-    public static func meetingName(_ rawTitle: String) -> String? {
+    public static func meetingName(_ rawTitle: String, provider: MeetingProvider? = nil) -> String? {
         let trimmed = rawTitle.trimmingCharacters(in: .whitespaces)
         guard !trimmed.isEmpty else { return nil }
-        if let slackTitle = slackTitle(trimmed) {
+        // Slack's rules are for Slack's tabs: a Meet named after a project
+        // whose name ends in "- Slack" is still a Meet.
+        if provider == .slack, let slackTitle = slackTitle(trimmed) {
             return SlackWindowTitle.parse(slackTitle).flatMap { $0.isHuddlePreview ? nil : $0.conversation }
         }
         guard let parsed = parse(trimmed) else { return trimmed }
@@ -452,9 +454,22 @@ public struct BrowserMeetingDetector: Sendable {
         // carry the ID the extension reads from the address, so a name is what
         // separates two Zoom calls.
         if let code = event.meetingID, let rememberedCode = remembered.meetingID { return code == rememberedCode }
-        guard let name = event.title.flatMap(BrowserWindowTitle.meetingName), let rememberedName = remembered.title
+        guard let name = event.title.flatMap({ BrowserWindowTitle.meetingName($0, provider: event.provider) }),
+            let rememberedName = remembered.title
         else { return true }
         return name == rememberedName
+    }
+
+    /// A Slack huddle is often reported first by Slack's main window, titled
+    /// after whichever conversation is open there, which is not the huddle:
+    /// joining a direct-message huddle from a notification while #general is
+    /// open reports "general". Only the huddle's own window lists the people
+    /// in it, so its name stands only once that window has reported, as the
+    /// desktop huddle detector waits for a roster. Until then it is
+    /// provisional and the huddle window's name replaces it.
+    static func titleOrigin(for event: BrowserMeetingEvent) -> ProviderTitleOrigin {
+        guard event.provider == .slack else { return .provider }
+        return event.people?.isEmpty == false ? .provider : .provisional
     }
 
     private func evidenceFromSensor(
@@ -478,8 +493,9 @@ public struct BrowserMeetingDetector: Sendable {
             source: .browserSensor,
             meetingID: meetingID,
             url: event.url,
-            title: event.title.flatMap(BrowserWindowTitle.meetingName)
+            title: event.title.flatMap { BrowserWindowTitle.meetingName($0, provider: event.provider) }
                 ?? (parsed?.provider == event.provider ? parsed?.title : nil),
+            titleOrigin: Self.titleOrigin(for: event),
             muted: event.muted,
             otherAudibleTabs: event.otherAudibleTabs,
             browser: browser,

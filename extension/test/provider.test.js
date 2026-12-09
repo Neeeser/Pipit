@@ -680,3 +680,16 @@ test('Slack tiles that are not a person are skipped', () => {
   );
   assert.equal(slackParticipantFromTile('message-list_U0SYNTH0001', null), null);
 });
+
+test('a site reader that finds the call itself overrides the control scan', () => {
+  // The scan keeps the first 200 controls, and a busy Slack or Discord page
+  // can push the leave control past them; a reader that finds its own leave
+  // control says so directly.
+  const base = {
+    href: 'https://app.slack.com/client/T0SYNTH01/D0SYNTH01', title: 'x', controls: [], pageText: '',
+    tabId: null, now: 1,
+  };
+  assert.equal(buildState({ ...base, inCall: true }).state, 'in_call');
+  assert.equal(buildState({ ...base, inCall: false }).state, 'browsing');
+  assert.equal(buildState({ ...base, controls: [{ ariaLabel: 'Leave huddle' }] }).state, 'in_call');
+});

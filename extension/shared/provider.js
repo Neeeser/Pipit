@@ -504,14 +504,16 @@ export function teamsParticipantID(name) {
 
 /// Builds the message the native host relays to Pipit.
 export function buildState({
-  href, title, controls, pageText, tabId, now, participants, people, activeSpeaker,
+  href, title, controls, pageText, tabId, now, participants, people, activeSpeaker, inCall,
 }) {
   const roster = people && people.length ? rosterFromTiles(people) : null;
   const meetingId = (meetingIdForURL(href) || '').slice(0, 64) || null;
   // The script runs on every page of a provider's site, and Zoom's Workplace
   // home shows a join control on every visit. A prejoin or a waiting room is
   // a page for one meeting, and that meeting is in the address.
-  let state = stateFromControls(controls, pageText);
+  // A site reader that finds the call itself says so directly, so a leave
+  // control past the control scan's cap cannot end a recording mid-call.
+  let state = inCall === true ? 'in_call' : stateFromControls(controls, pageText);
   if ((state === 'prejoin' || state === 'waiting') && !meetingId) state = 'browsing';
   return {
     type: 'state',
