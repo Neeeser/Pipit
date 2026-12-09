@@ -554,6 +554,24 @@ export function buildState({
   };
 }
 
+/// The call's Leave button on FaceTime on the web. It is a `ui-button` whose
+/// id names it in any language; the page has one per place the control is
+/// drawn, all starting this way.
+const FACETIME_LEAVE = '[role="button"][id^="callcontrols-leave-button"]';
+const FACETIME_WAITING = /waiting to be let in/i;
+
+/// Whether a FaceTime web page is in the call. The guest's Leave button
+/// appears as they ask to join, while an alert toast says they are waiting,
+/// so the page counts as joined only once that line is gone. The toast has
+/// nothing but its text to tell it from other alerts, so the waiting check
+/// reads English; in another language the waiting screen reads as a call. Two lookups and
+/// no text read of the page, since the add-on reads it several times a second.
+export function faceTimeInCall(doc) {
+  if (!doc.querySelector(FACETIME_LEAVE)) return false;
+  return ![...doc.querySelectorAll('[role="alert"]')]
+    .some((toast) => FACETIME_WAITING.test(toast.textContent || ''));
+}
+
 /// Holds back a page's first reading of being in a call until it has held for
 /// `settleMs`. Meet shows its Leave call button a moment before the line that
 /// says the guest is still waiting, and Pipit starts recording on the first

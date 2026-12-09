@@ -20,6 +20,7 @@ import {
   discordInCall,
   createSpeakingTracker,
   createCallSettler,
+  faceTimeInCall,
   meetTileName,
   controlsFromDocuments,
   pageTextFromDocuments,
@@ -807,4 +808,23 @@ test('a call reported by a page that just changed waits until it holds', () => {
   assert.equal(settler.settle(inCall, inCall, 21_500), inCall);
   assert.equal(settler.settle(inCall, waiting, 22_000), waiting);
   assert.equal(settler.settle(null, { state: 'browsing' }, 23_000).state, 'browsing');
+});
+
+// FaceTime on the web: its Leave button is a `ui-button` with a role and an
+// id, and the waiting line is an alert toast.
+function faceTimePage({ leave, toasts = [] }) {
+  return {
+    querySelector: (selector) => (selector.includes('callcontrols-leave-button') && leave ? {} : null),
+    querySelectorAll: (selector) => (selector === '[role="alert"]' ? toasts.map((text) => ({ textContent: text })) : []),
+  };
+}
+
+test('FaceTime on the web is in a call once let in, from its Leave button', () => {
+  assert.equal(faceTimeInCall(faceTimePage({ leave: true })), true);
+  // Other toasts in a call do not hold it back.
+  assert.equal(faceTimeInCall(faceTimePage({ leave: true, toasts: ['A Guest joined'] })), true);
+  // The guest waiting to be let in already has the Leave button.
+  assert.equal(faceTimeInCall(faceTimePage({ leave: true, toasts: ['Waiting to be let in…'] })), false);
+  // The name screen and the join screen have no Leave button.
+  assert.equal(faceTimeInCall(faceTimePage({ leave: false })), false);
 });

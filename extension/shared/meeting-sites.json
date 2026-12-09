@@ -23,5 +23,10 @@
     "provider": "discord",
     "matches": ["https://discord.com/*"],
     "meetingIdPatterns": []
+  },
+  {
+    "provider": "facetime",
+    "matches": ["https://facetime.apple.com/*"],
+    "meetingIdPatterns": []
   }
 ]

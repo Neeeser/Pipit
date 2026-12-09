@@ -11,6 +11,7 @@
 /* global zoomParticipantFromLabel, createSpeakingTracker, createCallSettler */
 /* global teamsParticipantFromLabel, teamsParticipantID, slackParticipantFromTile */
 /* global discordPersonFromLabel, discordUserIDFromAvatar, discordChannelIDFromHref, discordInCall */
+/* global faceTimeInCall */
 /* global DISCORD_PANEL_SECTION, DISCORD_PANEL_STATUS */
 
 const api = globalThis.browser ?? globalThis.chrome;
@@ -319,6 +320,15 @@ const SITE_READERS = {
     speaker: flaggedSpeaker,
     title: () => discordVoicePanelLink()?.textContent.trim() || null,
     inCall: () => discordInCall(document),
+    pageText: false,
+  },
+  // FaceTime on the web, for a guest joining from a link. Its Leave button is
+  // there while the guest still waits to be let in, so the generic leave words
+  // would read the waiting screen as a call; its own reader decides.
+  facetime: {
+    documents: () => [document],
+    tiles: () => [],
+    inCall: () => faceTimeInCall(document),
     pageText: false,
   },
 };

@@ -21,7 +21,8 @@ public enum SourceMark {
     /// browser and has no application at all, and drawing the browser's icon
     /// would put a Firefox mark on a row that means Meet.
     public nonisolated static func bundleIdentifier(for source: MeetingSource) -> String? {
-        source.app?.desktopBundleIdentifiers.first
+        guard source != .faceTime else { return nil }
+        return source.app?.desktopBundleIdentifiers.first
     }
 
     /// The application's mark, plate removed, or nil where this Mac does not
