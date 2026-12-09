@@ -604,13 +604,26 @@ public struct SessionController: Sendable {
             }
             .max { lhs, rhs in
                 if lhs.confidence != rhs.confidence { return lhs.confidence < rhs.confidence }
-                // People stay connected to a Discord voice channel for hours,
-                // so a meeting that starts in another app while one is open is
-                // the one to record, whichever source reported each.
-                if (lhs.provider == .discord) != (rhs.provider == .discord) { return lhs.provider == .discord }
+                if Self.tier(lhs.provider) != Self.tier(rhs.provider) {
+                    return Self.tier(lhs.provider) < Self.tier(rhs.provider)
+                }
                 if lhs.sourceRank != rhs.sourceRank { return lhs.sourceRank < rhs.sourceRank }
                 return lhs.provider.rawValue < rhs.provider.rawValue
             }
+    }
+
+    /// Which of two calls of equal confidence to record, before the source
+    /// decides. People stay connected to a Discord voice channel for hours, so
+    /// a meeting that starts in a recognised app while one is open is the one
+    /// to record. An app Pipit does not recognise holding the microphone (a
+    /// noise filter, a virtual device, a game's voice chat) is not a reason to
+    /// end a Discord call and ask about a "Call" instead.
+    static func tier(_ provider: MeetingProvider) -> Int {
+        switch provider {
+        case .unknown: 0
+        case .discord: 1
+        default: 2
+        }
     }
 
     private mutating func absorbEvidence(_ best: ProviderEvidence) -> [SessionAction] {

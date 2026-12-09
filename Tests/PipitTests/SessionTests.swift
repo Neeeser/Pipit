@@ -960,3 +960,33 @@ struct DiscordYieldsTests {
         #expect(controller.snapshot.provider == .zoom)
     }
 }
+
+@Suite("Discord ranks above an unrecognised call")
+struct DiscordAboveUnknownTests {
+    /// An app Pipit does not recognise holding the microphone past the generic
+    /// dwell (a noise filter, a virtual device, a game's voice chat) is not a
+    /// reason to end a Discord call and ask about a "Call" instead.
+    @Test("a Discord call keeps recording when an unrecognised app holds the microphone")
+    func discordBeatsUnknown() {
+        var controller = SessionController()
+        let wall = Date(timeIntervalSince1970: 1_787_070_000)
+        let discord = ProviderEvidence(
+            provider: .discord, confidence: .confirmed, source: .browserSensor, title: "General / Northwind",
+            browser: .chrome, applicationBundleID: "com.google.Chrome", audioBundlePrefixes: ["com.google.Chrome"]
+        )
+        let other = ProviderEvidence(
+            provider: .unknown, confidence: .confirmed, source: .native,
+            applicationBundleID: "com.example.voice", audioBundlePrefixes: ["com.example.voice"]
+        )
+        _ = controller.update(evidence: [discord, other], now: 100, wallClock: wall)
+        #expect(controller.snapshot.provider == .discord)
+
+        var desktop = SessionController()
+        let app = ProviderEvidence(
+            provider: .discord, confidence: .confirmed, source: .native,
+            applicationBundleID: "com.hnc.Discord", audioBundlePrefixes: ["com.hnc.Discord"]
+        )
+        _ = desktop.update(evidence: [other, app], now: 100, wallClock: wall)
+        #expect(desktop.snapshot.provider == .discord)
+    }
+}

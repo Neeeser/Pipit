@@ -409,6 +409,7 @@ public final class DetectionEngine: @unchecked Sendable {
         case .tabClosed(let browser, let tabID):
             // Tab identifiers are per browser, and another tab in the same browser
             // may still be in a call, so only this one entry is dropped.
+            lastTabStates["\(browser.rawValue):\(tabID)"] = nil
             browserDetectors[browser]?.closeTab(tabID, at: now)
         case .goodbye(let browser):
             // One browser's host exiting says nothing about another's.

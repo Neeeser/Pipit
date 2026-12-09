@@ -296,10 +296,12 @@ const SITE_READERS = {
     tiles: readSlackTiles,
     speaker: flaggedSpeaker,
     // The huddle bar's leave button, in the huddle window and along the
-    // bottom of the main window, and the conversation header's.
-    inCall: () => !!document.querySelector(
+    // bottom of the main window, and the conversation header's. Not finding
+    // one is not final: these selectors have not been seen in every Slack
+    // view, so the controls still decide then.
+    inCall: () => (document.querySelector(
       '[data-qa="huddle_toolbar__leave_button"],[data-qa="huddle_channel_header_button__leave_button"]',
-    ),
+    ) ? true : undefined),
     pageText: false,
   },
   // Named by the voice panel's channel and server rather than the tab, whose
@@ -325,8 +327,9 @@ function readTiles(reader) {
   }
 }
 
-// Whether the site's reader found its own leave control. Undefined where it
-// has no such reader or it threw, which leaves the decision to the controls.
+// Whether the site's reader found its own leave control: true, false where it
+// is sure there is no call, and undefined where it has no such reader, cannot
+// tell, or threw, which leaves the decision to the controls.
 function readInCall(reader) {
   if (!reader.inCall) return undefined;
   try {

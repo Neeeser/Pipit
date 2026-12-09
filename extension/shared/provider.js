@@ -518,8 +518,14 @@ export function buildState({
   // home shows a join control on every visit. A prejoin or a waiting room is
   // a page for one meeting, and that meeting is in the address.
   // A site reader that finds the call itself says so directly, so a leave
-  // control past the control scan's cap cannot end a recording mid-call.
-  let state = inCall === true ? 'in_call' : stateFromControls(controls, pageText);
+  // control past the control scan's cap cannot end a recording mid-call. One
+  // that is sure there is none is final too: the generic leave words match
+  // anywhere in a button's text, such as a bot's "Hang up" button in a chat.
+  // A reader that cannot tell returns undefined and leaves it to the controls.
+  let state;
+  if (inCall === true) state = 'in_call';
+  else if (inCall === false) state = 'browsing';
+  else state = stateFromControls(controls, pageText);
   if ((state === 'prejoin' || state === 'waiting') && !meetingId) state = 'browsing';
   return {
     type: 'state',

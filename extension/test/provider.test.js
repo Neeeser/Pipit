@@ -695,6 +695,11 @@ test('a site reader that finds the call itself overrides the control scan', () =
   assert.equal(buildState({ ...base, inCall: true }).state, 'in_call');
   assert.equal(buildState({ ...base, inCall: false }).state, 'browsing');
   assert.equal(buildState({ ...base, controls: [{ ariaLabel: 'Leave huddle' }] }).state, 'in_call');
+  // A reader that is sure there is no call is final: a bot's "Hang up" button
+  // in a Discord message is not a call.
+  assert.equal(buildState({ ...base, inCall: false, controls: [{ text: 'Hang up' }] }).state, 'browsing');
+  // A reader that cannot tell leaves it to the controls.
+  assert.equal(buildState({ ...base, inCall: undefined, controls: [{ text: 'Hang up' }] }).state, 'in_call');
 });
 
 test('a Disconnect control is no call on another site', () => {
