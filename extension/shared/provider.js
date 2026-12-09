@@ -11,12 +11,14 @@ export { providerForURL, meetingIdForURL };
 // A control is described by the text a screen reader would announce for it.
 const LEAVE_PATTERN = /leave call|end call|leave meeting|hang up|leave the meeting|leave huddle/;
 // Zoom's web client labels its leave button with the bare word, in both the
-// accessible label and the text. Its waiting room shows the same button, so
-// this one counts only when the attendee's waiting text is absent. That check
-// is narrower than WAITING_PATTERN: a host in a call sees "Waiting Room" in
-// the participants panel, and that must not end their recording.
+// accessible label and the text.
 const BARE_LEAVE_PATTERN = /^leave( leave)?$/;
-const ATTENDEE_WAITING_PATTERN = /waiting for the host|asking to be let in|host will let you in/;
+// A guest waiting to be let in can already see a leave control: Zoom's bare
+// Leave, and Meet's Leave call on its waiting screen. So a leave control counts
+// only when the attendee's waiting text is absent. That check is narrower than
+// WAITING_PATTERN: a host in a call sees "Waiting Room" or "guest waiting",
+// and that must not end their recording.
+const ATTENDEE_WAITING_PATTERN = /waiting for the host|asking to be let in|host will let you in|host brings you into the call/;
 const JOIN_PATTERN = /join now|ask to join|join meeting|join audio|switch here/;
 const WAITING_PATTERN = /waiting for the host|asking to be let in|please wait|waiting room/;
 const MUTE_ON_PATTERN = /turn on microphone|unmute/;
@@ -68,9 +70,8 @@ export function labelFor(control) {
 /// prejoin, join and leave produced no observable system change at all.
 export function stateFromControls(controls, pageText = '') {
   const labels = controls.map(labelFor);
-  if (labels.some((label) => LEAVE_PATTERN.test(label))) return 'in_call';
   const text = pageText.toLowerCase().slice(0, 4000);
-  if (labels.some((label) => BARE_LEAVE_PATTERN.test(label))) {
+  if (labels.some((label) => LEAVE_PATTERN.test(label) || BARE_LEAVE_PATTERN.test(label))) {
     return ATTENDEE_WAITING_PATTERN.test(text) ? 'waiting' : 'in_call';
   }
   if (WAITING_PATTERN.test(text)) return 'waiting';
