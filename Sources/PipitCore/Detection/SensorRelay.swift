@@ -58,7 +58,8 @@ public enum SensorRelay {
                     participants: raw["participants"] as? [String],
                     people: people(from: raw["people"]),
                     activeSpeaker: raw["activeSpeaker"] as? String,
-                    otherAudibleTabs: raw["otherAudibleTabs"] as? Int
+                    otherAudibleTabs: raw["otherAudibleTabs"] as? Int,
+                    leftCall: raw["leftCall"] as? Bool
                 ))
         default:
             return nil

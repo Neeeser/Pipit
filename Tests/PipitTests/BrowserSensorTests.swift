@@ -58,6 +58,23 @@ struct BrowserSensorTests {
         #expect(SensorRelay.message(from: nonsense, browser: .safari, hostVersion: "0.1.9") == nil)
     }
 
+    @Test("a page's own left screen arrives as a left call, and an unload does not")
+    func aLeftScreenArrivesAsALeftCall() async throws {
+        func event(_ extra: [String: Any]) -> BrowserMeetingEvent? {
+            var raw: [String: Any] = [
+                "type": "state", "provider": "meet", "state": "ended", "sentAt": 1_000_000.0,
+                "meetingId": "abc-defg-hij", "tabId": 7,
+            ]
+            raw.merge(extra) { $1 }
+            guard case .event(let event) = SensorRelay.message(from: raw, browser: .chrome, hostVersion: "0.1.9")
+            else { return nil }
+            return event
+        }
+        #expect(event(["leftCall": true])?.leftCall == true)
+        #expect(event(["leftCall": false])?.leftCall == false)
+        #expect(event([:])?.leftCall == nil)
+    }
+
     @Test("Safari's meeting audio is matched in WebKit's processes")
     func safariSMeetingAudioIsMatchedInWebKitSProcesses() async throws {
         // Safari itself never holds the microphone; WebKit's GPU process does.

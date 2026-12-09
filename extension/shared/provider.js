@@ -23,7 +23,10 @@ const ATTENDEE_WAITING_PATTERN = /waiting for the host|asking to be let in|host 
 // mention waiting do not hold the call back.
 const WAITING_SCREEN_LINE = /^\s*(please wait until a meeting host brings you into the call|asking to be let in)\W*$/m;
 const JOIN_PATTERN = /join now|ask to join|join meeting|join audio|switch here/;
-const WAITING_PATTERN = /waiting for the host|asking to be let in|please wait|waiting room/;
+const WAITING_PATTERN = /waiting for the host|asking to be let in|please wait|waiting room|let them know you.re here/;
+// The screen after leaving a call, which keeps the meeting's title: Meet's
+// "You left the meeting" offers to rejoin.
+const REJOIN_PATTERN = /^(rejoin\s*)+$/;
 const MUTE_ON_PATTERN = /turn on microphone|unmute/;
 const MUTE_OFF_PATTERN = /turn off microphone|^mute/;
 
@@ -80,6 +83,7 @@ export function stateFromControls(controls, pageText = '') {
   if (labels.some((label) => BARE_LEAVE_PATTERN.test(label))) {
     return ATTENDEE_WAITING_PATTERN.test(text) ? 'waiting' : 'in_call';
   }
+  if (labels.some((label) => REJOIN_PATTERN.test(label))) return 'ended';
   if (WAITING_PATTERN.test(text)) return 'waiting';
   if (labels.some((label) => JOIN_PATTERN.test(label))) return 'prejoin';
   return 'browsing';
@@ -541,6 +545,9 @@ export function buildState({
     meetingId,
     url: scrubURL(href),
     title: title ? String(title).slice(0, 200) : null,
+    // Set only by the page's own screen after a call (stateFromControls), not
+    // by a page being unloaded, which also reports ended.
+    leftCall: state === 'ended',
     muted: mutedFromControls(controls),
     participants: participants && participants.length
       ? participants.slice(0, 30).map((name) => String(name).slice(0, 80))

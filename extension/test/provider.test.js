@@ -828,3 +828,37 @@ test('FaceTime on the web is in a call once let in, from its Leave button', () =
   // The name screen and the join screen have no Leave button.
   assert.equal(faceTimeInCall(faceTimePage({ leave: false })), false);
 });
+
+test('Zoom\'s waiting room is waiting in its newer wording too', () => {
+  assert.equal(
+    stateFromControls([{ ariaLabel: 'Exit', text: 'Exit' }], 'Host has joined. We’ve let them know you’re here.'),
+    'waiting',
+  );
+  assert.equal(stateFromControls([], 'Host has joined. We\'ve let them know you\'re here.'), 'waiting');
+});
+
+test('Meet\'s screen after leaving a call reports the call as ended', () => {
+  // The page keeps the meeting's title, so without this the window-title
+  // fallback took the page for a live call when another tab opened the
+  // microphone.
+  const left = [{ ariaLabel: null, text: 'Rejoin' }, { ariaLabel: null, text: 'Return to home screen' }];
+  assert.equal(stateFromControls(left, 'You left the meeting'), 'ended');
+  // A call with a Rejoin control somewhere is still the call.
+  assert.equal(stateFromControls([...left, leaveControl], ''), 'in_call');
+});
+
+test('only the page\'s own left screen marks the call as left', () => {
+  const left = [{ ariaLabel: 'Rejoin', text: 'Rejoin' }, { text: 'Return to home screen' }];
+  assert.equal(stateFromControls(left, ''), 'ended');
+  assert.equal(stateFromControls([{ ariaLabel: 'Rejoin', tooltip: 'Rejoin', text: 'Rejoin' }], ''), 'ended');
+  const state = buildState({
+    href: 'https://meet.google.com/abc-defg-hij', title: 'Meet - abc-defg-hij', controls: left,
+    pageText: '', tabId: null, now: 1,
+  });
+  assert.equal(state.leftCall, true);
+  const inCall = buildState({
+    href: 'https://meet.google.com/abc-defg-hij', title: 'Meet - abc-defg-hij', controls: [leaveControl],
+    pageText: '', tabId: null, now: 1,
+  });
+  assert.equal(inCall.leftCall, false);
+});
