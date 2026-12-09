@@ -109,6 +109,9 @@ public final class MeetingsWindowModel {
     /// detail pane, as the People window does.
     public var selection: Set<String> = []
     public var tab = MeetingDetailTab.transcript
+    /// Counts Option-Command-F presses, so each one puts the keys back in the
+    /// sidebar's search field wherever they had gone.
+    public private(set) var searchFieldFocusRequests = 0
     public var receipt: MeetingReceipt?
     /// Which of the two lists the sidebar is showing.
     public var mode = MeetingsListMode.timeline
@@ -509,6 +512,12 @@ public final class MeetingsWindowModel {
     /// frame instead of after the transcript has been decoded and laid out.
     /// Measured on a three-hour meeting, that was most of a second with nothing
     /// on screen changing.
+    /// Puts the keys in the sidebar's search field, showing the sidebar if it
+    /// is hidden.
+    public func focusSearchField() {
+        searchFieldFocusRequests += 1
+    }
+
     public func select(
         _ id: String, extending: Bool, throughRange: Bool = false, openingLater: Bool = false
     ) {

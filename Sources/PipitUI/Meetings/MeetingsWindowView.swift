@@ -57,6 +57,24 @@ public struct MeetingsWindowView: View {
         // The search field, not the meeting's title, takes the keys when the
         // window opens: typing should find a meeting rather than rename one.
         .defaultFocus($searchFocused, true)
+        .onChange(of: model.searchFieldFocusRequests) {
+            guard sidebar == .detailOnly else {
+                searchFocused = true
+                return
+            }
+            // Asked for in the same update that brings the sidebar back, focus
+            // was dropped: the field was not in the window yet.
+            sidebar = .all
+            Task { @MainActor in searchFocused = true }
+        }
+        // The find field takes the keys through AppKit, which SwiftUI does not
+        // see, so the search field still read as focused and the next
+        // Option-Command-F set it to what it already was, moving nothing.
+        // Only on a press: opening a meeting changes the count too, and must
+        // leave the keys in the search field.
+        .onChange(of: model.detail?.findFieldFocusRequests) { old, new in
+            if (new ?? 0) > (old ?? 0) { searchFocused = false }
+        }
         .frame(minWidth: 900, minHeight: 560)
         .task {
             // Set as well as defaulted: without a key window the split view

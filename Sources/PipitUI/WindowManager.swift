@@ -474,20 +474,24 @@ public final class WindowManager {
         }
     }
 
-    /// Command-F on the Transcript tab searches the transcript, and Space on
-    /// any tab plays and pauses the recording.
+    /// Command-F on the Transcript tab searches the transcript,
+    /// Option-Command-F goes to the sidebar's search, and Space on any tab
+    /// plays and pauses the recording.
     ///
-    /// A key monitor rather than a hidden button with a key equivalent: the
+    /// A key monitor rather than the Edit menu's key equivalents alone: the
     /// sidebar's search field is the window's first responder, and it took
     /// the keystroke as typing before any equivalent was consulted. With no
-    /// meeting open, or on another tab, the key falls through to the sidebar
+    /// meeting open, or on another tab, Command-F falls through to the sidebar
     /// as before.
     private func installFindShortcut(for window: NSWindow) {
         findMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self, weak window] event in
-            guard let self, let window, window.isKeyWindow,
-                let model = meetingsModel, let detail = model.detail
-            else { return event }
+            guard let self, let window, window.isKeyWindow, let model = meetingsModel else { return event }
             let modifiers = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+            if modifiers == [.command, .option], event.charactersIgnoringModifiers == "f" {
+                searchMeetings()
+                return nil
+            }
+            guard let detail = model.detail else { return event }
             if Self.isPlayPause(event, modifiers: modifiers, in: window), detail.playback.hasAudio {
                 detail.playback.toggle()
                 return nil
@@ -500,7 +504,7 @@ public final class WindowManager {
             }
             guard model.tab == .transcript else { return event }
             if modifiers == .command, event.charactersIgnoringModifiers == "f" {
-                detail.beginSearch()
+                findInTranscript()
                 return nil
             }
             // Escape closes the strip wherever focus is. The strip's own
@@ -1046,5 +1050,31 @@ extension NSWindow {
         alphaValue = 0
         ignoresMouseEvents = true
         animationBehavior = .none
+    }
+}
+
+// MARK: - the meetings window's two searches
+
+extension WindowManager {
+    /// Whether Edit > Find > Find in Transcript has a transcript to search:
+    /// the meetings window is in front with a meeting open on that tab.
+    var canFindInTranscript: Bool {
+        guard meetingsWindow?.isKeyWindow == true, let model = meetingsModel else { return false }
+        return model.detail != nil && model.tab == .transcript
+    }
+
+    /// Whether Edit > Find > Search Meetings has a search field to go to.
+    var canSearchMeetings: Bool { meetingsWindow?.isKeyWindow == true && meetingsModel != nil }
+
+    /// Opens the find strip over the open transcript (Command-F).
+    func findInTranscript() {
+        guard canFindInTranscript else { return }
+        meetingsModel?.detail?.beginSearch()
+    }
+
+    /// Puts the keys in the sidebar's search field (Option-Command-F).
+    func searchMeetings() {
+        guard canSearchMeetings else { return }
+        meetingsModel?.focusSearchField()
     }
 }

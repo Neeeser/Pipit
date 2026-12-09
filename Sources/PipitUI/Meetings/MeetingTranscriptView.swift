@@ -456,20 +456,19 @@ private struct TurnTimeButton: View {
 struct TranscriptNavigatorBar: View {
     let detail: MeetingReviewModel
     @State private var query = ""
-    @FocusState private var fieldFocused: Bool
 
     var body: some View {
         HStack(spacing: 6) {
             if detail.isSearching {
                 HStack(spacing: 5) {
                     Image(systemName: "magnifyingglass").font(.caption).foregroundStyle(.secondary)
-                    TextField("Find in transcript", text: $query)
-                        .textFieldStyle(.plain)
-                        .font(.callout)
-                        .frame(width: 170)
-                        .focused($fieldFocused)
-                        .onSubmit { detail.stepNavigation(forward: !shiftHeld) }
-                        .onChange(of: query) { _, text in detail.search(text) }
+                    TranscriptFindField(
+                        placeholder: "Find in transcript", text: $query,
+                        focusRequest: detail.findFieldFocusRequests,
+                        onSubmit: { backward in detail.stepNavigation(forward: !backward) }
+                    )
+                    .frame(width: 170)
+                    .onChange(of: query) { _, text in detail.search(text) }
                 }
                 .padding(.horizontal, 8)
                 .frame(height: 24)
@@ -517,13 +516,90 @@ struct TranscriptNavigatorBar: View {
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 9))
         .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(.separator))
         .shadow(color: .black.opacity(0.25), radius: 8, y: 4)
-        .onAppear {
-            if detail.isSearching { fieldFocused = true }
+    }
+}
+
+/// The find strip's text field, an AppKit field so it can take the keys itself.
+///
+/// The SwiftUI field asked for focus through `@FocusState`, and the request
+/// was dropped: Command-F opened the strip while typing went on into the
+/// sidebar's search field. Each new `focusRequest` makes this field the
+/// window's first responder directly, once it is in the window.
+struct TranscriptFindField: NSViewRepresentable {
+    let placeholder: String
+    @Binding var text: String
+    /// Changes on every Command-F, including one pressed while the strip is
+    /// already up and the keys are somewhere else.
+    let focusRequest: Int
+    /// Called on Return, with whether Shift was held to step backward.
+    let onSubmit: (_ backward: Bool) -> Void
+
+    func makeNSView(context: Context) -> Field {
+        let field = Field()
+        field.placeholderString = placeholder
+        field.isBordered = false
+        field.drawsBackground = false
+        field.focusRingType = .none
+        field.font = .preferredFont(forTextStyle: .callout)
+        field.lineBreakMode = .byTruncatingTail
+        field.cell?.isScrollable = true
+        field.delegate = context.coordinator
+        return field
+    }
+
+    func updateNSView(_ field: Field, context: Context) {
+        context.coordinator.parent = self
+        if field.stringValue != text { field.stringValue = text }
+        guard context.coordinator.focusedRequest != focusRequest else { return }
+        context.coordinator.focusedRequest = focusRequest
+        // After this update, so SwiftUI is not mid-change when the first
+        // responder moves.
+        DispatchQueue.main.async { [weak field] in field?.takeFocus() }
+    }
+
+    /// The text field itself.
+    final class Field: NSTextField {
+        private var wantsFocus = false
+
+        /// Makes this field the window's first responder, with its text
+        /// selected so typing replaces the last search. Asked before it is in
+        /// a window, as it is when the strip first opens, it waits for one.
+        func takeFocus() {
+            wantsFocus = true
+            takeFocusIfInWindow()
         }
-        .onChange(of: detail.isSearching) { _, searching in
-            if searching { fieldFocused = true }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            takeFocusIfInWindow()
+        }
+
+        private func takeFocusIfInWindow() {
+            guard wantsFocus, let window else { return }
+            wantsFocus = false
+            window.makeFirstResponder(self)
+            currentEditor()?.selectAll(nil)
         }
     }
 
-    private var shiftHeld: Bool { NSEvent.modifierFlags.contains(.shift) }
+    func makeCoordinator() -> Coordinator { Coordinator(parent: self) }
+
+    @MainActor
+    final class Coordinator: NSObject, NSTextFieldDelegate {
+        var parent: TranscriptFindField
+        var focusedRequest: Int?
+
+        init(parent: TranscriptFindField) { self.parent = parent }
+
+        func controlTextDidChange(_ notification: Notification) {
+            guard let field = notification.object as? NSTextField else { return }
+            parent.text = field.stringValue
+        }
+
+        func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+            guard selector == #selector(NSResponder.insertNewline(_:)) else { return false }
+            parent.onSubmit(NSEvent.modifierFlags.contains(.shift))
+            return true
+        }
+    }
 }

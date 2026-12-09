@@ -352,6 +352,101 @@ struct MeetingsWindowRenderTests {
         #expect(editor?.string != "Beta check-in", "the title field holds the keys")
     }
 
+    /// Command-F opened the find strip, but typing went on into the sidebar's
+    /// search field: the strip asked SwiftUI for focus and the request was
+    /// dropped.
+    @Test("finding in the transcript gives the keys to the find field, not the sidebar's search")
+    func findTakesTheKeys() async throws {
+        let root = try TestPaths.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        NSApplication.shared.setActivationPolicy(.prohibited)
+        let built = try WindowRender.makeArchive(root: root)
+        let model = MeetingsWindowModel(runtime: built.runtime)
+        await model.reload()
+        let window = WindowManager.makeMeetingsWindow(
+            content: MeetingsWindowView(model: model), autosaveName: "PipitRenderTest")
+        WindowRender.orderInOutOfSight(window)
+        defer { window.close() }
+        window.contentView?.layoutSubtreeIfNeeded()
+        try await Task.sleep(for: .milliseconds(200))
+        // Selected after the window is up, the order the app opens it in.
+        model.select(built.open, extending: false)
+        try await Task.sleep(for: .milliseconds(400))
+        let detail = try #require(model.detail)
+        #expect(
+            Self.focusedPlaceholder(in: window) == "Search", "opening a meeting took the keys from the search field")
+
+        detail.beginSearch()
+        try await Task.sleep(for: .milliseconds(400))
+
+        #expect(Self.focusedPlaceholder(in: window) == "Find in transcript")
+
+        // A second press, with the strip already up and the keys elsewhere,
+        // takes them back too.
+        window.makeFirstResponder(nil)
+        detail.beginSearch()
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(Self.focusedPlaceholder(in: window) == "Find in transcript")
+    }
+
+    /// The first Command-F after launch opened the strip with the keys still
+    /// in the sidebar: the field was asked to take them before SwiftUI had put
+    /// it in the window, gave up, and did not try again once it was there.
+    @Test("the find field takes the keys once it is in a window, when it was asked before")
+    func findFieldWaitsForItsWindow() throws {
+        NSApplication.shared.setActivationPolicy(.prohibited)
+        let field = TranscriptFindField.Field()
+        field.placeholderString = "Find in transcript"
+        field.takeFocus()
+
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 200, height: 40), styleMask: [.titled], backing: .buffered,
+            defer: false)
+        window.isReleasedWhenClosed = false
+        WindowRender.orderInOutOfSight(window)
+        defer { window.close() }
+        window.contentView?.addSubview(field)
+
+        #expect(Self.focusedPlaceholder(in: window) == "Find in transcript")
+    }
+
+    /// Command-F belongs to the transcript, so the sidebar's search needs a
+    /// key of its own: Option-Command-F, as in Mail. It takes the keys back
+    /// from the find field, and brings a hidden sidebar back to do it.
+    @Test("searching meetings gives the keys to the sidebar's search, even from the find field or a hidden sidebar")
+    func searchMeetingsTakesTheKeys() async throws {
+        let root = try TestPaths.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        NSApplication.shared.setActivationPolicy(.prohibited)
+        let built = try WindowRender.makeArchive(root: root)
+        for sidebar in [NavigationSplitViewVisibility.all, .detailOnly] {
+            let model = MeetingsWindowModel(runtime: built.runtime)
+            await model.reload()
+            model.select(built.open, extending: false)
+            let window = WindowManager.makeMeetingsWindow(
+                content: MeetingsWindowView(model: model, sidebar: sidebar), autosaveName: "PipitRenderTest")
+            WindowRender.orderInOutOfSight(window)
+            defer { window.close() }
+            window.contentView?.layoutSubtreeIfNeeded()
+            try await Task.sleep(for: .milliseconds(400))
+            let detail = try #require(model.detail)
+            detail.beginSearch()
+            try await Task.sleep(for: .milliseconds(300))
+            #expect(Self.focusedPlaceholder(in: window) == "Find in transcript")
+
+            model.focusSearchField()
+            try await Task.sleep(for: .milliseconds(600))
+
+            #expect(Self.focusedPlaceholder(in: window) == "Search", "sidebar \(sidebar)")
+        }
+    }
+
+    /// The placeholder of the text field being typed into, if one is.
+    private static func focusedPlaceholder(in window: NSWindow) -> String? {
+        let editor = window.firstResponder as? NSTextView
+        return (editor?.delegate as? NSTextField)?.placeholderString
+    }
+
     /// The player bar's fill once reached under the floating sidebar and
     /// showed in the gap below it and beside it, so the sidebar looked laid
     /// on top of the bar. The gap should be the page colour all the way down.
