@@ -32,7 +32,7 @@ public enum PermissionKind: String, Sendable, CaseIterable, Identifiable {
         case .screenRecording:
             "Reads window titles to tell which meeting is on screen."
         case .accessibility:
-            "Reads app windows to see when a huddle is on screen."
+            "Reads meeting app windows to see when you join a call and who is in it."
         case .calendar:
             "Matches a recording to the event on your calendar, which gives it the title and attendees."
         case .notifications:

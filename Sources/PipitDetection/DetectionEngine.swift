@@ -104,10 +104,13 @@ public final class DetectionEngine: @unchecked Sendable {
     private let lock = NSLock()
 
     private let slackReader: SlackAccessibilityReader
+    private let zoomReader = ZoomAccessibilityReader()
     private let windowReader = WindowTitleReader()
     private let audioObserver = AudioProcessObserver()
 
     private var slackDetector = SlackHuddleDetector()
+    private var zoomDetector = ZoomMeetingDetector()
+    private var lastZoomState = ZoomMeetingDetector.State.idle
     private var browserDetectors: [BrowserKind: BrowserMeetingDetector] = [:]
     private var genericDetector = GenericCallDetector()
     private var timer: DispatchSourceTimer?
@@ -156,6 +159,7 @@ public final class DetectionEngine: @unchecked Sendable {
     /// happening; that stays with the evidence above.
     private func reading(
         slack: SlackAccessibilityObservation,
+        zoom: ZoomMeetingObservation,
         browsers: [BrowserKind: BrowserMeetingDetector],
         at now: Double
     ) -> SensorReading? {
@@ -174,6 +178,20 @@ public final class DetectionEngine: @unchecked Sendable {
                 // Slack's tile identifier carries `self_`, which is structural
                 // rather than inferred from anything the interface renders.
                 selfIsAuthoritative: true
+            )
+        }
+        if zoom.isInMeeting, !zoom.tiles.isEmpty {
+            // Zoom marks nobody as you and shows no speaker, so the reading is
+            // names and mute states. Processing finds you by name and by the
+            // microphone.
+            return SensorReading(
+                source: "zoom-desktop-ax",
+                provider: .zoom,
+                at: now,
+                participants: zoom.tiles.map {
+                    SensorParticipant(id: $0.participantID, displayName: $0.displayName, isSelf: false)
+                },
+                unmutedIDs: Set(zoom.tiles.filter { $0.isMuted == false }.map(\.participantID))
             )
         }
         for kind in [BrowserKind.firefox, .chrome, .safari] {
@@ -433,6 +451,54 @@ public final class DetectionEngine: @unchecked Sendable {
         }
     }
 
+    /// Feeds the Zoom detector one poll and returns its evidence. Called with
+    /// the lock held.
+    private func zoomEvidence(
+        _ observation: ZoomMeetingObservation, audioStates: [ApplicationAudioState], at now: Double
+    ) -> ProviderEvidence? {
+        let prefixes = MeetingApp.zoom.desktopAudioBundlePrefixes
+        zoomDetector.update(
+            observation: observation,
+            zoomHoldsMicrophone: audioObserver.holdsMicrophone(bundlePrefixes: prefixes, in: audioStates),
+            zoomProducesOutput: audioObserver.producesOutput(bundlePrefixes: prefixes, in: audioStates),
+            at: now
+        )
+        if zoomDetector.state != lastZoomState {
+            lastZoomState = zoomDetector.state
+            Log.detection.notice(
+                """
+                zoom detector \(self.zoomDetector.state.rawValue, privacy: .public) \
+                window=\(observation.hasMeetingWindow, privacy: .public) \
+                inMeeting=\(observation.isInMeeting, privacy: .public) \
+                tiles=\(observation.tiles.count, privacy: .public) \
+                byAudio=\(self.zoomDetector.joinedByAudio, privacy: .public) \
+                accessibilityUnavailable=\(observation.accessibilityUnavailable, privacy: .public)
+                """
+            )
+        }
+        // The join preview is a candidate to the detector but not to the
+        // session: arming capture there would open the microphone while the
+        // person is only looking at the preview. The waiting room, where Zoom
+        // already holds the microphone, arms.
+        let confidence: MeetingConfidence =
+            switch zoomDetector.state {
+            case .joined, .leaving: .confirmed
+            case .candidate: zoomDetector.isWaiting ? .candidate : .none
+            case .idle: .none
+            }
+        guard confidence > .none else { return nil }
+        return ProviderEvidence(
+            provider: .zoom,
+            confidence: confidence,
+            // Joined on audio, the window said nothing, and diagnostics should
+            // say so.
+            source: zoomDetector.joinedByAudio ? .native : .accessibility,
+            title: zoomDetector.topic,
+            applicationBundleID: MeetingApp.zoom.desktopBundleIdentifiers[0],
+            audioBundlePrefixes: prefixes
+        )
+    }
+
     private func poll(at now: Double, audioStates: [ApplicationAudioState]) {
         // A window title on its own is never a meeting: every native path
         // needs the microphone too. So a quiet poll with the microphone free
@@ -454,6 +520,7 @@ public final class DetectionEngine: @unchecked Sendable {
         let slackObservation = slackReader.read(
             huddleMayBeRunning: slackHoldsMic || slackDetectorActive
         )
+        let zoomObservation = zoomReader.read()
         // Stamped after the walk, because the tiles describe the call as of
         // when the read finished. Stamping with the poll's start put every turn
         // boundary early by however long the walk took, and inflated the
@@ -491,6 +558,9 @@ public final class DetectionEngine: @unchecked Sendable {
                     audioBundlePrefixes: configuration.slackAudioPrefixes
                 ))
         }
+
+        // Zoom
+        if let zoom = zoomEvidence(zoomObservation, audioStates: audioStates, at: now) { evidence.append(zoom) }
 
         // Browsers
         if let contact = lastSafariContact, now - contact > Self.safariSilenceLimit {
@@ -553,6 +623,11 @@ public final class DetectionEngine: @unchecked Sendable {
             evidence.append(contentsOf: genericDetector.currentEvidence())
         }
 
+        // Never record holds for every detector, not only the generic one
+        // whose prompt fills the list.
+        let neverRecord = genericDetector.configuration.neverRecord
+        evidence.removeAll { $0.isNeverRecorded(neverRecord: neverRecord) }
+
         let snapshot = DetectionSnapshot(
             evidence: evidence,
             slackState: slackDetector.state,
@@ -560,7 +635,9 @@ public final class DetectionEngine: @unchecked Sendable {
             hasAccessibility: AccessibilityBridge.isTrusted,
             hasWindowTitles: readsTitles
                 ? !titles.isEmpty || windowReader.hasTitleAccess : lastSnapshot.hasWindowTitles,
-            roster: reading(slack: slackObservation, browsers: browserDetectors, at: observedAt),
+            roster: reading(
+                slack: slackObservation, zoom: zoomObservation, browsers: browserDetectors, at: observedAt
+            ),
             sensorHello: hellos[.firefox],
             browserSensors: browserDetectors.mapValues(\.sensor.connection),
             sensorHellos: hellos

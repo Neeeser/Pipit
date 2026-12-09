@@ -135,8 +135,8 @@ struct ProviderPoliciesTests {
 
 @Suite("GenericCallDetector meeting apps")
 struct GenericCallDetectorMeetingAppTests {
-    /// A meeting app found by the microphone alone, as Zoom will be once its
-    /// desktop prefixes are in its definition.
+    /// A meeting app found by the microphone alone: Zoom's identifiers on a
+    /// definition without a detector of its own.
     private static let zoomDesktop = MeetingApp(
         provider: .zoom, source: .zoom, name: "Zoom", symbolName: "square.grid.2x2.fill", tint: .blue,
         settingsKey: "zoom", desktopBundleIdentifiers: ["us.zoom.xos"],
