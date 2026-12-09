@@ -601,36 +601,78 @@ public struct SessionController: Sendable {
     /// would let an open Zoom tab suppress a real Meet. The ordering is total, so
     /// the choice does not depend on the order detectors happened to report in.
     private func strongest(of evidence: [ProviderEvidence]) -> ProviderEvidence? {
-        evidence
+        let candidates =
+            evidence
             .filter { $0.confidence > .none }
             .filter { policies.policy(for: $0.provider).autoStart != .never }
             .filter { candidate in
                 !suppressed.contains { Self.matches($0, candidate) && Self.holds($0, against: candidate) }
             }
-            .max { lhs, rhs in
-                if lhs.confidence != rhs.confidence { return lhs.confidence < rhs.confidence }
-                // Between a Discord call and one Pipit does not recognise, the
-                // one that started later is the call the person just picked up:
-                // a phone call taken while a Discord channel stays open, or a
-                // Discord call joined while a noise filter holds the microphone.
-                if Set([lhs.provider, rhs.provider]) == [.discord, .unknown] {
-                    let lhsFirst = sightings[Self.callKey(lhs)]?.first ?? 0
-                    let rhsFirst = sightings[Self.callKey(rhs)]?.first ?? 0
-                    if lhsFirst != rhsFirst { return lhsFirst < rhsFirst }
-                }
-                if Self.tier(lhs.provider) != Self.tier(rhs.provider) {
-                    return Self.tier(lhs.provider) < Self.tier(rhs.provider)
-                }
-                if lhs.sourceRank != rhs.sourceRank { return lhs.sourceRank < rhs.sourceRank }
-                return lhs.provider.rawValue < rhs.provider.rawValue
-            }
+        let discordStart =
+            candidates
+            .filter { $0.provider == .discord }
+            .compactMap { sightings[Self.callKey($0)]?.first }
+            .min()
+        return candidates.max { lhs, rhs in
+            Self.ranksBelow(lhs, rhs, discordStart: discordStart, sightings: sightings)
+        }
     }
+
+    /// The order calls are chosen in, total so the winner never depends on the
+    /// order detectors reported in: confidence, then recognised apps above
+    /// Discord and calls Pipit does not recognise, then among those the call
+    /// the person picked up last, then the provider tier, the source, and the
+    /// names.
+    ///
+    /// The call picked up last: a call Pipit does not recognise that started
+    /// more than `simultaneousSeconds` after the Discord call ranks by when it
+    /// started, above Discord; one that started before it, or with it, ranks
+    /// below. A phone call taken while a Discord channel stays open is
+    /// recorded, and a noise filter that opens the microphone as Discord does,
+    /// or ran all day, does not interrupt the Discord call.
+    static func ranksBelow(
+        _ lhs: ProviderEvidence, _ rhs: ProviderEvidence, discordStart: Double?,
+        sightings: [String: (first: Double, last: Double)]
+    ) -> Bool {
+        if lhs.confidence != rhs.confidence { return lhs.confidence < rhs.confidence }
+        let lhsRecognised = tier(lhs.provider) == 2
+        let rhsRecognised = tier(rhs.provider) == 2
+        if lhsRecognised != rhsRecognised { return rhsRecognised }
+        if !lhsRecognised {
+            let lhsStart = pickedUp(lhs, discordStart: discordStart, sightings: sightings)
+            let rhsStart = pickedUp(rhs, discordStart: discordStart, sightings: sightings)
+            if lhsStart != rhsStart { return lhsStart < rhsStart }
+        }
+        if tier(lhs.provider) != tier(rhs.provider) { return tier(lhs.provider) < tier(rhs.provider) }
+        if lhs.sourceRank != rhs.sourceRank { return lhs.sourceRank < rhs.sourceRank }
+        if lhs.provider.rawValue != rhs.provider.rawValue { return lhs.provider.rawValue < rhs.provider.rawValue }
+        return callKey(lhs) < callKey(rhs)
+    }
+
+    /// When a Discord call, or a call Pipit does not recognise, counts as
+    /// picked up, for `ranksBelow`. Discord's is its first sighting; an
+    /// unrecognised call's is its own only when it started clearly after
+    /// Discord's, and otherwise before any Discord call.
+    private static func pickedUp(
+        _ evidence: ProviderEvidence, discordStart: Double?, sightings: [String: (first: Double, last: Double)]
+    ) -> Double {
+        guard let discordStart else { return 0 }
+        if evidence.provider == .discord { return discordStart }
+        let first = sightings[callKey(evidence)]?.first ?? 0
+        return first > discordStart + simultaneousSeconds ? first : -Double.greatestFiniteMagnitude
+    }
+
+    /// Calls first seen this close together started together. The generic
+    /// detector can take this long to confirm an app holding the microphone,
+    /// and a noise filter opens the real microphone as the browser opens its
+    /// virtual one, a poll or two after the add-on reports Discord.
+    static let simultaneousSeconds: Double = 25
 
     /// Which of two calls of equal confidence to record, before the source
     /// decides. People stay connected to a Discord voice channel for hours, so
     /// a meeting that starts in a recognised app while one is open is the one
-    /// to record. Between Discord and a call Pipit does not recognise, the
-    /// newer one wins first (see `strongest`); this order settles a tie.
+    /// to record. Between Discord and a call Pipit does not recognise, the one
+    /// picked up last wins first (see `ranksBelow`); this order settles a tie.
     static func tier(_ provider: MeetingProvider) -> Int {
         switch provider {
         case .unknown: 0
