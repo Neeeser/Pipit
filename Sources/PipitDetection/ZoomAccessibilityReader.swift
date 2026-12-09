@@ -34,7 +34,11 @@ public struct ZoomAccessibilityReader: Sendable {
             let meeting = windows.first(where: {
                 AccessibilityBridge.string($0, "AXIdentifier") == ZoomMeetingWindow.identifier
             })
-        else { return .noWindow }
+        else {
+            // Zoom's other windows read fine, so it shows something else, such
+            // as its settings, rather than a meeting Pipit cannot read.
+            return ZoomMeetingWindow.observe(windows: windows.map { _ in AccessibilityNode(role: "AXWindow") })
+        }
         var budget = Self.nodeBudget
         let node = copy(meeting, depth: 0, budget: &budget)
         return ZoomMeetingWindow.observe(windows: [node])

@@ -113,6 +113,9 @@ public struct SlackHuddleDetector: Sendable {
     public private(set) var state: State = .idle
     public private(set) var isMuted: Bool?
     public private(set) var consecutiveMisses = 0
+    /// How many huddles this detector has joined. Each join is a new huddle,
+    /// which the session uses to tell back-to-back huddles apart.
+    public private(set) var joinCount = 0
 
     /// The name to file the huddle under.
     ///
@@ -214,6 +217,7 @@ public struct SlackHuddleDetector: Sendable {
         case .idle:
             if observation.hasLeaveHuddleControl {
                 state = .joined
+                joinCount += 1
                 consecutiveMisses = 0
                 missingSince = nil
                 return .joined
@@ -228,6 +232,7 @@ public struct SlackHuddleDetector: Sendable {
         case .candidate:
             if observation.hasLeaveHuddleControl {
                 state = .joined
+                joinCount += 1
                 consecutiveMisses = 0
                 missingSince = nil
                 candidateSince = nil
@@ -247,6 +252,7 @@ public struct SlackHuddleDetector: Sendable {
                 now - since >= configuration.audioOnlyPromotionSeconds
             {
                 state = .joined
+                joinCount += 1
                 consecutiveMisses = 0
                 missingSince = nil
                 candidateSince = nil

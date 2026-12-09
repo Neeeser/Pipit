@@ -66,10 +66,19 @@ public struct MeetingWindowObservation: Sendable, Equatable {
     /// built on a web view do this now and then mid-meeting, so it says
     /// nothing either way.
     public let isUnreadable: Bool
+    /// The window shows a stage before the meeting in so many words: Zoom's
+    /// preview and waiting room have their own toolbar. Audio says nothing
+    /// there, since Zoom runs the microphone and the speaker in both.
+    public let isBeforeMeeting: Bool
+    /// No meeting window was found, but the app's other windows read fine, so
+    /// the app is showing something else, such as its settings, rather than a
+    /// window Pipit cannot read.
+    public let hasOtherReadableWindows: Bool
 
     public init(
         hasMeetingWindow: Bool, isInMeeting: Bool, topic: String? = nil, tiles: [MeetingWindowTile] = [],
-        accessibilityUnavailable: Bool = false, isUnreadable: Bool = false
+        accessibilityUnavailable: Bool = false, isUnreadable: Bool = false, isBeforeMeeting: Bool = false,
+        hasOtherReadableWindows: Bool = false
     ) {
         self.hasMeetingWindow = hasMeetingWindow
         self.isInMeeting = isInMeeting
@@ -77,6 +86,8 @@ public struct MeetingWindowObservation: Sendable, Equatable {
         self.tiles = tiles
         self.accessibilityUnavailable = accessibilityUnavailable
         self.isUnreadable = isUnreadable
+        self.isBeforeMeeting = isBeforeMeeting
+        self.hasOtherReadableWindows = hasOtherReadableWindows
     }
 
     public static let noWindow = MeetingWindowObservation(hasMeetingWindow: false, isInMeeting: false)
@@ -127,14 +138,20 @@ public struct MeetingWindowDetector: Sendable {
         /// until it is dropped. Nil for an app that plays audio before the
         /// meeting: Teams holds the speaker on its join screen.
         public var windowFallbackPromotionSeconds: Double?
+        /// How long the meeting's window may be gone while the app keeps the
+        /// microphone before the meeting is over. Starting or stopping a share
+        /// rebuilds Zoom's window, which ended the meeting after the plain
+        /// grace and started a second one when the window came back.
+        public var windowGapGraceSeconds: Double
 
         public init(
             endGraceSeconds: Double = 2.0, audioOnlyPromotionSeconds: Double = 8,
-            windowFallbackPromotionSeconds: Double? = nil
+            windowFallbackPromotionSeconds: Double? = nil, windowGapGraceSeconds: Double = 15
         ) {
             self.endGraceSeconds = endGraceSeconds
             self.audioOnlyPromotionSeconds = audioOnlyPromotionSeconds
             self.windowFallbackPromotionSeconds = windowFallbackPromotionSeconds
+            self.windowGapGraceSeconds = windowGapGraceSeconds
         }
     }
 
@@ -155,9 +172,14 @@ public struct MeetingWindowDetector: Sendable {
     /// Joined on audio while the window could not say, so a readable stage
     /// before the meeting showing up again undoes it.
     private var joinedWhileBlind = false
+    /// Since when a joined meeting's window has shown a stage before a meeting.
+    private var beforeMeetingSince: Double?
     /// Joined on audio rather than on the window, so the meeting lasts while
     /// the app holds the microphone.
     public private(set) var joinedByAudio = false
+    /// How many meetings this detector has joined. Each join is a new meeting,
+    /// which the session uses to tell back-to-back meetings apart.
+    public private(set) var joinCount = 0
 
     public init(configuration: Configuration = Configuration()) {
         self.configuration = configuration
@@ -192,7 +214,7 @@ public struct MeetingWindowDetector: Sendable {
             if observation.isInMeeting {
                 join()
             } else if holdsMicrophone, let since = audioPromotionStart(blind: blind),
-                let dwell = audioPromotionSeconds(blind: blind), now - since >= dwell
+                let dwell = audioPromotionSeconds(blind: blind, observation: observation), now - since >= dwell
             {
                 join()
                 joinedByAudio = true
@@ -211,6 +233,22 @@ public struct MeetingWindowDetector: Sendable {
             }
 
         case .joined, .leaving:
+            // A stage before a meeting in so many words, after a meeting, is
+            // the next meeting's preview or waiting room: this one is over.
+            // Held for the end grace: being let in rebuilds Zoom's window, and
+            // one poll can still show the waiting room's toolbar.
+            if observation.isBeforeMeeting, !joinedWhileBlind {
+                let since = beforeMeetingSince ?? now
+                beforeMeetingSince = since
+                if now - since >= configuration.endGraceSeconds {
+                    reset()
+                    state = .candidate
+                    topic = observation.topic
+                    isWaiting = holdsMicrophone
+                }
+                return
+            }
+            beforeMeetingSince = nil
             // The window can read again and shows a stage before the meeting:
             // the audio that joined was the join screen's or the lobby's.
             if joinedWhileBlind, !blind, observation.hasMeetingWindow, !observation.isInMeeting {
@@ -235,7 +273,12 @@ public struct MeetingWindowDetector: Sendable {
             let since = unseenSince ?? now
             unseenSince = since
             state = .leaving
-            if now - since >= configuration.endGraceSeconds { reset() }
+            // The window gone while the app keeps the microphone is the window
+            // being rebuilt, not the meeting ending.
+            let grace =
+                holdsMicrophone && !observation.hasMeetingWindow
+                ? configuration.windowGapGraceSeconds : configuration.endGraceSeconds
+            if now - since >= grace { reset() }
         }
     }
 
@@ -252,7 +295,8 @@ public struct MeetingWindowDetector: Sendable {
 
     /// The window cannot say whether the meeting is on.
     private static func isBlind(_ observation: MeetingWindowObservation) -> Bool {
-        observation.accessibilityUnavailable || observation.isUnreadable || !observation.hasMeetingWindow
+        observation.accessibilityUnavailable || observation.isUnreadable
+            || (!observation.hasMeetingWindow && !observation.hasOtherReadableWindows)
     }
 
     /// When two-way audio started counting. Where the window cannot say, from
@@ -269,11 +313,14 @@ public struct MeetingWindowDetector: Sendable {
     /// How long two-way audio has to last before it is the meeting: the short
     /// dwell where the window cannot say, the configured long one where it
     /// reads as a stage before the meeting, and never where none is set.
-    private func audioPromotionSeconds(blind: Bool) -> Double? {
-        blind ? configuration.audioOnlyPromotionSeconds : configuration.windowFallbackPromotionSeconds
+    private func audioPromotionSeconds(blind: Bool, observation: MeetingWindowObservation) -> Double? {
+        if blind { return configuration.audioOnlyPromotionSeconds }
+        if observation.isBeforeMeeting { return nil }
+        return configuration.windowFallbackPromotionSeconds
     }
 
     private mutating func join() {
+        if state != .joined, state != .leaving { joinCount += 1 }
         state = .joined
         isWaiting = false
         unseenSince = nil
@@ -288,5 +335,6 @@ public struct MeetingWindowDetector: Sendable {
         joinedByAudio = false
         joinedWhileBlind = false
         blindSince = nil
+        beforeMeetingSince = nil
     }
 }

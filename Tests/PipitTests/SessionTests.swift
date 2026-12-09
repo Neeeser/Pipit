@@ -820,6 +820,146 @@ struct SessionControllerTests {
     }
 }
 
+@Suite("SessionController back-to-back desktop meetings")
+struct BackToBackMeetingTests {
+    private static func zoomDesktop(join: Int) -> ProviderEvidence {
+        ProviderEvidence(
+            provider: .zoom, confidence: .confirmed, source: .accessibility,
+            applicationBundleID: "us.zoom.xos", audioBundlePrefixes: ["us.zoom.xos"], joinID: join
+        )
+    }
+
+    private static func isFinish(_ action: SessionAction) -> Bool {
+        if case .finishRecording = action { true } else { false }
+    }
+
+    private static func isCommit(_ action: SessionAction) -> Bool {
+        if case .commitRecording = action { true } else { false }
+    }
+
+    /// Zoom's evidence carries no meeting code, so without the join number a
+    /// second meeting started within the reconnect window was taken for the
+    /// first and renamed it.
+    @Test("a second Zoom meeting joined inside the reconnect window is a new recording")
+    func aSecondJoinIsANewMeeting() {
+        var controller = SessionController()
+        let wall = Date(timeIntervalSince1970: 1_787_070_000)
+        _ = controller.update(evidence: [Self.zoomDesktop(join: 1)], now: 100, wallClock: wall)
+        #expect(controller.snapshot.state == .recording)
+        var now = 100.0
+        for _ in 0..<20 {
+            now += 0.5
+            _ = controller.update(evidence: [], now: now, wallClock: wall)
+        }
+        #expect(controller.snapshot.state == .reconnecting)
+        now += 0.5
+        let actions = controller.update(evidence: [Self.zoomDesktop(join: 2)], now: now, wallClock: wall)
+        #expect(actions.contains(where: Self.isFinish))
+        #expect(actions.contains(where: Self.isCommit))
+    }
+
+    /// The next meeting's waiting room is reported while the first is still
+    /// recording; its name belongs to the next meeting.
+    @Test("a waiting room for the next join does not rename the meeting being recorded")
+    func nextJoinDoesNotRename() {
+        var controller = SessionController()
+        let wall = Date(timeIntervalSince1970: 1_787_070_000)
+        var first = Self.zoomDesktop(join: 1)
+        first.title = "Standup"
+        _ = controller.update(evidence: [first], now: 100, wallClock: wall)
+        var next = Self.zoomDesktop(join: 2)
+        next.confidence = .candidate
+        next.title = "Design review"
+        _ = controller.update(evidence: [next], now: 100.5, wallClock: wall)
+        #expect(controller.snapshot.title == "Standup")
+    }
+
+    @Test("the same Zoom join coming back inside the reconnect window resumes the recording")
+    func theSameJoinResumes() {
+        var controller = SessionController()
+        let wall = Date(timeIntervalSince1970: 1_787_070_000)
+        _ = controller.update(evidence: [Self.zoomDesktop(join: 1)], now: 100, wallClock: wall)
+        var now = 100.0
+        for _ in 0..<20 {
+            now += 0.5
+            _ = controller.update(evidence: [], now: now, wallClock: wall)
+        }
+        now += 0.5
+        let actions = controller.update(evidence: [Self.zoomDesktop(join: 1)], now: now, wallClock: wall)
+        #expect(!actions.contains(where: Self.isFinish))
+        #expect(!actions.contains(where: Self.isCommit))
+        #expect(controller.snapshot.state == .recording)
+    }
+}
+
+@Suite("SessionController one missed poll")
+struct OneMissedPollTests {
+    private static let zoom = ProviderEvidence(
+        provider: .zoom, confidence: .confirmed, source: .accessibility,
+        applicationBundleID: "us.zoom.xos", audioBundlePrefixes: ["us.zoom.xos"], joinID: 1
+    )
+    private static let discord = ProviderEvidence(
+        provider: .discord, confidence: .confirmed, source: .native,
+        applicationBundleID: "com.hnc.Discord", audioBundlePrefixes: ["com.hnc.Discord"]
+    )
+
+    private static func isFinish(_ action: SessionAction) -> Bool {
+        if case .finishRecording = action { true } else { false }
+    }
+
+    /// Zoom outranks an open Discord channel. A single poll where Zoom's
+    /// evidence is missing used to hand the recording to Discord at once.
+    @Test("one poll without the recorded meeting's evidence does not hand the recording to another call")
+    func oneMissedPollKeepsTheMeeting() {
+        var controller = SessionController()
+        let wall = Date(timeIntervalSince1970: 1_787_070_000)
+        _ = controller.update(evidence: [Self.zoom, Self.discord], now: 100, wallClock: wall)
+        #expect(controller.snapshot.provider == .zoom)
+        let missed = controller.update(evidence: [Self.discord], now: 100.5, wallClock: wall)
+        #expect(!missed.contains(where: Self.isFinish))
+        let back = controller.update(evidence: [Self.zoom, Self.discord], now: 101, wallClock: wall)
+        #expect(!back.contains(where: Self.isFinish))
+        #expect(controller.snapshot.provider == .zoom)
+        #expect(controller.snapshot.state == .recording)
+    }
+
+    @Test("the recorded meeting gone past the grace lets the other call take over")
+    func goneForGoodHandsOver() {
+        var controller = SessionController()
+        let wall = Date(timeIntervalSince1970: 1_787_070_000)
+        _ = controller.update(evidence: [Self.zoom, Self.discord], now: 100, wallClock: wall)
+        var finished = false
+        var now = 100.0
+        for _ in 0..<20 {
+            now += 0.5
+            if controller.update(evidence: [Self.discord], now: now, wallClock: wall).contains(where: Self.isFinish) {
+                finished = true
+            }
+        }
+        #expect(finished)
+        #expect(controller.snapshot.provider == .discord)
+    }
+}
+
+@Suite("SessionController start notice")
+struct StartNoticeTests {
+    /// A Slack huddle on the web is first reported by Slack's main window,
+    /// named after whichever conversation is open there, and that name is
+    /// provisional until the huddle's own window reports.
+    @Test("the start notice leaves out a name that is only provisional")
+    func provisionalNameIsNotAnnounced() {
+        var controller = SessionController()
+        let huddle = ProviderEvidence(
+            provider: .slack, confidence: .confirmed, source: .browserSensor, title: "general",
+            titleOrigin: .provisional, browser: .chrome, applicationBundleID: "com.google.Chrome",
+            audioBundlePrefixes: ["com.google.Chrome"]
+        )
+        let actions = controller.update(
+            evidence: [huddle], now: 100, wallClock: Date(timeIntervalSince1970: 1_787_070_000))
+        #expect(actions.contains(.notify(.startedRecording(provider: .slack, title: nil))))
+    }
+}
+
 @Suite("ReconnectMatcher")
 struct ReconnectMatcherTests {
     @Test("the same meeting ID resumed quickly merges automatically")

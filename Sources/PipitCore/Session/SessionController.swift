@@ -211,6 +211,8 @@ public struct SessionController: Sendable {
         public var provider: MeetingProvider = .unknown
         public var title: String?
         public var providerMeetingID: String?
+        /// The detector's join number for a desktop meeting with no code.
+        public var joinID: Int?
         public var startedAt: Date?
         public var isProvisional = false
         public var isManual = false
@@ -325,6 +327,7 @@ public struct SessionController: Sendable {
             snapshot.provider = best.provider
             snapshot.title = best.title
             snapshot.providerMeetingID = best.meetingID
+            snapshot.joinID = best.joinID
             armedScope = .bundlePrefixes(best.audioBundlePrefixes)
             actions.append(
                 .armCapture(
@@ -369,6 +372,18 @@ public struct SessionController: Sendable {
                 return []
             }
             if let best, best.confidence == .confirmed, !matchesCurrentMeeting(best) {
+                // Another app's call is the strongest only because this
+                // meeting's evidence is missing: one missed poll is not the
+                // other call taking over, so it waits out the end grace. A call
+                // that outranks this one while it is still there takes over at
+                // once.
+                let currentIsMissing =
+                    best.provider != snapshot.provider
+                    && !allEvidence.contains { $0.provider == snapshot.provider && $0.confidence > .none }
+                if currentIsMissing {
+                    if pendingEnd == nil { pendingEnd = now }
+                    if let pendingEnd, now - pendingEnd < configuration.endGraceSeconds { return [] }
+                }
                 // A different meeting on the same provider is a new meeting, not
                 // a continuation; merging them would produce one directory with
                 // two calls in it.
@@ -385,7 +400,9 @@ public struct SessionController: Sendable {
             // starts the clock, because over-recording is the cheaper failure.
             // The evidence has to come from this meeting's own provider: Slack
             // touching the microphone must not hold a Meet recording open.
-            if let best, best.confidence == .candidate, best.provider == snapshot.provider {
+            if let best, best.confidence == .candidate, best.provider == snapshot.provider,
+                matchesCurrentMeeting(best)
+            {
                 pendingEnd = nil
                 return absorbEvidence(best)
             }
@@ -705,6 +722,7 @@ public struct SessionController: Sendable {
         evidence = best
         if best.title != nil, best.title != snapshot.title { snapshot.title = best.title }
         if let meetingID = best.meetingID { snapshot.providerMeetingID = meetingID }
+        if let joinID = best.joinID { snapshot.joinID = joinID }
         if previous != best { actions.append(.updateEvidence(best)) }
         if let count = best.otherAudibleTabs, count > 0, !announcedOtherTabs, snapshot.state == .recording {
             announcedOtherTabs = true
@@ -757,7 +775,12 @@ public struct SessionController: Sendable {
             askedAbout = (provider: best.provider, application: bundle)
             actions.append(.askToKeepProvisional(bundleIdentifier: bundle, title: best.title))
         } else {
-            actions.append(.notify(.startedRecording(provider: best.provider, title: titles.resolved)))
+            // A provisional name, such as the conversation open in Slack's main
+            // window before the huddle's own window reports, is not announced.
+            let announced =
+                best.titleOrigin == .provisional && titles.providerIsProvisional == true
+                ? nil : titles.resolved
+            actions.append(.notify(.startedRecording(provider: best.provider, title: announced)))
         }
         return actions
     }
@@ -792,6 +815,9 @@ public struct SessionController: Sendable {
 
     private func matchesCurrentMeeting(_ candidate: ProviderEvidence) -> Bool {
         guard candidate.provider == snapshot.provider else { return false }
+        // A desktop app's detector numbers its joins: a different number is a
+        // meeting joined after the last one ended, however soon.
+        if let current = snapshot.joinID, let incoming = candidate.joinID, current != incoming { return false }
         guard let existing = snapshot.providerMeetingID, let incoming = candidate.meetingID else {
             // No identifier either side: same provider inside the reconnect window
             // is treated as the same meeting, which is what a browser restart looks
