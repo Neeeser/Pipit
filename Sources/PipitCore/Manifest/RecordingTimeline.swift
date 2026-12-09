@@ -132,13 +132,10 @@ public struct RecordingTimeline: Sendable, Equatable {
     public let endReason: String?
     public let segments: [RecordedSegment]
     public let restarts: [ManifestEvent.CaptureRestart]
-    /// When each restart happened, on the capture clock.
-    ///
-    /// The restart payload carries no time of its own, and the only question
-    /// worth asking about a restart is where it falls: one before a track's
-    /// audio began cost that track nothing, and one inside the last segment is
-    /// the single gap no segment boundary can reveal.
-    public let restartMoments: [(track: CaptureTrack, hostTime: Double)]
+    /// When the writer padded a hole with as much silence as it is allowed to,
+    /// on the capture clock. The hole may have been longer than the silence, and
+    /// inside the last segment this is the one gap no boundary can reveal.
+    public let cappedFillMoments: [(track: CaptureTrack, hostTime: Double)]
     public let formatChanges: [ManifestEvent.FormatChange]
     public let markers: [(date: Date, label: String)]
     public let preRollFlushes: [ManifestEvent.PreRollFlushed]
@@ -205,20 +202,19 @@ public struct RecordingTimeline: Sendable, Equatable {
     public func firstGapHostTime(track: CaptureTrack, tolerance: Double = 0.5) -> Double? {
         let ordered = segments(track: track)
         var breaks: [Double] = []
-        // A restart inside the last segment is the one gap no boundary can
-        // show: a restart does not force a rotation, so the frames stop and
-        // resume inside the same file with nothing after it to measure.
-        //
-        // Only that restart. Rebinding the tap is ordinary and mostly costs no
-        // audio at all: it happens once before a track's first frame on the
-        // path where a generic call becomes a recognised one, and again
-        // whenever a browser's helper processes come and go. Those are caught
-        // by the boundary check below if they cost anything.
+        // A hole inside the last segment has no boundary after it to show it.
+        // A restart is not one: the writer pads the hole a rebuild leaves
+        // with silence, and on the recordings measured each remote rebuild cost
+        // 50 to 210 ms and was filled on the next packet. Web calls rebuild the
+        // tap in every quiet stretch, so reading restarts as gaps cut a call's
+        // speaker turns off at its first pause. Only a fill that reached its cap
+        // can leave audio out, and where in the segment that hole began is not
+        // recorded, so the segment's first frame is the last moment known to be
+        // in place.
         if let last = ordered.last, let start = last.resolvedFirstFrameHostTime,
-            let restart = restartMoments.filter({ $0.track == track && $0.hostTime > start })
-                .map(\.hostTime).min()
+            cappedFillMoments.contains(where: { $0.track == track && $0.hostTime > start })
         {
-            breaks.append(restart)
+            breaks.append(start)
         }
         for (previous, next) in zip(ordered, ordered.dropFirst()) {
             // A segment whose start was never resolved cannot be compared. It
@@ -456,7 +452,7 @@ public enum ManifestReader {
             meetingID: meetingID, source: source, diagnosticSession: diagnosticSession,
             startedAt: startedAt, endedAt: endedAt,
             endReason: endReason, segments: segments, restarts: restarts,
-            restartMoments: restartMoments,
+            cappedFillMoments: gapFillMoments,
             formatChanges: formatChanges, markers: markers, preRollFlushes: preRolls,
             hasTruncatedTail: result.hasTruncatedTail
         )

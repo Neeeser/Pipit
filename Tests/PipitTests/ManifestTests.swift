@@ -221,13 +221,14 @@ struct ManifestTests {
         )
     }
 
-    @Test("a restart inside the last segment is a gap, an earlier one is not")
-    func aRestartInsideTheLastSegmentIsAGapAnEarlierOneIsNot() async throws {
-        // A restart does not force a rotation, so a sleep and wake in
-        // the last thirty seconds leaves the missing audio inside the
-        // final segment, with nothing after it to measure against. The
-        // restart record is the only evidence there is.
-        func withRestart(at hostTime: Double) -> RecordingTimeline {
+    @Test("a restart the writer filled is not a gap, a fill that hit its cap is")
+    func aRestartTheWriterFilledIsNotAGapAFillThatHitItsCapIs() async throws {
+        // A hole inside the last segment has no boundary after it to show
+        // it. The writer pads every hole a restart leaves with silence, so
+        // the restart itself moves nothing on the timeline. Web calls
+        // restart the tap in every quiet stretch, and reading each restart
+        // as a gap cut the speaker turns off at the first one.
+        func lastSegment(with events: [(host: Double, event: ManifestEvent)]) -> RecordingTimeline {
             let result = Self.timelineLines(segments: [
                 (
                     track: .remote, index: 1, rate: 48_000.0, frames: Int64(48_000 * 30),
@@ -238,33 +239,39 @@ struct ManifestTests {
                     host: 1_030.0
                 ),
             ])
+            let extra = events.map {
+                ManifestLine(hostTime: $0.host, wallClock: Date(timeIntervalSince1970: $0.host), event: $0.event)
+            }
             return ManifestReader.timeline(
                 from: ManifestReadResult(
-                    lines: result.lines + [
-                        ManifestLine(
-                            hostTime: hostTime, wallClock: Date(timeIntervalSince1970: hostTime),
-                            event: .captureRestart(
-                                .init(
-                                    track: .remote, reason: "wake", restartCount: 1
-                                ))
-                        )
-                    ],
-                    hasTruncatedTail: false, unrecognisedLines: 0
+                    lines: result.lines + extra, hasTruncatedTail: false, unrecognisedLines: 0
                 ))
         }
-
-        #expect(withRestart(at: 1_045).firstGapHostTime(track: .remote) == 1_045)
-        // Rebinding the tap is ordinary and usually costs no audio: it
-        // happens before a track's first frame when a generic call
-        // becomes a recognised one, and whenever a browser's helper
-        // processes come and go. Where it does cost audio, the segment
-        // boundary shows it; treating every restart as a gap threw the
-        // record away for most real meetings.
-        #expect(
-            withRestart(at: 1_010).firstGapHostTime(track: .remote) == nil,
-            "an earlier restart the boundaries already cover"
+        let restart = ManifestEvent.captureRestart(
+            .init(track: .remote, reason: "silent_while_producing", restartCount: 1)
         )
-        #expect(withRestart(at: 1_045).firstGapHostTime(track: .mic) == nil, "the other track is unaffected")
+        func filled(_ millis: Int) -> ManifestEvent {
+            .sourceHealth(.init(track: .remote, state: .recovering, detail: "gap filled \(millis) ms"))
+        }
+
+        #expect(
+            lastSegment(with: [(1_045, restart), (1_045.01, filled(75))]).firstGapHostTime(track: .remote) == nil,
+            "the writer filled the hole the restart left"
+        )
+        #expect(
+            lastSegment(with: [(1_045, restart)]).firstGapHostTime(track: .remote) == nil,
+            "a restart that lost less than the writer pads lost nothing measurable"
+        )
+        // A fill at its cap may have covered only part of the hole, and the
+        // manifest does not say where in the segment the hole began.
+        #expect(
+            lastSegment(with: [(1_045, restart), (1_050, filled(5_000))]).firstGapHostTime(track: .remote)
+                == 1_030
+        )
+        #expect(
+            lastSegment(with: [(1_050, filled(5_000))]).firstGapHostTime(track: .mic) == nil,
+            "the other track is unaffected"
+        )
     }
 
     @Test("meeting duration is the longer of the two tracks")

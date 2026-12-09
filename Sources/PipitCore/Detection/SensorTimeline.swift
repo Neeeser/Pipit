@@ -754,11 +754,9 @@ public struct SensorRecorder: Sendable {
     /// the gap's length and name the wrong stretch. The record ends where the
     /// audio first broke off instead.
     ///
-    /// Ending it rather than dropping it matters because the most common break
-    /// is the call itself ending: the call audio goes silent, capture rebinds
-    /// the tap a few seconds before the recording stops, and that restart lands
-    /// in the last segment. Dropping the record there cost those meetings every
-    /// name the client reported.
+    /// Ending it rather than dropping it keeps every name the client reported
+    /// and every turn before the break, which is most of them when the audio
+    /// broke off late in the call.
     public mutating func finish(on timeline: RecordingTimeline) -> RawSensors? {
         // Without an origin the readings cannot be placed, and a timeline at an
         // unknown offset would still overlap clusters and name people wrongly.

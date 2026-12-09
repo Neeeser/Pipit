@@ -689,9 +689,11 @@ struct CaptureEngineHardeningTests {
             plus the 2.5 s the stall cost
             """
         )
-        // Not `firstGapHostTime`: a restart inside the last segment is exactly
-        // what that reports as a break, and one just happened.
         #expect(timeline.restarts.contains { $0.track == .mic })
+        #expect(
+            timeline.firstGapHostTime(track: .mic) == nil,
+            "the silence written for the stall keeps everything after it in place"
+        )
     }
 
     @Test("a rebuild during the reconnect window writes the silence it cost")

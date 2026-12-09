@@ -454,47 +454,44 @@ struct SensorShiftTests {
         #expect(recorder.finish(timelineOriginHostTime: nil) == nil)
     }
 
-    @Test("a restart as the call ends keeps the turns recorded before it")
-    func aRestartAsTheCallEndsKeepsTheTurnsRecordedBeforeIt() async throws {
-        // When a Meet call ends its audio goes silent, and capture rebinds
-        // the tap a few seconds before the recording stops. That restart
-        // lands inside the last segment, and dropping the whole record for
-        // it cost every such meeting its names. Only what came after the
-        // restart can sit at the wrong place on the timeline.
-        let timeline = recordedAudio(remoteStarts: [1_000, 1_030], restarts: [1_055])
+    @Test("a restart in a quiet stretch keeps the turns after it")
+    func aRestartInAQuietStretchKeepsTheTurnsAfterIt() async throws {
+        // Teams and Slack on the web play exact silence while nobody talks,
+        // and capture rebuilds the tap in it, often several times a minute.
+        // The writer pads the few milliseconds each rebuild costs, so the
+        // turns after it are still in place and have to be kept.
+        let timeline = recordedAudio(remoteStarts: [1_000, 1_030], restarts: [1_035, 1_045])
         var recorder = SensorRecorder(anchorMonotonic: 1_000)
         recordSpeaking(&recorder, "A", from: 1_010, through: 1_020)
         recordSpeaking(&recorder, "B", from: 1_040, through: 1_058)
 
         let finished = recorder.finish(on: timeline)
         let raw = try #require(finished)
-        #expect(raw.participants.map(\.id) == ["A", "B"])
         #expect(raw.turns.map(\.participantID) == ["A", "B"])
-        let first = try #require(raw.turns.first)
-        #expect(abs(first.start - 10) <= 0.001 && abs(first.end - 20) <= 0.001)
         let last = try #require(raw.turns.last)
-        #expect(abs(last.start - 40) <= 0.001)
-        #expect(abs(last.end - 55) <= 0.001, "cut at the restart, got \(last.end)")
+        #expect(abs(last.start - 40) <= 0.001 && abs(last.end - 58) <= 0.001, "got \(last.start)-\(last.end)")
     }
 
-    @Test("the cut is placed on the meeting timeline, not on the call audio or the commit")
-    func theCutIsPlacedOnTheMeetingTimeline() async throws {
-        // The microphone usually starts before the call audio, and
-        // detection starts counting after the pre-roll, so the three zeros
-        // differ. The meeting timeline starts at the microphone's first
-        // frame (990): a restart at 1055 is 65 s into the meeting. The
-        // earlier of two restarts is the one that matters.
-        let timeline = recordedAudio(
-            remoteStarts: [1_000, 1_030], micStart: 990, restarts: [1_058, 1_055]
-        )
+    @Test("a hole longer than the writer pads keeps the turns before its segment")
+    func aHoleLongerThanTheWriterPadsKeepsTheTurnsBeforeItsSegment() async throws {
+        // A fill at its cap may have covered only part of the hole, and the
+        // manifest does not say where in the segment it began, so the
+        // segment's first frame is the last moment known to be in place.
+        // The microphone usually starts before the call audio, and detection
+        // starts counting after the pre-roll, so the cut is measured from
+        // the meeting's first frame (990): the segment at 1030 is 40 s in.
+        let timeline = recordedAudio(remoteStarts: [1_000, 1_030], micStart: 990, cappedFills: [1_050])
         var recorder = SensorRecorder(anchorMonotonic: 1_005)
-        recordSpeaking(&recorder, "A", from: 1_040, through: 1_060)
+        recordSpeaking(&recorder, "A", from: 1_020, through: 1_040)
+        recordSpeaking(&recorder, "B", from: 1_045, through: 1_055)
 
         let finished = recorder.finish(on: timeline)
         let raw = try #require(finished)
+        #expect(raw.turns.map(\.participantID) == ["A"])
         let turn = try #require(raw.turns.first)
-        #expect(abs(turn.start - 50) <= 0.001, "got \(turn.start)")
-        #expect(abs(turn.end - 65) <= 0.001, "got \(turn.end)")
+        #expect(abs(turn.start - 30) <= 0.001, "got \(turn.start)")
+        #expect(abs(turn.end - 40) <= 0.001, "cut at the segment's first frame, got \(turn.end)")
+        #expect(raw.participants.map(\.id) == ["A", "B"], "the roster does not depend on timing")
     }
 
     @Test("a gap between segments keeps only the turns before the segment it is in")
@@ -528,9 +525,10 @@ struct SensorShiftTests {
     }
 
     /// Thirty-second call-audio segments starting at the given host times, an
-    /// optional microphone segment, and remote capture restarts.
+    /// optional microphone segment, remote capture restarts whose hole the
+    /// writer filled, and silence fills that reached the writer's cap.
     private func recordedAudio(
-        remoteStarts: [Double], micStart: Double? = nil, restarts: [Double] = []
+        remoteStarts: [Double], micStart: Double? = nil, restarts: [Double] = [], cappedFills: [Double] = []
     ) -> RecordingTimeline {
         let rate = 48_000.0
         let frames = Int64(rate * 30)
@@ -575,6 +573,18 @@ struct SensorShiftTests {
                     hostTime: restart, wallClock: Date(timeIntervalSince1970: restart),
                     event: .captureRestart(
                         .init(track: .remote, reason: "silent_while_producing", restartCount: 1))
+                ))
+            lines.append(
+                ManifestLine(
+                    hostTime: restart + 0.01, wallClock: Date(timeIntervalSince1970: restart + 0.01),
+                    event: .sourceHealth(.init(track: .remote, state: .recovering, detail: "gap filled 75 ms"))
+                ))
+        }
+        for fill in cappedFills {
+            lines.append(
+                ManifestLine(
+                    hostTime: fill, wallClock: Date(timeIntervalSince1970: fill),
+                    event: .sourceHealth(.init(track: .remote, state: .recovering, detail: "gap filled 5000 ms"))
                 ))
         }
         lines.sort { $0.hostTime < $1.hostTime }
