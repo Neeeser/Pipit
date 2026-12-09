@@ -87,6 +87,17 @@ struct TeamsMeetingWindowTests {
             ])
     }
 
+    @Test("menu items in another Teams window do not join the roster")
+    func tilesOnlyFromTheMeetingWindow() {
+        let chatWithMenuItems = TeamsTree.window(
+            "Chat | Microsoft Teams",
+            [AccessibilityNode(role: "AXMenuItem", description: "Casey Other, Context menu is available")]
+        )
+        let observation = TeamsMeetingWindow.observe(windows: [chatWithMenuItems, TeamsTree.meeting])
+        #expect(!observation.tiles.contains { $0.displayName == "Casey Other" })
+        #expect(observation.tiles.count == 3)
+    }
+
     @Test("after leaving, the window is no meeting")
     func afterLeaving() {
         #expect(!TeamsMeetingWindow.observe(windows: [TeamsTree.afterLeaving]).hasMeetingWindow)
@@ -112,6 +123,14 @@ struct TeamsMeetingWindowTests {
             TeamsMeetingWindow.meetingName(windowTitle: "Weekly planning | Example Corp | someone@example.com")
                 == "Weekly planning")
         #expect(TeamsMeetingWindow.meetingName(windowTitle: "Meet | Personal | someone@example.com") == nil)
+    }
+
+    @Test("an @ in a meeting's name does not cut the name")
+    func atSignInName() {
+        #expect(TeamsMeetingWindow.meetingName(windowTitle: "Standup @ 10 | Microsoft Teams") == "Standup @ 10")
+        #expect(
+            TeamsMeetingWindow.meetingName(windowTitle: "Standup @ 10 | Personal | someone@example.com")
+                == "Standup @ 10")
     }
 }
 

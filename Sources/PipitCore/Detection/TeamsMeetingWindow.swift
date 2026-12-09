@@ -38,14 +38,19 @@ public enum TeamsMeetingWindow {
         for window in windows {
             var hasLeave = false
             var hasJoin = false
+            var windowTiles: [MeetingWindowTile] = []
             visit(window) { node in
                 if node.domIdentifier == leaveButton { hasLeave = true }
                 if node.domIdentifier == joinButton { hasJoin = true }
-                if let tile = tile(from: node), !tiles.contains(where: { $0.id == tile.id }) {
-                    tiles.append(tile)
-                }
+                if let tile = tile(from: node) { windowTiles.append(tile) }
             }
             guard hasLeave || hasJoin else { continue }
+            // Chat and people menus in Teams' other windows carry the same
+            // "Name, Context menu is available" labels, so only the window
+            // holding the leave button names who is in the meeting.
+            if hasLeave {
+                for tile in windowTiles where !tiles.contains(where: { $0.id == tile.id }) { tiles.append(tile) }
+            }
             hasMeetingWindow = true
             isInMeeting = isInMeeting || hasLeave
             if topic == nil { topic = meetingName(windowTitle: window.title) }
@@ -66,10 +71,19 @@ public enum TeamsMeetingWindow {
     /// name, or a lobby title with no meeting name would yield "Personal".
     static func meetingName(windowTitle: String) -> String? {
         var parts = windowTitle.components(separatedBy: " | ").map { $0.trimmingCharacters(in: .whitespaces) }
-        if let account = parts.firstIndex(where: { $0.contains("@") }) {
+        if let account = parts.firstIndex(where: looksLikeEmailAddress) {
             parts = Array(parts[..<max(account - 1, 0)])
         }
         return parts.first { !$0.isEmpty && !genericTitleParts.contains($0) }
+    }
+
+    /// A title part that is an account's address. A meeting named
+    /// "Standup @ 10" holds an "@" too, but an address has no spaces and a
+    /// dotted domain.
+    static func looksLikeEmailAddress(_ part: String) -> Bool {
+        let halves = part.split(separator: "@", omittingEmptySubsequences: false)
+        return halves.count == 2 && !halves[0].isEmpty && halves[1].contains(".")
+            && !halves[1].hasPrefix(".") && !halves[1].hasSuffix(".") && !part.contains(where: \.isWhitespace)
     }
 
     static func tile(from node: AccessibilityNode) -> MeetingWindowTile? {
