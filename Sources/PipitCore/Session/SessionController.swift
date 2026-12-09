@@ -372,6 +372,18 @@ public struct SessionController: Sendable {
                 return []
             }
             if let best, best.confidence == .confirmed, !matchesCurrentMeeting(best) {
+                // Another app's call is the strongest only because this
+                // meeting's evidence is missing: one missed poll is not the
+                // other call taking over, so it waits out the end grace. A call
+                // that outranks this one while it is still there takes over at
+                // once.
+                let currentIsMissing =
+                    best.provider != snapshot.provider
+                    && !allEvidence.contains { $0.provider == snapshot.provider && $0.confidence > .none }
+                if currentIsMissing {
+                    if pendingEnd == nil { pendingEnd = now }
+                    if let pendingEnd, now - pendingEnd < configuration.endGraceSeconds { return [] }
+                }
                 // A different meeting on the same provider is a new meeting, not
                 // a continuation; merging them would produce one directory with
                 // two calls in it.

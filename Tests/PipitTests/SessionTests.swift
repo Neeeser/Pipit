@@ -876,6 +876,55 @@ struct BackToBackMeetingTests {
     }
 }
 
+@Suite("SessionController one missed poll")
+struct OneMissedPollTests {
+    private static let zoom = ProviderEvidence(
+        provider: .zoom, confidence: .confirmed, source: .accessibility,
+        applicationBundleID: "us.zoom.xos", audioBundlePrefixes: ["us.zoom.xos"], joinID: 1
+    )
+    private static let discord = ProviderEvidence(
+        provider: .discord, confidence: .confirmed, source: .native,
+        applicationBundleID: "com.hnc.Discord", audioBundlePrefixes: ["com.hnc.Discord"]
+    )
+
+    private static func isFinish(_ action: SessionAction) -> Bool {
+        if case .finishRecording = action { true } else { false }
+    }
+
+    /// Zoom outranks an open Discord channel. A single poll where Zoom's
+    /// evidence is missing used to hand the recording to Discord at once.
+    @Test("one poll without the recorded meeting's evidence does not hand the recording to another call")
+    func oneMissedPollKeepsTheMeeting() {
+        var controller = SessionController()
+        let wall = Date(timeIntervalSince1970: 1_787_070_000)
+        _ = controller.update(evidence: [Self.zoom, Self.discord], now: 100, wallClock: wall)
+        #expect(controller.snapshot.provider == .zoom)
+        let missed = controller.update(evidence: [Self.discord], now: 100.5, wallClock: wall)
+        #expect(!missed.contains(where: Self.isFinish))
+        let back = controller.update(evidence: [Self.zoom, Self.discord], now: 101, wallClock: wall)
+        #expect(!back.contains(where: Self.isFinish))
+        #expect(controller.snapshot.provider == .zoom)
+        #expect(controller.snapshot.state == .recording)
+    }
+
+    @Test("the recorded meeting gone past the grace lets the other call take over")
+    func goneForGoodHandsOver() {
+        var controller = SessionController()
+        let wall = Date(timeIntervalSince1970: 1_787_070_000)
+        _ = controller.update(evidence: [Self.zoom, Self.discord], now: 100, wallClock: wall)
+        var finished = false
+        var now = 100.0
+        for _ in 0..<20 {
+            now += 0.5
+            if controller.update(evidence: [Self.discord], now: now, wallClock: wall).contains(where: Self.isFinish) {
+                finished = true
+            }
+        }
+        #expect(finished)
+        #expect(controller.snapshot.provider == .discord)
+    }
+}
+
 @Suite("ReconnectMatcher")
 struct ReconnectMatcherTests {
     @Test("the same meeting ID resumed quickly merges automatically")
