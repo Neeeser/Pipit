@@ -521,7 +521,7 @@ export function teamsParticipantID(name) {
 
 /// Builds the message the native host relays to Pipit.
 export function buildState({
-  href, title, controls, pageText, tabId, now, participants, people, activeSpeaker, inCall,
+  href, title, controls, pageText, tabId, now, participants, people, activeSpeaker, inCall, muted,
 }) {
   const roster = people && people.length ? rosterFromTiles(people) : null;
   const meetingId = (meetingIdForURL(href) || '').slice(0, 64) || null;
@@ -548,7 +548,8 @@ export function buildState({
     // Set only by the page's own screen after a call (stateFromControls), not
     // by a page being unloaded, which also reports ended.
     leftCall: state === 'ended',
-    muted: mutedFromControls(controls),
+    // A site reader that finds the mute control itself says so directly.
+    muted: typeof muted === 'boolean' ? muted : mutedFromControls(controls),
     participants: participants && participants.length
       ? participants.slice(0, 30).map((name) => String(name).slice(0, 80))
       : undefined,
@@ -640,7 +641,33 @@ export function discordPersonFromLabel(label) {
   const parts = String(label || '').split(', ').map((part) => part.trim());
   const name = parts[0].slice(0, 80);
   if (!name) return null;
-  return { name, muted: parts.slice(1).some((part) => DISCORD_SILENT_STATES.test(part)) };
+  const states = parts.slice(1);
+  // The states are words in Discord's language. Words this cannot read, in
+  // another language, leave the mute state unknown rather than unmuted.
+  let muted;
+  if (states.some((state) => DISCORD_SILENT_STATES.test(state))) muted = true;
+  else if (states.every((state) => DISCORD_OTHER_STATES.test(state))) muted = false;
+  return { name, muted };
+}
+
+// States Discord shows that say nothing about the microphone.
+const DISCORD_OTHER_STATES = /^(video|streaming|live|priority speaker)$/i;
+
+/// The username in a Discord call tile's label, "Call tile, avery4335": the
+/// part after the last comma, which is the username in any language.
+export function discordUsernameFromTileLabel(label) {
+  const text = String(label || '');
+  const comma = text.lastIndexOf(', ');
+  if (comma < 0) return null;
+  return text.slice(comma + 2).trim() || null;
+}
+
+/// Whether the signed-in person is muted, from the account panel's switches.
+/// The first is Mute and the second Deafen, in any language; each says
+/// whether it is on through aria-checked.
+export function discordMuteSwitchState(switches) {
+  const state = switches[0] && switches[0].ariaChecked;
+  return state === 'true' ? true : state === 'false' ? false : null;
 }
 
 const DISCORD_AVATAR_USER = /cdn\.discordapp\.com\/avatars\/(\d{15,22})\//;
@@ -679,4 +706,5 @@ export function discordInCall(doc) {
 /// builds the panel with (a prefix and a build suffix) rather than by its
 /// English labels, so a call is found with Discord set to any language. The
 /// status exists only while you are connected, and sits in the same section.
-export const DISCORD_PANEL_STATUS = 'section[class*="panels_"] [class*="rtcConnectionStatus"]';
+export const DISCORD_PANELS = 'section[class*="panels_"]';
+export const DISCORD_PANEL_STATUS = `${DISCORD_PANELS} [class*="rtcConnectionStatus"]`;

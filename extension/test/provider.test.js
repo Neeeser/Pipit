@@ -15,6 +15,8 @@ import {
   teamsParticipantID,
   slackParticipantFromTile,
   discordPersonFromLabel,
+  discordUsernameFromTileLabel,
+  discordMuteSwitchState,
   discordUserIDFromAvatar,
   discordChannelIDFromHref,
   discordInCall,
@@ -861,4 +863,33 @@ test('only the page\'s own left screen marks the call as left', () => {
     pageText: '', tabId: null, now: 1,
   });
   assert.equal(inCall.leftCall, false);
+});
+
+test('Discord rows read their mute state in English and leave other languages unknown', () => {
+  assert.deepEqual(discordPersonFromLabel('Avery Example'), { name: 'Avery Example', muted: false });
+  assert.deepEqual(discordPersonFromLabel('Avery Example, Muted'), { name: 'Avery Example', muted: true });
+  // A state in another language is not read as unmuted.
+  assert.deepEqual(discordPersonFromLabel('Avery Example, Stummgeschaltet'), { name: 'Avery Example', muted: undefined });
+});
+
+test('Discord\'s own tile is found by the username after its label\'s last comma, in any language', () => {
+  assert.equal(discordUsernameFromTileLabel('Call tile, avery4335'), 'avery4335');
+  assert.equal(discordUsernameFromTileLabel('Kachel des Anrufs, avery4335'), 'avery4335');
+  assert.equal(discordUsernameFromTileLabel('avery4335'), null);
+  assert.equal(discordUsernameFromTileLabel(null), null);
+});
+
+test('Discord\'s mute switch is the account panel\'s first switch, whatever its label', () => {
+  assert.equal(discordMuteSwitchState([{ ariaChecked: 'true' }, { ariaChecked: 'false' }]), true);
+  assert.equal(discordMuteSwitchState([{ ariaChecked: 'false' }, { ariaChecked: 'true' }]), false);
+  assert.equal(discordMuteSwitchState([]), null);
+  assert.equal(discordMuteSwitchState([{ ariaChecked: null }]), null);
+});
+
+test('a site reader\'s own mute reading wins over the controls', () => {
+  const state = buildState({
+    href: 'https://discord.com/channels/1/2', title: 'Discord', controls: [{ ariaLabel: 'Mute', ariaChecked: 'false' }],
+    pageText: '', tabId: null, now: 1, inCall: true, muted: true,
+  });
+  assert.equal(state.muted, true);
 });
