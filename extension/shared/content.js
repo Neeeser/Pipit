@@ -6,7 +6,7 @@
 // provider.js is loaded as a separate content script and shares this scope, so
 // its functions are already defined here. Content scripts cannot be ES modules:
 // an `import` statement makes the whole script fail to load, silently.
-/* global providerForURL, buildState, shouldSend, meetParticipantName */
+/* global providerForURL, buildState, shouldSend, meetParticipantName, meetTileName */
 /* global controlsFromDocuments, pageTextFromDocuments */
 /* global zoomParticipantFromLabel, createSpeakingTracker, createCallSettler */
 /* global teamsParticipantFromLabel, teamsParticipantID, slackParticipantFromTile */
@@ -52,15 +52,27 @@ const meetNames = new Map();
 // readers, and button labels and the name's own tooltip sit inside controls.
 const MEET_NAME_EXCLUDED = '[aria-hidden="true"],button,[role="button"],[role="tooltip"]';
 
-function readMeetName(node) {
+// Whether anything from `el` up to the tile is excluded. Bounded at the tile,
+// so a container Meet hides above the grid (behind a dialog, say) does not
+// reject every name and send each tile to the text fallback.
+function excludedWithinTile(el, tile) {
+  for (let at = el; at && at !== tile; at = at.parentElement) {
+    if (at.matches(MEET_NAME_EXCLUDED)) return true;
+  }
+  return false;
+}
+
+// The name from Meet's own marks, or undefined. No innerText read, so this is
+// cheap enough to repeat on every tick.
+function readMarkedMeetName(node) {
   const rowLabel = node.getAttribute('role') === 'listitem' ? node.getAttribute('aria-label') : null;
   const nameTexts = [];
   for (const el of node.querySelectorAll('.notranslate')) {
-    if (el.closest(MEET_NAME_EXCLUDED)) continue;
+    if (excludedWithinTile(el, node)) continue;
     const text = (el.textContent || '').trim();
     if (text) nameTexts.push(text);
   }
-  return meetParticipantName({ rowLabel, nameTexts, readText: () => node.innerText });
+  return meetParticipantName({ rowLabel, nameTexts });
 }
 
 function readMeetTiles() {
@@ -78,12 +90,22 @@ function readMeetTiles() {
     if (!id) continue;
     // Only a name that survived the chrome cut is cached, so a row read while
     // the panel was open cannot pin a control's text as somebody's name for
-    // the rest of the call.
-    let name = meetNames.get(id);
-    if (!name) {
-      name = readMeetName(node);
-      if (name) meetNames.set(id, name);
+    // the rest of the call. A name from Meet's marks is final. One from the
+    // text fallback stays replaceable: a tile read before its name element
+    // renders would otherwise keep whatever label the filter let through, and
+    // checking the marks again costs no layout flush.
+    let entry = meetNames.get(id);
+    if (!entry || !entry.marked) {
+      const marked = readMarkedMeetName(node);
+      if (marked) {
+        entry = { name: marked, marked: true };
+      } else if (!entry) {
+        const fallback = meetTileName(node.innerText);
+        if (fallback) entry = { name: fallback, marked: false };
+      }
+      if (entry) meetNames.set(id, entry);
     }
+    const name = entry ? entry.name : undefined;
     // The meter element, by the name Meet currently gives it. When that
     // rotates, the fallback is every class below the tile in one string: the
     // meter's own churn is in there, and the tracker only asks whether the

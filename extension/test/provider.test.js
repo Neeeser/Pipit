@@ -389,6 +389,7 @@ test("a tile button's label above the name is not a name", () => {
     'Bryn Callister'
   );
   assert.equal(meetTileName('Reframe\nBryn Callister'), 'Bryn Callister');
+  assert.equal(meetTileName('Backgrounds and effects\nBryn Callister'), 'Bryn Callister');
   assert.equal(meetTileName('Zoom in\nBryn Callister'), 'Bryn Callister');
   assert.equal(
     meetTileName('Others might still see your full video.\nBryn Callister'),
@@ -401,28 +402,13 @@ test("a people-panel row's label is the name", () => {
   // Measured on a live call on 9 December 2026: the row is a listitem whose
   // aria-label is the name alone, while its text carries the host badge and
   // control labels Meet adds over time.
-  assert.equal(
-    meetParticipantName({
-      rowLabel: 'Bryn Callister',
-      readText: () => "Mute this participant's microphone\nBryn Callister",
-    }),
-    'Bryn Callister'
-  );
+  assert.equal(meetParticipantName({ rowLabel: 'Bryn Callister' }), 'Bryn Callister');
 });
 
-test("a grid tile's marked name wins over any label Meet adds", () => {
-  // The tile's name element, with a label nobody has seen yet above it in the
-  // tile's text. The text is not read at all when the marked name is there.
-  let textRead = false;
-  const name = meetParticipantName({
-    nameTexts: ['Bryn Callister'],
-    readText: () => {
-      textRead = true;
-      return 'Spotlight this tile\nBryn Callister';
-    },
-  });
-  assert.equal(name, 'Bryn Callister');
-  assert.equal(textRead, false);
+test("a grid tile's marked name is the name", () => {
+  // The tile's notranslate name element. A label Meet adds above it is in the
+  // tile's text but not in this element, so it cannot be read as the name.
+  assert.equal(meetParticipantName({ nameTexts: ['Bryn Callister'] }), 'Bryn Callister');
 });
 
 test('a marked name that turns out to be an icon or a control is passed over', () => {
@@ -435,11 +421,9 @@ test('a marked name that turns out to be an icon or a control is passed over', (
   assert.equal(meetParticipantName({ nameTexts: ['Reframe'] }), undefined);
 });
 
-test("without Meet's marks the tile's text is filtered as before", () => {
-  assert.equal(
-    meetParticipantName({ nameTexts: [], readText: () => 'Reframe\nBryn Callister' }),
-    'Bryn Callister'
-  );
+test("without Meet's marks there is no marked name", () => {
+  // The content script then falls back to meetTileName on the tile's text.
+  assert.equal(meetParticipantName({ nameTexts: [] }), undefined);
   assert.equal(meetParticipantName({}), undefined);
   assert.equal(meetParticipantName(), undefined);
 });

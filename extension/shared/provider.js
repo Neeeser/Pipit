@@ -182,12 +182,14 @@ const MEET_TILE_CONTROL_LINE = [
   /^Pin .+ to your main screen$/i,
   /^Unpin .+ from your main screen$/i,
   // Tile button labels and a notice rendered on their own line above the
-  // name, each of which arrived as somebody's whole name on a Meet call
-  // between 25 November and 9 December 2026. `meetParticipantName` reads the
+  // name. Each arrived as somebody's whole name on a Meet call between 25
+  // November and 9 December 2026, except `Backgrounds and effects`, which the
+  // text fallback returned on a live probe that day. `meetParticipantName` reads the
   // name from where Meet marks it and only reaches this list when that mark is
   // missing, so these are a backstop rather than the fix.
   /^Mute this participant's microphone$/i,
   /^Reframe$/i,
+  /^Backgrounds and effects$/i,
   /^Zoom in$/i,
   /^Zoom out$/i,
   /^Others might still see your full video\.?$/i,
@@ -292,8 +294,8 @@ function meetLineName(raw) {
 /// panel rows would lose names rather than fix them.
 ///
 /// This reads the whole text of a row and filters out what it recognises, so a
-/// label Meet adds later gets through. It is the fallback behind
-/// `meetParticipantName`, which reads the name from where Meet marks it.
+/// label Meet adds later gets through. The content script uses it only where
+/// `meetParticipantName` finds neither of Meet's name marks.
 ///
 /// Undefined rather than a placeholder where nothing survives the cut. An
 /// unnamed sensor key renders through the fallback and waits for a person; a
@@ -306,8 +308,8 @@ export function meetTileName(raw) {
   return undefined;
 }
 
-/// The person's name from where Meet marks it, before falling back to the
-/// row's whole text.
+/// The person's name from where Meet marks it, or undefined where neither mark
+/// gives one and the caller falls back to `meetTileName` on the row's text.
 ///
 /// Measured on a live call on 9 December 2026:
 /// - A people-panel row is `role="listitem"` and carries the name alone as its
@@ -325,16 +327,14 @@ export function meetTileName(raw) {
 ///
 /// Each candidate still goes through the line filter, so a mark that moves onto
 /// an icon or a control yields nothing rather than a wrong name.
-/// `readText` is called only when neither mark gave a name, because reading a
-/// tile's innerText forces a layout flush.
-export function meetParticipantName({ rowLabel, nameTexts, readText } = {}) {
+export function meetParticipantName({ rowLabel, nameTexts } = {}) {
   const fromLabel = meetLineName(rowLabel);
   if (fromLabel) return fromLabel;
   for (const text of nameTexts || []) {
     const name = meetTileName(text);
     if (name) return name;
   }
-  return typeof readText === 'function' ? meetTileName(readText()) : undefined;
+  return undefined;
 }
 
 /// One entry per participant, from the several nodes Meet renders for each.
