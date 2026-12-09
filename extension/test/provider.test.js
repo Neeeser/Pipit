@@ -766,3 +766,12 @@ test('Discord is in a call whenever its voice panel offers Disconnect, link or n
   assert.equal(discordInCall(panelOnly), true);
   assert.equal(discordInCall(elsewhere), false);
 });
+
+test('Discord is in a call in any language, from its voice panel\'s structure', () => {
+  // With Discord set to another language neither the button's label nor the
+  // section's is English. The panel's section and its connection status keep
+  // the class names Discord builds them with.
+  const localized = { querySelector: (s) => (/panels_/.test(s) && /rtcConnectionStatus/.test(s) ? {} : null) };
+  assert.equal(discordInCall(localized), true);
+  assert.equal(discordInCall({ querySelector: () => null }), false);
+});
