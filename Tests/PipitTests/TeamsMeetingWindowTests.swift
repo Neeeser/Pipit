@@ -275,3 +275,32 @@ struct SlackTabTitleTests {
         #expect(BrowserWindowTitle.meetingName("- Northwind - Slack", provider: .slack) == nil)
     }
 }
+
+@Suite("Discord call names")
+struct DiscordCallNameTests {
+    /// The add-on reports a Discord call by its voice panel, "Channel /
+    /// Server", rather than the tab's title, which is whichever channel is
+    /// open. The name passes the other apps' title rules untouched.
+    @Test("a Discord call in the browser is filed and named from the add-on")
+    func evidenceFromTheAddOn() {
+        var detector = BrowserMeetingDetector()
+        detector.sensorConnected(at: 100)
+        detector.receive(
+            BrowserMeetingEvent(
+                browser: .chrome, provider: .discord, state: .inCall, timestamp: 100,
+                title: "Zoom alternatives / Northwind", tabID: 1
+            ),
+            at: 100
+        )
+        let evidence = detector.update(
+            native: .init(
+                browserHoldsMicrophone: true, browserProducesOutput: true,
+                windowTitles: ["Discord | #general | Northwind - Google Chrome"]
+            ),
+            at: 101
+        )
+        #expect(evidence.provider == .discord)
+        #expect(evidence.confidence == .confirmed)
+        #expect(evidence.title == "Zoom alternatives / Northwind")
+    }
+}

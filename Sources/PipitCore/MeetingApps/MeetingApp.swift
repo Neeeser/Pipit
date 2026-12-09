@@ -111,6 +111,7 @@ extension MeetingProvider {
         case .googleMeet: .googleMeet
         case .zoom: .zoom
         case .teams: .teams
+        case .discord: .discord
         case .faceTime: .faceTime
         case .unknown: nil
         }

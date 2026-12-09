@@ -18,5 +18,10 @@
     "provider": "slack",
     "matches": ["https://app.slack.com/*"],
     "meetingIdPatterns": []
+  },
+  {
+    "provider": "discord",
+    "matches": ["https://discord.com/*"],
+    "meetingIdPatterns": []
   }
 ]

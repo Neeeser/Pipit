@@ -7,6 +7,7 @@ public enum MeetingProvider: String, Codable, Sendable, CaseIterable {
     case googleMeet = "google_meet"
     case zoom
     case teams
+    case discord
     case faceTime = "facetime"
     case unknown
 
@@ -21,6 +22,7 @@ public enum MeetingSource: String, Codable, Sendable, CaseIterable {
     case googleMeet = "google_meet"
     case zoom
     case teams
+    case discord
     case faceTime = "facetime"
     case genericCall = "generic_call"
     case manual

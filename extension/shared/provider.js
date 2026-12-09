@@ -35,6 +35,7 @@ export function controlsFromDocuments(documents, limit = 200) {
         tooltip: node.getAttribute('data-tooltip'),
         text: (node.textContent || '').slice(0, 80),
         ariaPressed: node.getAttribute('aria-pressed'),
+        ariaChecked: node.getAttribute('aria-checked'),
       });
       if (controls.length >= limit) return controls;
     }
@@ -81,6 +82,11 @@ export function mutedFromControls(controls) {
   for (const control of controls) {
     const label = labelFor(control);
     if (!/microphone|mute/.test(label)) continue;
+    // Discord's mute is a switch that keeps the label "Mute" and says whether
+    // it is on through aria-checked.
+    if (label === 'mute' && (control.ariaChecked === 'true' || control.ariaChecked === 'false')) {
+      return control.ariaChecked === 'true';
+    }
     if (MUTE_ON_PATTERN.test(label)) return true;
     if (MUTE_OFF_PATTERN.test(label)) return false;
     if (control.ariaPressed === 'true') return true;
@@ -559,4 +565,37 @@ export const HEARTBEAT_MS = 4000;
 export function shouldSend(previous, next, lastSentAt, now) {
   if (isMeaningfulChange(previous, next)) return true;
   return !lastSentAt || now - lastSentAt >= HEARTBEAT_MS;
+}
+
+// Discord labels a person in a voice channel's list by their display name,
+// followed by their state when they have one: "Avery Example, Muted".
+const DISCORD_SILENT_STATES = /^(muted|deafened|server muted|server deafened)$/i;
+
+/// A person from a Discord voice row's label, or null for an empty one.
+///
+/// Everything after the first comma is state, which drops anything after a
+/// comma in a display name itself; Discord's own label gives no way to tell
+/// the two apart.
+export function discordPersonFromLabel(label) {
+  const parts = String(label || '').split(', ').map((part) => part.trim());
+  const name = parts[0].slice(0, 80);
+  if (!name) return null;
+  return { name, muted: parts.slice(1).some((part) => DISCORD_SILENT_STATES.test(part)) };
+}
+
+const DISCORD_AVATAR_USER = /cdn\.discordapp\.com\/avatars\/(\d{15,22})\//;
+
+/// The user a Discord avatar belongs to, from its picture's address. Only a
+/// picture the person uploaded carries their account; the default ones are
+/// shared assets that name nobody.
+export function discordUserIDFromAvatar(backgroundOrURL) {
+  const match = DISCORD_AVATAR_USER.exec(String(backgroundOrURL || ''));
+  return match ? match[1] : null;
+}
+
+/// The channel a Discord link points at: the last number in
+/// `/channels/<server or @me>/<channel>`.
+export function discordChannelIDFromHref(href) {
+  const match = /^\/channels\/(?:\d+|@me)\/(\d+)/.exec(String(href || ''));
+  return match ? match[1] : null;
 }

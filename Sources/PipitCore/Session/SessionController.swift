@@ -604,6 +604,10 @@ public struct SessionController: Sendable {
             }
             .max { lhs, rhs in
                 if lhs.confidence != rhs.confidence { return lhs.confidence < rhs.confidence }
+                // People stay connected to a Discord voice channel for hours,
+                // so a meeting that starts in another app while one is open is
+                // the one to record, whichever source reported each.
+                if (lhs.provider == .discord) != (rhs.provider == .discord) { return lhs.provider == .discord }
                 if lhs.sourceRank != rhs.sourceRank { return lhs.sourceRank < rhs.sourceRank }
                 return lhs.provider.rawValue < rhs.provider.rawValue
             }

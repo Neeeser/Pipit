@@ -938,3 +938,25 @@ struct MeetingContinuationTests {
         #expect(FileManager.default.fileExists(atPath: second.store.layout.root.path))
     }
 }
+
+@Suite("Discord yields to other meetings")
+struct DiscordYieldsTests {
+    /// People stay connected to a Discord voice channel for hours. The add-on's
+    /// evidence outranks a desktop app's at equal confidence, which kept such a
+    /// channel recording when a Zoom meeting started in the app.
+    @Test("a meeting in another app wins over a Discord channel connected in the browser")
+    func otherMeetingWins() {
+        var controller = SessionController()
+        let wall = Date(timeIntervalSince1970: 1_787_070_000)
+        let discord = ProviderEvidence(
+            provider: .discord, confidence: .confirmed, source: .browserSensor, title: "General / Northwind",
+            browser: .chrome, applicationBundleID: "com.google.Chrome", audioBundlePrefixes: ["com.google.Chrome"]
+        )
+        let zoom = ProviderEvidence(
+            provider: .zoom, confidence: .confirmed, source: .accessibility,
+            applicationBundleID: "us.zoom.xos", audioBundlePrefixes: ["us.zoom.xos"]
+        )
+        _ = controller.update(evidence: [discord, zoom], now: 100, wallClock: wall)
+        #expect(controller.snapshot.provider == .zoom)
+    }
+}
