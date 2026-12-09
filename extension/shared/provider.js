@@ -181,11 +181,11 @@ const MEET_TILE_GLUED_CHROME = ['Presentation'];
 const MEET_TILE_CONTROL_LINE = [
   /^Pin .+ to your main screen$/i,
   /^Unpin .+ from your main screen$/i,
-  // Tile button labels rendered on their own line above the name, each of
-  // which arrived as somebody's whole name on a Meet call between 25 November
-  // and 9 December 2026. `meetTileName` also skips whatever text the tile's
-  // own buttons and tooltips carry, which covers labels nobody has seen yet;
-  // these stay as a backstop for where Meet renders a label outside one.
+  // Tile button labels and a notice rendered on their own line above the
+  // name, each of which arrived as somebody's whole name on a Meet call
+  // between 25 November and 9 December 2026. `meetParticipantName` reads the
+  // name from where Meet marks it and only reaches this list when that mark is
+  // missing, so these are a backstop rather than the fix.
   /^Mute this participant's microphone$/i,
   /^Reframe$/i,
   /^Zoom in$/i,
@@ -291,29 +291,50 @@ function meetLineName(raw) {
 /// before the grid tile has one, and `rosterFromTiles` merges them, so dropping
 /// panel rows would lose names rather than fix them.
 ///
-/// `controlTexts` is the text of the buttons and tooltips inside the tile, read
-/// separately. A line that is one of them is skipped. The lists above only know
-/// labels already seen, and Meet keeps adding tile buttons whose labels render
-/// on a line of their own above the name: `Reframe`, `Zoom in`, and `Mute this
-/// participant's microphone` each became somebody's name that way.
+/// This reads the whole text of a row and filters out what it recognises, so a
+/// label Meet adds later gets through. It is the fallback behind
+/// `meetParticipantName`, which reads the name from where Meet marks it.
 ///
 /// Undefined rather than a placeholder where nothing survives the cut. An
 /// unnamed sensor key renders through the fallback and waits for a person; a
 /// wrong one does not ask to be corrected.
-export function meetTileName(raw, controlTexts) {
-  const controlLines = new Set();
-  for (const text of controlTexts || []) {
-    for (const line of String(text ?? '').split('\n')) {
-      const trimmed = line.trim();
-      if (trimmed) controlLines.add(trimmed);
-    }
-  }
+export function meetTileName(raw) {
   for (const line of String(raw ?? '').split('\n')) {
-    if (controlLines.has(line.trim())) continue;
     const name = meetLineName(line);
     if (name) return name;
   }
   return undefined;
+}
+
+/// The person's name from where Meet marks it, before falling back to the
+/// row's whole text.
+///
+/// Measured on a live call on 9 December 2026:
+/// - A people-panel row is `role="listitem"` and carries the name alone as its
+///   `aria-label`, which is what a screen reader announces for the row.
+/// - A grid tile renders the name in a `notranslate` element, since Chrome must
+///   not translate a person's name. Icon ligatures carry the same class but sit
+///   under `aria-hidden`, and button labels sit inside a button or tooltip, so
+///   the content script passes only the `notranslate` text outside those.
+///
+/// Text filtering kept missing labels Meet added to its tiles (`Reframe`,
+/// `Zoom in`, `Mute this participant's microphone`), and each became somebody's
+/// name. Button labels are never in either place above, so a new one cannot
+/// win here. A tooltip holding the name itself sits beside the name element,
+/// which is why tooltips are excluded rather than their text being subtracted.
+///
+/// Each candidate still goes through the line filter, so a mark that moves onto
+/// an icon or a control yields nothing rather than a wrong name.
+/// `readText` is called only when neither mark gave a name, because reading a
+/// tile's innerText forces a layout flush.
+export function meetParticipantName({ rowLabel, nameTexts, readText } = {}) {
+  const fromLabel = meetLineName(rowLabel);
+  if (fromLabel) return fromLabel;
+  for (const text of nameTexts || []) {
+    const name = meetTileName(text);
+    if (name) return name;
+  }
+  return typeof readText === 'function' ? meetTileName(readText()) : undefined;
 }
 
 /// One entry per participant, from the several nodes Meet renders for each.

@@ -6,7 +6,7 @@
 // provider.js is loaded as a separate content script and shares this scope, so
 // its functions are already defined here. Content scripts cannot be ES modules:
 // an `import` statement makes the whole script fail to load, silently.
-/* global providerForURL, buildState, shouldSend, meetTileName */
+/* global providerForURL, buildState, shouldSend, meetParticipantName */
 /* global controlsFromDocuments, pageTextFromDocuments */
 /* global zoomParticipantFromLabel, createSpeakingTracker, createCallSettler */
 /* global teamsParticipantFromLabel, teamsParticipantID, slackParticipantFromTile */
@@ -47,22 +47,20 @@ function readDocuments() {
 // keep it.
 const meetNames = new Map();
 
-// The text of the buttons and tooltips inside a Meet tile, which
-// `meetTileName` skips. Meet renders tile buttons' labels as lines above the
-// name. A control as big as the whole tile is left out: if Meet ever makes the
-// row itself clickable, its text is the name too.
-// Read only while the tile has no cached name, so the innerText cost stays
-// once per participant.
-function meetControlTexts(tile) {
-  const whole = (tile.innerText || '').trim();
-  const texts = [];
-  for (const control of tile.querySelectorAll(
-    'button,[role="button"],[role="tooltip"],[role="menuitem"]'
-  )) {
-    const text = (control.innerText || '').trim();
-    if (text && text !== whole) texts.push(text);
+// Where Meet marks a participant's name; `meetParticipantName` says why each
+// is trusted. Icons share the `notranslate` class but are hidden from screen
+// readers, and button labels and the name's own tooltip sit inside controls.
+const MEET_NAME_EXCLUDED = '[aria-hidden="true"],button,[role="button"],[role="tooltip"]';
+
+function readMeetName(node) {
+  const rowLabel = node.getAttribute('role') === 'listitem' ? node.getAttribute('aria-label') : null;
+  const nameTexts = [];
+  for (const el of node.querySelectorAll('.notranslate')) {
+    if (el.closest(MEET_NAME_EXCLUDED)) continue;
+    const text = (el.textContent || '').trim();
+    if (text) nameTexts.push(text);
   }
-  return texts;
+  return meetParticipantName({ rowLabel, nameTexts, readText: () => node.innerText });
 }
 
 function readMeetTiles() {
@@ -83,7 +81,7 @@ function readMeetTiles() {
     // the rest of the call.
     let name = meetNames.get(id);
     if (!name) {
-      name = meetTileName(node.innerText, meetControlTexts(node));
+      name = readMeetName(node);
       if (name) meetNames.set(id, name);
     }
     // The meter element, by the name Meet currently gives it. When that
