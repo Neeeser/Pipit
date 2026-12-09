@@ -849,6 +849,7 @@ test('Meet\'s screen after leaving a call reports the call as ended', () => {
 test('only the page\'s own left screen marks the call as left', () => {
   const left = [{ ariaLabel: 'Rejoin', text: 'Rejoin' }, { text: 'Return to home screen' }];
   assert.equal(stateFromControls(left, ''), 'ended');
+  assert.equal(stateFromControls([{ ariaLabel: 'Rejoin', tooltip: 'Rejoin', text: 'Rejoin' }], ''), 'ended');
   const state = buildState({
     href: 'https://meet.google.com/abc-defg-hij', title: 'Meet - abc-defg-hij', controls: left,
     pageText: '', tabId: null, now: 1,

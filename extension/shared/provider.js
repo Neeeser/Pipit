@@ -26,7 +26,7 @@ const JOIN_PATTERN = /join now|ask to join|join meeting|join audio|switch here/;
 const WAITING_PATTERN = /waiting for the host|asking to be let in|please wait|waiting room|let them know you.re here/;
 // The screen after leaving a call, which keeps the meeting's title: Meet's
 // "You left the meeting" offers to rejoin.
-const REJOIN_PATTERN = /^rejoin( rejoin)?$/;
+const REJOIN_PATTERN = /^(rejoin\s*)+$/;
 const MUTE_ON_PATTERN = /turn on microphone|unmute/;
 const MUTE_OFF_PATTERN = /turn off microphone|^mute/;
 
