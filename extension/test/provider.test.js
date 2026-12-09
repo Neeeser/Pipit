@@ -827,6 +827,7 @@ test('FaceTime on the web is in a call once let in, from its Leave button', () =
   assert.equal(faceTimeInCall(faceTimePage({ leave: true, toasts: ['Waiting to be let in…'] })), false);
   // The name screen and the join screen have no Leave button.
   assert.equal(faceTimeInCall(faceTimePage({ leave: false })), false);
+});
 
 test('Zoom\'s waiting room is waiting in its newer wording too', () => {
   assert.equal(
