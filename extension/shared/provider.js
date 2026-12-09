@@ -606,10 +606,16 @@ export function discordChannelIDFromHref(href) {
   return match ? match[1] : null;
 }
 
+/// The section at the foot of Discord's channel list that holds the voice
+/// panel and the account panel, by its accessible name on a live page.
+export const DISCORD_PANEL_SECTION = 'section[aria-label="User status and settings"]';
+
 /// Whether Discord's voice panel shows you connected: its bare Disconnect
-/// button, at the foot of the channel list. A direct-message call or a Stage
-/// channel may show the panel without a link to a server channel, so the
-/// button alone is the call; the link only names it.
+/// button, in the section at the foot of the channel list. A direct-message
+/// call or a Stage channel may show the panel without a link to a server
+/// channel, so the button alone is the call; the link only names it. Scoped to
+/// that section, because a Disconnect button elsewhere, such as one unlinking
+/// an account in Settings, is not a call.
 export function discordInCall(doc) {
-  return doc.querySelector('section button[aria-label="Disconnect"]') !== null;
+  return doc.querySelector(`${DISCORD_PANEL_SECTION} button[aria-label="Disconnect"]`) !== null;
 }

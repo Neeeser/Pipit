@@ -759,4 +759,10 @@ test('Discord is in a call whenever its voice panel offers Disconnect, link or n
   const doc = (found) => ({ querySelector: (selector) => (selector.includes('Disconnect') && found ? {} : null) });
   assert.equal(discordInCall(doc(true)), true);
   assert.equal(discordInCall(doc(false)), false);
+  // Only the voice panel's own section: a Disconnect button elsewhere, such as
+  // one unlinking an account in Settings > Connections, is not a call.
+  const panelOnly = { querySelector: (s) => (/User status and settings/.test(s) && /Disconnect/.test(s) ? {} : null) };
+  const elsewhere = { querySelector: (s) => (/User status and settings/.test(s) ? null : (/Disconnect/.test(s) ? {} : null)) };
+  assert.equal(discordInCall(panelOnly), true);
+  assert.equal(discordInCall(elsewhere), false);
 });
