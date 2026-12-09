@@ -70,6 +70,11 @@ public struct CoreAudioListenerToken: @unchecked Sendable {
 /// notification, and is caught because running processes are read on every
 /// poll.
 ///
+/// Not every process's running flag is notified either. Discord's renderer
+/// helper starts and stops its voice call's audio with none, so the periodic
+/// re-read of every running flag is how such a process is found, and its
+/// interval bounds how late a call in it is noticed.
+///
 /// The process list itself is read again with the running flags, and from
 /// scratch when the audio server restarts, so a lost list notification or a
 /// restarted coreaudiod costs at most one re-read interval rather than every
@@ -98,10 +103,13 @@ public final class CoreAudioProcessMonitor: @unchecked Sendable {
     private var onChange: (@Sendable () -> Void)?
     private var started = false
     private var lastReconcile: Double?
-    /// How often every process's running flag is read again, in case a
-    /// notification was lost. Thirty seconds of one read per object is a
-    /// small fraction of what one poll used to cost.
-    public static let reconcileInterval: Double = 30
+    /// How often every process's running flag is read again, for a process
+    /// whose change was never notified. One read per object every five
+    /// seconds, about nine a second on a Mac with 44 objects, against the 440
+    /// a second the old poll made. It also bounds how much of a call's opening
+    /// is lost when its process is one Core Audio does not notify for: at
+    /// thirty seconds a Discord call took up to that long to be found.
+    public static let reconcileInterval: Double = 5
 
     public init(source: any CoreAudioProcessSource = SystemCoreAudioProcessSource()) {
         self.source = source

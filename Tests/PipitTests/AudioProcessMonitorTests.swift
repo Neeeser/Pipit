@@ -176,9 +176,11 @@ struct AudioProcessMonitorTests {
         _ = monitor.processes(at: 0)
         server.resetCounts()
 
-        for tick in 1...10 { _ = monitor.processes(at: Double(tick) * 0.5) }
+        // Every poll between two re-reads.
+        let polls = Int(CoreAudioProcessMonitor.reconcileInterval / 0.5) - 1
+        for tick in 1...polls { _ = monitor.processes(at: Double(tick) * 0.5) }
 
-        // The old poll read five properties of every object: 2,200 reads here.
+        // The old poll read five properties of every object: 44 x 5 per poll.
         #expect(server.reads.values.reduce(0, +) == 0)
         #expect(server.listenerCount == 44)
     }
@@ -265,6 +267,24 @@ struct AudioProcessMonitorTests {
         #expect(monitor.processes(at: 1).first { $0.objectID == 100 }?.isRunningInput == false)
         let later = monitor.processes(at: CoreAudioProcessMonitor.reconcileInterval + 1)
         #expect(later.first { $0.objectID == 100 }?.isRunningInput == true)
+    }
+
+    /// Discord's renderer helper starts its voice call's input and output
+    /// with no notification for its running flag (measured on macOS 27.2),
+    /// so the re-read is the only way it is seen. At thirty seconds apart,
+    /// a call took up to that long to be found and its opening was lost.
+    @Test("a process that starts audio without a notification is seen within seconds")
+    func unannouncedAudioIsSeenWithinSeconds() {
+        let server = Self.idleServer(count: 3)
+        let monitor = CoreAudioProcessMonitor(source: server)
+        monitor.start {}
+        _ = monitor.processes(at: 0)
+        server.dropsNotifications = true
+        server.set(100, input: true)
+
+        #expect(CoreAudioProcessMonitor.reconcileInterval <= 5)
+        let soon = monitor.processes(at: 5.5)
+        #expect(soon.first { $0.objectID == 100 }?.isRunningInput == true)
     }
 
     @Test("a process that joined without a notification is found by the periodic re-read")
