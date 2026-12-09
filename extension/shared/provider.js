@@ -662,11 +662,13 @@ export function discordUsernameFromTileLabel(label) {
   return text.slice(comma + 2).trim() || null;
 }
 
-/// Whether the signed-in person is muted, from the account panel's switches.
-/// The first is Mute and the second Deafen, in any language; each says
-/// whether it is on through aria-checked.
+/// Whether the signed-in person is muted, from the panel's switches. Mute and
+/// Deafen are the last two, in that order and in any language, so another
+/// switch added above them leaves the reading alone; each says whether it is
+/// on through aria-checked.
 export function discordMuteSwitchState(switches) {
-  const state = switches[0] && switches[0].ariaChecked;
+  const mute = switches.length >= 2 ? switches[switches.length - 2] : null;
+  const state = mute && mute.ariaChecked;
   return state === 'true' ? true : state === 'false' ? false : null;
 }
 

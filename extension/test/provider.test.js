@@ -868,6 +868,7 @@ test('only the page\'s own left screen marks the call as left', () => {
 test('Discord rows read their mute state in English and leave other languages unknown', () => {
   assert.deepEqual(discordPersonFromLabel('Avery Example'), { name: 'Avery Example', muted: false });
   assert.deepEqual(discordPersonFromLabel('Avery Example, Muted'), { name: 'Avery Example', muted: true });
+  assert.deepEqual(discordPersonFromLabel('Avery Example, Video'), { name: 'Avery Example', muted: false });
   // A state in another language is not read as unmuted.
   assert.deepEqual(discordPersonFromLabel('Avery Example, Stummgeschaltet'), { name: 'Avery Example', muted: undefined });
 });
@@ -882,8 +883,10 @@ test('Discord\'s own tile is found by the username after its label\'s last comma
 test('Discord\'s mute switch is the account panel\'s first switch, whatever its label', () => {
   assert.equal(discordMuteSwitchState([{ ariaChecked: 'true' }, { ariaChecked: 'false' }]), true);
   assert.equal(discordMuteSwitchState([{ ariaChecked: 'false' }, { ariaChecked: 'true' }]), false);
+  // A switch added above Mute and Deafen does not take Mute's place.
+  assert.equal(discordMuteSwitchState([{ ariaChecked: 'false' }, { ariaChecked: 'true' }, { ariaChecked: 'false' }]), true);
   assert.equal(discordMuteSwitchState([]), null);
-  assert.equal(discordMuteSwitchState([{ ariaChecked: null }]), null);
+  assert.equal(discordMuteSwitchState([{ ariaChecked: 'true' }]), null);
 });
 
 test('a site reader\'s own mute reading wins over the controls', () => {
