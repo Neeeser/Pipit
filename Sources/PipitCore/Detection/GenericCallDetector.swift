@@ -331,9 +331,15 @@ extension ProviderEvidence {
     public func isNeverRecorded(neverRecord: Set<String>) -> Bool {
         guard browser == nil, !neverRecord.isEmpty else { return false }
         let identifiers = (provider.app?.desktopBundleIdentifiers ?? []) + [applicationBundleID].compactMap { $0 }
-        return identifiers.contains { identifier in
+        if identifiers.contains(where: { identifier in
             neverRecord.contains(MicrophoneIgnoreList.applicationIdentifier(for: identifier))
                 || neverRecord.contains(identifier)
+        }) {
+            return true
         }
+        // The old prompt saved whichever process held the microphone, which
+        // can be one of the app's helpers under its audio prefix.
+        guard let app = provider.app else { return false }
+        return neverRecord.contains { MeetingApp.owning(bundleIdentifier: $0, in: [app]) != nil }
     }
 }

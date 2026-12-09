@@ -26,6 +26,11 @@ struct NeverRecordTests {
         // the microphone.
         let helper = Self.evidence(.zoom, app: "us.zoom.xos.helper.Audio")
         #expect(helper.isNeverRecorded(neverRecord: ["us.zoom.xos"]))
+        // The old prompt saved whichever process held the microphone, which
+        // can be a helper under the app's audio prefix.
+        let zoom2 = Self.evidence(.zoom, app: "us.zoom.xos")
+        #expect(zoom2.isNeverRecorded(neverRecord: ["us.zoom.xos.audiohost"]))
+        #expect(!zoom2.isNeverRecorded(neverRecord: ["us.zoom.xosother"]))
     }
 
     /// A browser on the list was a call on some site the add-on does not read.
