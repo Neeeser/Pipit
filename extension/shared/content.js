@@ -11,6 +11,7 @@
 /* global zoomParticipantFromLabel, createSpeakingTracker */
 /* global teamsParticipantFromLabel, teamsParticipantID, slackParticipantFromTile */
 /* global discordPersonFromLabel, discordUserIDFromAvatar, discordChannelIDFromHref, discordInCall */
+/* global DISCORD_PANEL_SECTION */
 
 const api = globalThis.browser ?? globalThis.chrome;
 const POLL_MS = 500;
@@ -205,7 +206,7 @@ function readSlackTiles() {
 // "Channel / Server". The panel stays while you open other channels, unlike
 // the tab title and the call view, which follow whatever is open.
 function discordVoicePanelLink() {
-  for (const button of document.querySelectorAll('section button[aria-label="Disconnect"]')) {
+  for (const button of document.querySelectorAll(`${DISCORD_PANEL_SECTION} button[aria-label="Disconnect"]`)) {
     const section = button.closest('section');
     for (let node = button.parentElement; node && node !== section; node = node.parentElement) {
       const link = node.querySelector('a[href^="/channels/"]');
