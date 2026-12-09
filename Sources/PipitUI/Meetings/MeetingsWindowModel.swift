@@ -502,6 +502,12 @@ public final class MeetingsWindowModel {
     /// without Shift.
     private var selectionAnchor: String?
 
+    /// Puts the keys in the sidebar's search field, showing the sidebar if it
+    /// is hidden.
+    public func focusSearchField() {
+        searchFieldFocusRequests += 1
+    }
+
     /// `extending` toggles one row (Command-click). `throughRange` selects
     /// every visible row from the anchor to this one (Shift-click), and adds
     /// that range to the selection when `extending` is also set
@@ -512,12 +518,6 @@ public final class MeetingsWindowModel {
     /// frame instead of after the transcript has been decoded and laid out.
     /// Measured on a three-hour meeting, that was most of a second with nothing
     /// on screen changing.
-    /// Puts the keys in the sidebar's search field, showing the sidebar if it
-    /// is hidden.
-    public func focusSearchField() {
-        searchFieldFocusRequests += 1
-    }
-
     public func select(
         _ id: String, extending: Bool, throughRange: Bool = false, openingLater: Bool = false
     ) {

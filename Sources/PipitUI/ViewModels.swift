@@ -627,7 +627,11 @@ public final class MeetingReviewModel {
         navigation?.kind == .speaker(name: row.displayName, recordingID: row.recordingID)
     }
 
+    /// Opens the find strip and gives it the keys. With no transcript yet
+    /// there is nothing to search, and a strip opened then appeared only when
+    /// the lines arrived, taking the keys from whatever was being typed.
     public func beginSearch() {
+        guard !combinedLines.isEmpty else { return }
         isSearching = true
         findFieldFocusRequests += 1
         if navigation?.isSearch != true { navigation = nil }

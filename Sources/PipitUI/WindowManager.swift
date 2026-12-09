@@ -487,9 +487,14 @@ public final class WindowManager {
         findMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self, weak window] event in
             guard let self, let window, window.isKeyWindow, let model = meetingsModel else { return event }
             let modifiers = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
-            if modifiers == [.command, .option], event.charactersIgnoringModifiers == "f" {
+            switch Self.findShortcut(for: event) {
+            case .searchMeetings:
                 searchMeetings()
                 return nil
+            case .findInTranscript where model.tab == .transcript && model.detail != nil:
+                findInTranscript()
+                return nil
+            default: break
             }
             guard let detail = model.detail else { return event }
             if Self.isPlayPause(event, modifiers: modifiers, in: window), detail.playback.hasAudio {
@@ -503,10 +508,6 @@ public final class WindowManager {
                 return nil
             }
             guard model.tab == .transcript else { return event }
-            if modifiers == .command, event.charactersIgnoringModifiers == "f" {
-                findInTranscript()
-                return nil
-            }
             // Escape closes the strip wherever focus is. The strip's own
             // cancel button never saw the key while the sidebar field held it.
             let escape: UInt16 = 53
@@ -1056,11 +1057,33 @@ extension NSWindow {
 // MARK: - the meetings window's two searches
 
 extension WindowManager {
+    /// The meetings window's two searches, by their keys.
+    enum FindShortcut: Equatable {
+        /// Command-F: the open transcript.
+        case findInTranscript
+        /// Option-Command-F: the sidebar's search field.
+        case searchMeetings
+    }
+
+    /// Which search a key press asks for, if either.
+    /// Caps Lock is left out of the comparison: it is a modifier flag too,
+    /// and with it on neither key was recognised.
+    static func findShortcut(for event: NSEvent) -> FindShortcut? {
+        let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
+        guard event.charactersIgnoringModifiers?.lowercased() == "f" else { return nil }
+        switch modifiers {
+        case .command: return .findInTranscript
+        case [.command, .option]: return .searchMeetings
+        default: return nil
+        }
+    }
+
     /// Whether Edit > Find > Find in Transcript has a transcript to search:
-    /// the meetings window is in front with a meeting open on that tab.
+    /// the meetings window is in front with a meeting's transcript showing.
     var canFindInTranscript: Bool {
-        guard meetingsWindow?.isKeyWindow == true, let model = meetingsModel else { return false }
-        return model.detail != nil && model.tab == .transcript
+        guard meetingsWindow?.isKeyWindow == true, let model = meetingsModel, let detail = model.detail
+        else { return false }
+        return model.tab == .transcript && !detail.combinedLines.isEmpty
     }
 
     /// Whether Edit > Find > Search Meetings has a search field to go to.
