@@ -104,6 +104,19 @@ test('a waiting room is reported as waiting, not as a call', () => {
   );
 });
 
+test('Meet\'s waiting screen is waiting even though it shows Leave call', () => {
+  // A signed-in guest who asks to join waits on a screen with the call's own
+  // Leave call button under the waiting text.
+  const waitingText = 'Please wait until a meeting host brings you into the call';
+  assert.equal(stateFromControls([leaveControl], waitingText), 'waiting');
+  assert.equal(stateFromControls([leaveControl], 'Asking to be let in…'), 'waiting');
+  // A host in a call sees guests waiting, which must not end their recording.
+  assert.equal(stateFromControls([leaveControl], '1 guest waiting Someone wants to join this call'), 'in_call');
+  // Chat or captions in a real call can mention waiting; only the waiting
+  // screen's own line counts.
+  assert.equal(stateFromControls([leaveControl], 'Chat\nI was waiting for the host too\nplease wait until a meeting host brings you into the call, he said'), 'in_call');
+});
+
 test('mute state comes from the inverted control label', () => {
   assert.equal(mutedFromControls([micOn]), false);
   assert.equal(mutedFromControls([micOff]), true);
