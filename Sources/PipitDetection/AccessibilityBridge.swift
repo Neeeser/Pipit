@@ -399,7 +399,20 @@ public struct SlackAccessibilityReader: Sendable {
 }
 
 extension AXUIElement {
+    /// How long one accessibility call to another app may take. The default is
+    /// about six seconds, and a window walk makes many calls on the detection
+    /// queue every app shares, so a hung Zoom or Teams stalled detection for
+    /// all of them. A call that times out fails, and the walk stops there.
+    static let messagingTimeout: Float = 1
+
+    private static let processWideTimeout: Void = {
+        AXUIElementSetMessagingTimeout(AXUIElementCreateSystemWide(), messagingTimeout)
+    }()
+
     static func forApplication(pid: pid_t) -> AXUIElement {
-        AXUIElementCreateApplication(pid)
+        _ = processWideTimeout
+        let element = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(element, messagingTimeout)
+        return element
     }
 }

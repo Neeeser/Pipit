@@ -775,7 +775,8 @@ public struct SessionController: Sendable {
         } else {
             // A provisional name, such as the conversation open in Slack's main
             // window before the huddle's own window reports, is not announced.
-            let announced = best.titleOrigin == .provisional && titles.providerIsProvisional == true
+            let announced =
+                best.titleOrigin == .provisional && titles.providerIsProvisional == true
                 ? nil : titles.resolved
             actions.append(.notify(.startedRecording(provider: best.provider, title: announced)))
         }
