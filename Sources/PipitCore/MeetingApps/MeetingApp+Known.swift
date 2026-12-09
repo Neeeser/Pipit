@@ -89,9 +89,11 @@ extension MeetingApp {
     /// call's audio runs in the system's conferencing service, not in the
     /// FaceTime app: `avconferenced` takes the microphone and the output as a
     /// call starts and lets go as it ends, and Pipit taps it for the far side.
-    /// Asks first by default, since FaceTime calls are often personal. The
-    /// browser add-on reads FaceTime on the web, where a person without an
-    /// Apple device joins a call from a link.
+    /// Asks first by default, since FaceTime calls are often personal. A phone
+    /// call relayed from an iPhone may run through the same service and then
+    /// counts as FaceTime too; that has not been checked. The browser add-on
+    /// reads FaceTime on the web, where a person without an Apple device joins
+    /// a call from a link.
     public static let faceTime = MeetingApp(
         provider: .faceTime,
         source: .faceTime,

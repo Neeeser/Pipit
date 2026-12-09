@@ -810,25 +810,21 @@ test('a call reported by a page that just changed waits until it holds', () => {
   assert.equal(settler.settle(null, { state: 'browsing' }, 23_000).state, 'browsing');
 });
 
-// A FaceTime web page keeps its controls inside custom elements' shadow roots.
-function shadowHost(children) {
-  return { tagName: 'CALL-CONTROLS', getAttribute: () => null, textContent: '', shadowRoot: shadowTree(children) };
-}
-function shadowTree(children) {
-  return { querySelectorAll: () => children };
-}
-function faceTimeButton(label) {
-  return { tagName: 'BUTTON', getAttribute: (name) => (name === 'aria-label' ? label : null), textContent: label };
-}
-function faceTimePage(buttons, text) {
-  return { ...shadowTree([shadowHost(buttons)]), body: { innerText: text } };
+// FaceTime on the web: its Leave button is a `ui-button` with a role and an
+// id, and the waiting line is an alert toast.
+function faceTimePage({ leave, toasts = [] }) {
+  return {
+    querySelector: (selector) => (selector.includes('callcontrols-leave-button') && leave ? {} : null),
+    querySelectorAll: (selector) => (selector === '[role="alert"]' ? toasts.map((text) => ({ textContent: text })) : []),
+  };
 }
 
 test('FaceTime on the web is in a call once let in, from its Leave button', () => {
-  const controls = [faceTimeButton('Leave'), faceTimeButton('Camera'), faceTimeButton('Mute')];
-  assert.equal(faceTimeInCall(faceTimePage(controls, 'Call controls\nFaceTime Call')), true);
+  assert.equal(faceTimeInCall(faceTimePage({ leave: true })), true);
+  // Other toasts in a call do not hold it back.
+  assert.equal(faceTimeInCall(faceTimePage({ leave: true, toasts: ['A Guest joined'] })), true);
   // The guest waiting to be let in already has the Leave button.
-  assert.equal(faceTimeInCall(faceTimePage(controls, 'Waiting to be let in…\nCall controls')), false);
+  assert.equal(faceTimeInCall(faceTimePage({ leave: true, toasts: ['Waiting to be let in…'] })), false);
   // The name screen and the join screen have no Leave button.
-  assert.equal(faceTimeInCall(faceTimePage([faceTimeButton('Join')], 'Join as "A Guest"')), false);
+  assert.equal(faceTimeInCall(faceTimePage({ leave: false })), false);
 });

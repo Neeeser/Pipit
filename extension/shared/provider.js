@@ -554,34 +554,20 @@ export function buildState({
   };
 }
 
-/// Elements of a page and of every shadow root inside it, up to `limit`.
-/// FaceTime on the web draws its controls inside custom elements' shadow
-/// roots, which a page's own `querySelectorAll` does not reach.
-function elementsWithShadowRoots(root, limit = 3000) {
-  const found = [];
-  const pending = [root];
-  while (pending.length && found.length < limit) {
-    for (const element of pending.shift().querySelectorAll('*')) {
-      found.push(element);
-      if (element.shadowRoot) pending.push(element.shadowRoot);
-      if (found.length >= limit) break;
-    }
-  }
-  return found;
-}
-
+/// The call's Leave button on FaceTime on the web. It is a `ui-button` whose
+/// id names it in any language; the page has one per place the control is
+/// drawn, all starting this way.
+const FACETIME_LEAVE = '[role="button"][id^="callcontrols-leave-button"]';
 const FACETIME_WAITING = /waiting to be let in/i;
 
-/// Whether a FaceTime web page is in the call. The call's Leave button
-/// appears as the guest asks to join, so the page counts as joined only once
-/// its "Waiting to be let in" line is gone.
+/// Whether a FaceTime web page is in the call. The guest's Leave button
+/// appears as they ask to join, while an alert toast says they are waiting,
+/// so the page counts as joined only once that line is gone. Two lookups and
+/// no text read of the page, since the add-on reads it several times a second.
 export function faceTimeInCall(doc) {
-  const leave = elementsWithShadowRoots(doc).some((element) => (
-    (element.tagName === 'BUTTON' || element.getAttribute('role') === 'button')
-    && (element.getAttribute('aria-label') || element.textContent || '').trim() === 'Leave'
-  ));
-  if (!leave) return false;
-  return !FACETIME_WAITING.test((doc.body && doc.body.innerText) || '');
+  if (!doc.querySelector(FACETIME_LEAVE)) return false;
+  return ![...doc.querySelectorAll('[role="alert"]')]
+    .some((toast) => FACETIME_WAITING.test(toast.textContent || ''));
 }
 
 /// Holds back a page's first reading of being in a call until it has held for
