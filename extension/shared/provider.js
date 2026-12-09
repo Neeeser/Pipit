@@ -569,8 +569,14 @@ export function teamsParticipantID(name) {
 /// a guest joins at /light-meetings/launch, so the address cannot say the page
 /// is for one meeting, and these ids read the same in every language.
 export function teamsStage(doc) {
-  if (doc.querySelector('[data-tid="calling-lobby-screen"]')) return 'waiting';
-  if (doc.querySelector('[data-tid="calling-prejoin-screen"]')) return 'prejoin';
+  // Only a marker on show counts: one left in the page, hidden, after the
+  // person is let in says nothing about the call.
+  const shown = (selector) => {
+    const element = doc.querySelector(selector);
+    return !!element && element.getClientRects().length > 0;
+  };
+  if (shown('[data-tid="calling-lobby-screen"]')) return 'waiting';
+  if (shown('[data-tid="calling-prejoin-screen"]')) return 'prejoin';
   return null;
 }
 

@@ -956,14 +956,22 @@ test('Teams\' join screen and lobby hold at addresses that carry no meeting numb
 // Teams marks its join screen and lobby with its own test ids, in any
 // language and at any address: the whole app runs at /v2/, and a guest's join
 // runs at /light-meetings/launch, neither with a meeting number.
-function teamsPage(tids) {
-  return { querySelector: (selector) => (tids.some((tid) => selector.includes(`"${tid}"`)) ? {} : null) };
+function teamsPage(tids, hidden = []) {
+  return {
+    querySelector: (selector) => {
+      const tid = tids.find((id) => selector.includes(`"${id}"`));
+      if (!tid) return null;
+      return { getClientRects: () => (hidden.includes(tid) ? [] : [{}]) };
+    },
+  };
 }
 
 test('Teams\' join screen and lobby are read from their own markers, at any address', () => {
   assert.equal(teamsStage(teamsPage(['calling-prejoin-screen'])), 'prejoin');
   assert.equal(teamsStage(teamsPage(['calling-lobby-screen'])), 'waiting');
   assert.equal(teamsStage(teamsPage([])), null);
+  // A marker left in the page, hidden, after admission says nothing.
+  assert.equal(teamsStage(teamsPage(['calling-lobby-screen'], ['calling-lobby-screen'])), null);
   for (const href of [
     'https://teams.microsoft.com/v2/',
     'https://teams.live.com/v2/',

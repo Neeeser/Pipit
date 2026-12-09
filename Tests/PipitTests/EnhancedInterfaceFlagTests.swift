@@ -87,4 +87,29 @@ struct EnhancedInterfaceFlagTests {
         flag.clearAll()
         #expect(calls.all.isEmpty)
     }
+
+    /// A read on the detection queue can have recorded the process and be
+    /// about to write when Pipit stops: the stop must still win.
+    @Test("a stop that lands between recording a process and writing still leaves the flag off")
+    func stopDuringWrite() {
+        let calls = Calls()
+        let box = FlagBox()
+        let flag = EnhancedInterfaceFlag(
+            isOn: { _ in false },
+            apply: { pid, on in
+                // The stop lands after the process was recorded and before
+                // this write reaches Teams.
+                if on, calls.all.isEmpty { box.flag?.clearAll() }
+                calls.add(pid, on)
+                return 0
+            }
+        )
+        box.flag = flag
+        flag.set(true, pid: 10)
+        #expect(calls.all.last == "10:false")
+    }
+
+    private final class FlagBox: @unchecked Sendable {
+        var flag: EnhancedInterfaceFlag?
+    }
 }

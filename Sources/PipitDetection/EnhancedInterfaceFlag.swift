@@ -36,6 +36,10 @@ final class EnhancedInterfaceFlag: Sendable {
             }
             guard inserted else { return }
             write(true, pid: pid)
+            // A stop that landed between recording the process and this write
+            // has already cleared; undo the write so the stop wins.
+            let stoppedSince = state.withLock { $0.stopped }
+            if stoppedSince { write(false, pid: pid) }
         } else {
             let removed = state.withLock { $0.pids.remove(pid) != nil }
             guard removed else { return }
