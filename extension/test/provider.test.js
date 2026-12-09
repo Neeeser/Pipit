@@ -17,6 +17,7 @@ import {
   discordPersonFromLabel,
   discordUserIDFromAvatar,
   discordChannelIDFromHref,
+  discordInCall,
   createSpeakingTracker,
   meetTileName,
   controlsFromDocuments,
@@ -750,4 +751,12 @@ test('a Discord channel link gives the channel', () => {
   assert.equal(discordChannelIDFromHref('/channels/200000000000000001/200000000000000002'), '200000000000000002');
   assert.equal(discordChannelIDFromHref('/channels/@me/200000000000000003'), '200000000000000003');
   assert.equal(discordChannelIDFromHref('/store'), null);
+});
+
+test('Discord is in a call whenever its voice panel offers Disconnect, link or not', () => {
+  // A direct-message call or a Stage channel may show the panel without a
+  // link to a server channel; the link names the call, the button is the call.
+  const doc = (found) => ({ querySelector: (selector) => (selector.includes('Disconnect') && found ? {} : null) });
+  assert.equal(discordInCall(doc(true)), true);
+  assert.equal(discordInCall(doc(false)), false);
 });
