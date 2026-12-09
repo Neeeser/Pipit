@@ -109,7 +109,7 @@ public enum BrowserWindowTitle {
     }
 
     public static func parse(_ rawTitle: String) -> Parsed? {
-        let title = rawTitle.trimmingCharacters(in: .whitespaces)
+        let title = strippingSoundIndicator(rawTitle).trimmingCharacters(in: .whitespaces)
         guard !title.isEmpty else { return nil }
 
         if title == "Google Meet" || title == "Meet" {
@@ -168,6 +168,16 @@ public enum BrowserWindowTitle {
     private static let browserSuffixPattern =
         #" [-\u{2013}\u{2014}] (Private Browsing|Incognito|InPrivate|Google Chrome|Mozilla Firefox"#
         + #"|Microsoft Edge|Brave|Arc|Vivaldi|Safari)( [-\u{2013}\u{2014}] .*)?"#
+
+    /// The speaker Chrome on macOS appends to a window's title while a tab in
+    /// it plays sound (or is muted). It ends the page title, ahead of anything
+    /// the browser appends after it, and describes the tab, not the meeting.
+    private static let soundIndicatorPattern =
+        #" [\x{1F50A}\x{1F507}]\x{FE0F}?(?=$| [-\x{2013}\x{2014}] )"#
+
+    private static func strippingSoundIndicator(_ text: String) -> String {
+        text.replacingOccurrences(of: soundIndicatorPattern, with: "", options: .regularExpression)
+    }
 
     private static func strippingBrowserSuffix(_ text: String) -> String {
         guard let range = text.range(of: browserSuffixPattern + "$", options: .regularExpression) else { return text }
