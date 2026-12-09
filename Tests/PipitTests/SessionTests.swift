@@ -990,3 +990,76 @@ struct DiscordAboveUnknownTests {
         #expect(desktop.snapshot.provider == .discord)
     }
 }
+
+@Suite("Newer call wins between Discord and an unrecognised call")
+struct NewerCallWinsTests {
+    private static let wall = Date(timeIntervalSince1970: 1_787_070_000)
+    private static let discord = ProviderEvidence(
+        provider: .discord, confidence: .confirmed, source: .browserSensor, title: "General / Northwind",
+        browser: .chrome, applicationBundleID: "com.google.Chrome", audioBundlePrefixes: ["com.google.Chrome"]
+    )
+
+    private static func call(_ app: String, _ confidence: MeetingConfidence = .confirmed) -> ProviderEvidence {
+        ProviderEvidence(
+            provider: .unknown, confidence: confidence, source: .native,
+            applicationBundleID: app, audioBundlePrefixes: [app]
+        )
+    }
+
+    /// Connected to a Discord channel all day, someone takes a call in an app
+    /// Pipit does not recognise: the call they just picked up is the one to
+    /// record.
+    @Test("a call that starts while a Discord channel is open is recorded")
+    func callAfterDiscordWins() {
+        var controller = SessionController()
+        _ = controller.update(evidence: [Self.discord], now: 100, wallClock: Self.wall)
+        #expect(controller.snapshot.provider == .discord)
+        _ = controller.update(evidence: [Self.discord, Self.call("com.example.phone")], now: 200, wallClock: Self.wall)
+        #expect(controller.snapshot.provider == .unknown)
+    }
+
+    /// An app that holds the microphone all day, such as a noise filter, was
+    /// there before the Discord call and does not interrupt it.
+    @Test("a Discord call that starts while an unrecognised app holds the microphone is recorded")
+    func discordAfterCallWins() {
+        var controller = SessionController()
+        _ = controller.update(evidence: [Self.call("com.example.filter")], now: 100, wallClock: Self.wall)
+        _ = controller.update(
+            evidence: [Self.call("com.example.filter"), Self.discord], now: 200, wallClock: Self.wall)
+        #expect(controller.snapshot.provider == .discord)
+    }
+
+    /// A noise filter opens the real microphone as the browser opens its
+    /// virtual one, so the generic detector first sees it a poll or two after
+    /// the add-on reports Discord, and confirms it after its dwell. Seen that
+    /// close together, the two started together and Discord keeps recording.
+    @Test("an unrecognised app that starts with the Discord call does not take over")
+    func startedTogetherKeepsDiscord() {
+        var controller = SessionController()
+        _ = controller.update(evidence: [Self.discord], now: 100, wallClock: Self.wall)
+        let filter = "com.example.filter"
+        _ = controller.update(
+            evidence: [Self.discord, Self.call(filter, .candidate)], now: 101, wallClock: Self.wall)
+        _ = controller.update(evidence: [Self.discord, Self.call(filter)], now: 125, wallClock: Self.wall)
+        #expect(controller.snapshot.provider == .discord)
+    }
+
+    /// An always-on filter, an older Discord channel and a new call, reported
+    /// in the generic detector's order (by bundle identifier): the new call is
+    /// recorded whatever order the evidence arrives in.
+    @Test("with a filter, a Discord channel and a new call, the new call is recorded in any order")
+    func threeCallsAreOrderedTotally() {
+        let filter = Self.call("ai.example.filter")
+        let phone = Self.call("com.example.phone")
+        for order in [[filter, phone, Self.discord], [Self.discord, phone, filter], [phone, filter, Self.discord]] {
+            var controller = SessionController()
+            _ = controller.update(evidence: [filter], now: 100, wallClock: Self.wall)
+            _ = controller.update(evidence: [filter, Self.discord], now: 110, wallClock: Self.wall)
+            #expect(controller.snapshot.provider == .discord)
+            let actions = controller.update(evidence: order, now: 300, wallClock: Self.wall)
+            #expect(controller.snapshot.provider == .unknown)
+            #expect(String(describing: actions).contains("com.example.phone"))
+            #expect(!String(describing: actions).contains("ai.example.filter"))
+        }
+    }
+}
