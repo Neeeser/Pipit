@@ -34,7 +34,7 @@ struct TranscriptFindTests {
         detail.beginSearch()
 
         #expect(!detail.isSearching)
-        #expect(detail.findFieldFocusRequests == 0)
+        #expect(!detail.findFieldWantsFocus)
     }
 
     /// Caps Lock is a modifier flag too, so comparing the flags whole missed

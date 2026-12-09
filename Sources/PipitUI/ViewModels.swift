@@ -537,9 +537,9 @@ public final class MeetingReviewModel {
     /// Whether the search field is up. Separate from `navigation`, which is
     /// nil until the field holds something to look for.
     public var isSearching = false
-    /// Counts Command-F presses, so a press while the find field is already
-    /// up still takes the keys back from wherever they went.
-    public private(set) var findFieldFocusRequests = 0
+    /// Set by Command-F, cleared by the find field once it has the keys, so a
+    /// press while the strip is already up still takes them back.
+    public var findFieldWantsFocus = false
     /// What is typed into the picker and which row the arrow keys are on. Held
     /// here rather than in the popover, which is rebuilt on every assignment.
     @ObservationIgnored public let picker = PeoplePickerModel()
@@ -633,7 +633,7 @@ public final class MeetingReviewModel {
     public func beginSearch() {
         guard !combinedLines.isEmpty else { return }
         isSearching = true
-        findFieldFocusRequests += 1
+        findFieldWantsFocus = true
         if navigation?.isSearch != true { navigation = nil }
     }
 

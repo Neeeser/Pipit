@@ -395,7 +395,7 @@ struct MeetingsWindowRenderTests {
     @Test("the find field takes the keys once it is in a window, when it was asked before")
     func findFieldWaitsForItsWindow() throws {
         NSApplication.shared.setActivationPolicy(.prohibited)
-        let field = TranscriptFindField.Field()
+        let field = FocusableTextField.Field()
         field.placeholderString = "Find in transcript"
         field.takeFocus()
 
@@ -439,6 +439,58 @@ struct MeetingsWindowRenderTests {
 
             #expect(Self.focusedPlaceholder(in: window) == "Search", "sidebar \(sidebar)")
         }
+    }
+
+    /// Option-Command-F did nothing once a click had put the keys in the find
+    /// field or in the transcript's text: SwiftUI still counted the search
+    /// field as focused, so asking for it again moved nothing.
+    @Test("searching meetings takes the keys back after a click into the find field or the transcript")
+    func searchMeetingsAfterAClick() async throws {
+        let root = try TestPaths.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        NSApplication.shared.setActivationPolicy(.prohibited)
+        let built = try WindowRender.makeArchive(root: root)
+        let model = MeetingsWindowModel(runtime: built.runtime)
+        await model.reload()
+        model.select(built.open, extending: false)
+        let window = WindowManager.makeMeetingsWindow(
+            content: MeetingsWindowView(model: model), autosaveName: "PipitRenderTest")
+        WindowRender.orderInOutOfSight(window)
+        defer { window.close() }
+        window.contentView?.layoutSubtreeIfNeeded()
+        try await Task.sleep(for: .milliseconds(400))
+        let detail = try #require(model.detail)
+        // The strip open, and the keys back in the search field.
+        detail.beginSearch()
+        try await Task.sleep(for: .milliseconds(300))
+        model.focusSearchField()
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(Self.focusedPlaceholder(in: window) == "Search")
+
+        let content = try #require(window.contentView)
+        let clicked: [(String, NSView?)] = [
+            (
+                "the find field",
+                Self.descendants(of: content).first { ($0 as? NSTextField)?.placeholderString == "Find in transcript" }
+            ),
+            ("a transcript paragraph", Self.descendants(of: content).first { $0 is TranscriptTextView }),
+        ]
+        for (name, view) in clicked {
+            let target = try #require(view, "no \(name) in the window")
+            // What a click does: AppKit moves the first responder itself.
+            window.makeFirstResponder(target)
+            try await Task.sleep(for: .milliseconds(200))
+            #expect(Self.focusedPlaceholder(in: window) != "Search", "the click into \(name) did not take the keys")
+
+            model.focusSearchField()
+            try await Task.sleep(for: .milliseconds(300))
+
+            #expect(Self.focusedPlaceholder(in: window) == "Search", "after a click into \(name)")
+        }
+    }
+
+    private static func descendants(of view: NSView) -> [NSView] {
+        view.subviews + view.subviews.flatMap { descendants(of: $0) }
     }
 
     /// The placeholder of the text field being typed into, if one is.

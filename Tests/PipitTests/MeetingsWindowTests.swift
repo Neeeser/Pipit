@@ -461,18 +461,11 @@ struct MeetingSourceTests {
 
     @Test("backspace drops the held source only when nothing is typed")
     func backspaceDropsTheHeldSourceOnlyWhenNothingIsTyped() async throws {
-        // Measured: `onKeyPress(.delete)` never fires for the Delete
-        // key here, while the general form receives it as "\u{7F}".
-        // The rule is matched on the characters for that reason.
-        func drops(_ characters: String, _ query: String, _ held: Bool) -> Bool {
-            SearchFieldKey.dropsHeldSource(
-                characters: characters, query: query, hasSource: held
-            )
-        }
-        #expect(drops("\u{7F}", "", true))
-        #expect(!drops("\u{7F}", "rel", true), "with words typed, backspace edits the words")
-        #expect(!drops("\u{7F}", "", false), "and there is nothing to drop")
-        #expect(!drops("a", "", true), "another key types")
+        #expect(SearchFieldKey.dropsHeldSource(query: "", hasSource: true))
+        #expect(
+            !SearchFieldKey.dropsHeldSource(query: "rel", hasSource: true),
+            "with words typed, backspace edits the words")
+        #expect(!SearchFieldKey.dropsHeldSource(query: "", hasSource: false), "and there is nothing to drop")
     }
 
     @Test("no two sources share a glyph")
