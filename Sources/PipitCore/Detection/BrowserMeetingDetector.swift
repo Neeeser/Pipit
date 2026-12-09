@@ -152,11 +152,13 @@ public enum BrowserWindowTitle {
             }
             // The web client's titles in this repo's tests end in "Zoom" or
             // "Zoom Meeting", optionally followed by what the browser adds (a
-            // private-browsing label, a profile name). The parse stays broad so a
-            // call is not missed, but a title that mentions Zoom some other way
-            // is not a meeting page.
-            let isLanding = name.isEmpty || name == "Zoom"
+            // private-browsing label, a profile name). A title that mentions
+            // Zoom some other way ("Sign In | Zoom", a mail about Zoom) is
+            // Zoom's site or a page about it, not a call: with the microphone
+            // open it arms capture but records nothing, since the microphone
+            // may belong to a call in another tab.
             let endsLikeMeetingPage = ending != nil
+            let isLanding = name.isEmpty || name == "Zoom" || !endsLikeMeetingPage
             return Parsed(
                 provider: .zoom, meetingID: nil, title: isLanding ? nil : name, isLanding: isLanding,
                 isMeetingPage: !isLanding && endsLikeMeetingPage
@@ -213,7 +215,9 @@ public enum BrowserWindowTitle {
         if provider == .slack, let slackTitle = slackTitle(trimmed) {
             return SlackWindowTitle.parse(slackTitle).flatMap { $0.isHuddlePreview ? nil : $0.conversation }
         }
-        guard let parsed = parse(trimmed) else { return trimmed }
+        // Likewise a provider's title rules are for its own tabs: a Discord
+        // channel named "Zoom alternatives" is not a page on Zoom's site.
+        guard let parsed = parse(trimmed), provider == nil || parsed.provider == provider else { return trimmed }
         return parsed.title
     }
 
@@ -252,15 +256,22 @@ public struct BrowserMeetingDetector: Sendable {
         /// How long a provider window title is remembered after it stops being
         /// visible, so a closed tab does not keep producing evidence.
         public var titleMemorySeconds: Double
+        /// How long a meeting the add-on saw end is kept from the native path.
+        /// Long enough to cover a left call's page and the microphone Meet keeps
+        /// open after it; short enough that a recurring meeting's code, used
+        /// again later where the add-on cannot see it, still records.
+        public var leftMeetingMemorySeconds: Double
 
         public init(
             nativeConfirmDwellSeconds: Double = 20,
             nativeEndGraceSeconds: Double = 12,
-            titleMemorySeconds: Double = 120
+            titleMemorySeconds: Double = 120,
+            leftMeetingMemorySeconds: Double = 1800
         ) {
             self.nativeConfirmDwellSeconds = nativeConfirmDwellSeconds
             self.nativeEndGraceSeconds = nativeEndGraceSeconds
             self.titleMemorySeconds = titleMemorySeconds
+            self.leftMeetingMemorySeconds = leftMeetingMemorySeconds
         }
     }
 
@@ -284,6 +295,8 @@ public struct BrowserMeetingDetector: Sendable {
     public private(set) var evidence: ProviderEvidence
 
     private var micHeldSince: Double?
+    /// Meetings the add-on reported as ended, by provider and code, with when.
+    private var leftMeetings: [String: Double] = [:]
     private var micReleasedSince: Double?
     private var lastNativeParse: BrowserWindowTitle.Parsed?
     private var lastNativeParseAt: Double?
@@ -396,7 +409,16 @@ public struct BrowserMeetingDetector: Sendable {
             addOnReportedMeeting = false
         }
 
-        let native = nativeEvidence(native: signals, parsed: parsed ?? lastNativeParse, at: now)
+        var native = nativeEvidence(native: signals, parsed: parsed ?? lastNativeParse, at: now)
+        // The add-on reads the page itself. A meeting it saw end (Meet's "You
+        // left the meeting" screen keeps the meeting's title, and Meet keeps
+        // the microphone open for a while after) is over, even once that page
+        // moves on, so an open microphone belongs to something else. Reporting
+        // the meeting in a call again, as a rejoin does, clears it.
+        noteLeftMeetings(at: now)
+        if let meetingID = native.meetingID, leftMeetings[Self.meetingKey(native.provider, meetingID)] != nil {
+            native.confidence = .none
+        }
         guard let event = sensor.currentEvent(at: now) else {
             evidence = native
             return evidence
@@ -423,6 +445,23 @@ public struct BrowserMeetingDetector: Sendable {
         }
         evidence = sensed
         return evidence
+    }
+
+    private static func meetingKey(_ provider: MeetingProvider, _ meetingID: String) -> String {
+        "\(provider.rawValue)|\(meetingID)"
+    }
+
+    private mutating func noteLeftMeetings(at now: Double) {
+        for event in sensor.liveEvents {
+            guard let meetingID = event.meetingID else { continue }
+            let key = Self.meetingKey(event.provider, meetingID)
+            switch event.state {
+            case .ended: leftMeetings[key] = now
+            case .inCall, .reconnecting: leftMeetings[key] = nil
+            case .prejoin, .waiting, .browsing, .unknown: break
+            }
+        }
+        leftMeetings = leftMeetings.filter { now - $0.value < configuration.leftMeetingMemorySeconds }
     }
 
     private static func sameMeeting(_ lhs: BrowserWindowTitle.Parsed, _ rhs: BrowserWindowTitle.Parsed) -> Bool {

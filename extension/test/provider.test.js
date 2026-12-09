@@ -827,4 +827,21 @@ test('FaceTime on the web is in a call once let in, from its Leave button', () =
   assert.equal(faceTimeInCall(faceTimePage({ leave: true, toasts: ['Waiting to be let in…'] })), false);
   // The name screen and the join screen have no Leave button.
   assert.equal(faceTimeInCall(faceTimePage({ leave: false })), false);
+
+test('Zoom\'s waiting room is waiting in its newer wording too', () => {
+  assert.equal(
+    stateFromControls([{ ariaLabel: 'Exit', text: 'Exit' }], 'Host has joined. We’ve let them know you’re here.'),
+    'waiting',
+  );
+  assert.equal(stateFromControls([], 'Host has joined. We\'ve let them know you\'re here.'), 'waiting');
+});
+
+test('Meet\'s screen after leaving a call reports the call as ended', () => {
+  // The page keeps the meeting's title, so without this the window-title
+  // fallback took the page for a live call when another tab opened the
+  // microphone.
+  const left = [{ ariaLabel: null, text: 'Rejoin' }, { ariaLabel: null, text: 'Return to home screen' }];
+  assert.equal(stateFromControls(left, 'You left the meeting'), 'ended');
+  // A call with a Rejoin control somewhere is still the call.
+  assert.equal(stateFromControls([...left, leaveControl], ''), 'in_call');
 });
