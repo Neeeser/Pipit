@@ -554,6 +554,28 @@ export function buildState({
   };
 }
 
+/// Holds back a page's first reading of being in a call until it has held for
+/// `settleMs`. Meet shows its Leave call button a moment before the line that
+/// says the guest is still waiting, and Pipit starts recording on the first
+/// in-call report, so a reading that lasts a fraction of a second would record
+/// the waiting room. `settle` returns the snapshot to consider sending, or
+/// null while a new in-call reading is still settling.
+export function createCallSettler({ settleMs = 1_000 } = {}) {
+  let pendingSince = null;
+  return {
+    settle(previous, next, now) {
+      if (next.state !== 'in_call' || (previous && previous.state === 'in_call')) {
+        pendingSince = null;
+        return next;
+      }
+      if (pendingSince === null) pendingSince = now;
+      if (now - pendingSince < settleMs) return null;
+      pendingSince = null;
+      return next;
+    },
+  };
+}
+
 /// True when two snapshots differ in a way Pipit cares about. Suppresses the
 /// chatter a 500 ms poll would otherwise produce.
 export function isMeaningfulChange(previous, next) {

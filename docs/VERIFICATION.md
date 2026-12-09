@@ -170,6 +170,13 @@ The following paths have been exercised outside unit tests:
   its Leave call button and the line "Please wait until a meeting host brings
   you into the call". Pipit held the call as waiting for 36 seconds and
   recorded it as Google Meet from the moment the host let the guest in.
+- Google Meet installed as a Chrome 158 app, in its own window
+  (`com.google.Chrome.app.*`): for a third of a second after Ask to join the
+  page showed Leave call before its waiting line. With in-call readings held
+  until they last a second, Pipit held the call as waiting for 36 seconds,
+  recorded it as Google Meet from admission with both participants, tapped
+  Chrome's audio helper for the call audio, and paused four seconds after the
+  guest left.
 - The same in Safari on macOS 27.2, before the add-on read that line: once the
   add-on was allowed on meet.google.com, Pipit recorded the call as Google Meet
   from the waiting screen and paused when the guest left.

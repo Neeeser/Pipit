@@ -8,7 +8,7 @@
 // an `import` statement makes the whole script fail to load, silently.
 /* global providerForURL, buildState, shouldSend, meetTileName */
 /* global controlsFromDocuments, pageTextFromDocuments */
-/* global zoomParticipantFromLabel, createSpeakingTracker */
+/* global zoomParticipantFromLabel, createSpeakingTracker, createCallSettler */
 /* global teamsParticipantFromLabel, teamsParticipantID, slackParticipantFromTile */
 /* global discordPersonFromLabel, discordUserIDFromAvatar, discordChannelIDFromHref, discordInCall */
 /* global DISCORD_PANEL_SECTION, DISCORD_PANEL_STATUS */
@@ -360,6 +360,7 @@ function readTitle(reader) {
 let previous = null;
 let lastSentAt = 0;
 const speaking = createSpeakingTracker();
+const settler = createCallSettler();
 
 function tick() {
   const provider = providerForURL(location.href);
@@ -379,6 +380,8 @@ function tick() {
     activeSpeaker: reader.speaker ? reader.speaker(tiles) : speaking.update(tiles, now),
     inCall: readInCall(reader),
   });
+  // A held reading is read again by the next poll.
+  if (!settler.settle(previous, snapshot, now)) return;
   if (!shouldSend(previous, snapshot, lastSentAt, snapshot.sentAt)) return;
   previous = snapshot;
   lastSentAt = snapshot.sentAt;

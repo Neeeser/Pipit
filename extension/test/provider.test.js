@@ -19,6 +19,7 @@ import {
   discordChannelIDFromHref,
   discordInCall,
   createSpeakingTracker,
+  createCallSettler,
   meetTileName,
   controlsFromDocuments,
   pageTextFromDocuments,
@@ -787,4 +788,23 @@ test('Discord is in a call in any language, from its voice panel\'s structure', 
   const localized = { querySelector: (s) => (/panels_/.test(s) && /rtcConnectionStatus/.test(s) ? {} : null) };
   assert.equal(discordInCall(localized), true);
   assert.equal(discordInCall({ querySelector: () => null }), false);
+});
+
+test('a call reported by a page that just changed waits until it holds', () => {
+  const settler = createCallSettler({ settleMs: 1_000 });
+  const waiting = { state: 'waiting' };
+  const inCall = { state: 'in_call' };
+  // Meet shows Leave call a moment before its waiting line: a third of a
+  // second of in_call must not reach Pipit.
+  assert.equal(settler.settle(waiting, inCall, 10_000), null);
+  assert.equal(settler.settle(waiting, inCall, 10_300), null);
+  assert.equal(settler.settle(waiting, waiting, 10_400), waiting);
+  // A real admission goes through once it has held for the settle time.
+  assert.equal(settler.settle(waiting, inCall, 20_000), null);
+  assert.equal(settler.settle(waiting, inCall, 20_500), null);
+  assert.equal(settler.settle(waiting, inCall, 21_000), inCall);
+  // Once in the call, and for every other state, nothing is held back.
+  assert.equal(settler.settle(inCall, inCall, 21_500), inCall);
+  assert.equal(settler.settle(inCall, waiting, 22_000), waiting);
+  assert.equal(settler.settle(null, { state: 'browsing' }, 23_000).state, 'browsing');
 });
