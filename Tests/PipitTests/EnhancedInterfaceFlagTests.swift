@@ -17,10 +17,13 @@ struct EnhancedInterfaceFlagTests {
     @Test("the flag is set once per process and cleared once")
     func setsAndClearsOnce() {
         let calls = Calls()
-        let flag = EnhancedInterfaceFlag(isOn: { _ in false }) { pid, on in
-            calls.add(pid, on)
-            return 0
-        }
+        let flag = EnhancedInterfaceFlag(
+            isOn: { _ in false },
+            apply: { pid, on in
+                calls.add(pid, on)
+                return 0
+            }
+        )
         flag.set(true, pid: 10)
         flag.set(true, pid: 10)
         flag.set(false, pid: 10)
@@ -31,10 +34,13 @@ struct EnhancedInterfaceFlagTests {
     @Test("clearing everything turns off each process Pipit turned on, and no other")
     func clearAll() {
         let calls = Calls()
-        let flag = EnhancedInterfaceFlag(isOn: { _ in false }) { pid, on in
-            calls.add(pid, on)
-            return 0
-        }
+        let flag = EnhancedInterfaceFlag(
+            isOn: { _ in false },
+            apply: { pid, on in
+                calls.add(pid, on)
+                return 0
+            }
+        )
         flag.set(true, pid: 10)
         flag.set(true, pid: 11)
         flag.set(false, pid: 11)
@@ -48,10 +54,13 @@ struct EnhancedInterfaceFlagTests {
     @Test("after clearing for a stop, nothing turns the flag on until detection resumes")
     func noSetAfterStop() {
         let calls = Calls()
-        let flag = EnhancedInterfaceFlag(isOn: { _ in false }) { pid, on in
-            calls.add(pid, on)
-            return 0
-        }
+        let flag = EnhancedInterfaceFlag(
+            isOn: { _ in false },
+            apply: { pid, on in
+                calls.add(pid, on)
+                return 0
+            }
+        )
         flag.set(true, pid: 10)
         flag.clearAll()
         flag.set(true, pid: 10)
@@ -66,10 +75,13 @@ struct EnhancedInterfaceFlagTests {
     @Test("a flag that was already on is left alone, and never cleared")
     func alreadyOnIsLeftAlone() {
         let calls = Calls()
-        let flag = EnhancedInterfaceFlag(isOn: { _ in true }) { pid, on in
-            calls.add(pid, on)
-            return 0
-        }
+        let flag = EnhancedInterfaceFlag(
+            isOn: { _ in true },
+            apply: { pid, on in
+                calls.add(pid, on)
+                return 0
+            }
+        )
         flag.set(true, pid: 10)
         flag.set(false, pid: 10)
         flag.clearAll()
