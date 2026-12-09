@@ -1143,6 +1143,28 @@ struct DetectionHardeningTests {
         #expect(tracker.currentEvent(at: 101)?.state == .inCall)
     }
 
+    @Test("of two tabs in the same call, the one that lists people is current")
+    func theTabListingPeopleIsCurrent() async throws {
+        // Slack on the web shows a huddle in its own window and as a bar in the
+        // main window. Both report the call, and only the huddle window has the
+        // tiles, so taking whichever reported last would drop the roster every
+        // other tick.
+        var tracker = BrowserSensorTracker()
+        tracker.noteConnected(at: 100)
+        tracker.receive(
+            BrowserMeetingEvent(
+                browser: .chrome, provider: .slack, state: .inCall, timestamp: 1_000, tabID: 1,
+                people: [BrowserParticipant(id: "U0SYNTH0001", displayName: "Marlow Fenn")]
+            ),
+            at: 100
+        )
+        tracker.receive(
+            BrowserMeetingEvent(browser: .chrome, provider: .slack, state: .inCall, timestamp: 1_001, tabID: 2),
+            at: 101
+        )
+        #expect(tracker.currentEvent(at: 101)?.tabID == 1)
+    }
+
     @Test("a sensor reporting browsing cannot cancel a confirmed native meeting")
     func aSensorReportingBrowsingCannotCancelAConfirmedNativeMeeting() async throws {
         var detector = BrowserMeetingDetector()

@@ -13,5 +13,10 @@
     "provider": "teams",
     "matches": ["https://teams.microsoft.com/*", "https://teams.live.com/*", "https://teams.cloud.microsoft/*"],
     "meetingIdPatterns": ["/meet/(\\d{6,})"]
+  },
+  {
+    "provider": "slack",
+    "matches": ["https://app.slack.com/*"],
+    "meetingIdPatterns": []
   }
 ]

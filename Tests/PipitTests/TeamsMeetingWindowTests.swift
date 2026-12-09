@@ -226,3 +226,52 @@ struct TeamsTabTitleTests {
         #expect(BrowserWindowTitle.meetingName("Meet | Weekly planning | Microsoft Teams") == "Weekly planning")
     }
 }
+
+@Suite("Slack tab titles")
+struct SlackTabTitleTests {
+    @Test("a huddle window is named by its conversation, without Slack's decorations")
+    func huddleNames() {
+        #expect(BrowserWindowTitle.meetingName("Marlow Fenn - Northwind - Slack", provider: .slack) == "Marlow Fenn")
+        #expect(
+            BrowserWindowTitle.meetingName("Marlow Fenn (DM) - Northwind - Slack 🎤", provider: .slack) == "Marlow Fenn")
+        #expect(
+            BrowserWindowTitle.meetingName("launch-room (Channel) - Northwind - Slack [Main] 🏠", provider: .slack)
+                == "launch-room")
+    }
+
+    /// Slack's rules are for Slack's tabs. A Meet titled after a project
+    /// whose name ends in "- Slack" is a Meet.
+    @Test("another provider's title is not read by Slack's rules")
+    func slackRulesStayWithSlack() {
+        #expect(BrowserWindowTitle.meetingName("Meet - Roadmap - Slack", provider: .googleMeet) == "Roadmap - Slack")
+    }
+
+    /// The tab reporting first is often Slack's main window, titled after
+    /// whichever conversation is open there, not the huddle. Only the huddle's
+    /// own window lists the people in it.
+    @Test("a Slack huddle's name is provisional until the huddle's own window reports")
+    func provisionalUntilTheHuddleWindowReports() {
+        func evidence(people: [BrowserParticipant]?) -> ProviderEvidence {
+            var detector = BrowserMeetingDetector()
+            detector.sensorConnected(at: 100)
+            detector.receive(
+                BrowserMeetingEvent(
+                    browser: .chrome, provider: .slack, state: .inCall, timestamp: 100,
+                    title: "general (Channel) - Northwind - Slack", tabID: 1, people: people
+                ),
+                at: 100
+            )
+            return detector.update(
+                native: .init(browserHoldsMicrophone: true, browserProducesOutput: true, windowTitles: []), at: 101
+            )
+        }
+        #expect(evidence(people: nil).titleOrigin == .provisional)
+        let person = BrowserParticipant(id: "U0SYNTH0001", displayName: "Marlow Fenn")
+        #expect(evidence(people: [person]).titleOrigin == .provider)
+    }
+
+    @Test("the huddle window before the huddle starts names nothing")
+    func previewNamesNothing() {
+        #expect(BrowserWindowTitle.meetingName("- Northwind - Slack", provider: .slack) == nil)
+    }
+}

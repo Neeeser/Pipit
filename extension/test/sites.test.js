@@ -20,6 +20,14 @@ test('Teams covers its personal, work and cloud hosts, and nothing like them', (
   assert.equal(providerForURL('https://live.com/'), 'unknown');
 });
 
+test('Slack covers its web app and nothing like it', () => {
+  assert.equal(providerForURL('https://app.slack.com/client/T0SYNTH01/D0SYNTH01'), 'slack');
+  assert.equal(providerForURL('https://notapp.slack.com/client'), 'unknown');
+  assert.equal(providerForURL('https://slack.com/'), 'unknown');
+  // A huddle has no address of its own.
+  assert.equal(meetingIdForURL('https://app.slack.com/client/T0SYNTH01/D0SYNTH01'), null);
+});
+
 test('a plain site covers only its own host', () => {
   assert.equal(providerForURL('https://meet.google.com/jfp-btbt-owm'), 'meet');
   assert.equal(providerForURL('https://notmeet.google.com/jfp-btbt-owm'), 'unknown');
@@ -38,14 +46,16 @@ test('meeting identifiers come from the first pattern that matches', () => {
   assert.equal(meetingIdForURL('https://example.com/81771591841'), null);
 });
 
-test('every site has a provider, match patterns and at least one meeting-ID pattern', () => {
+// A site whose addresses never name a meeting, such as Slack, where a huddle
+// is not a page, has an empty pattern list rather than none.
+test('every site has a provider, match patterns and a list of meeting-ID patterns', () => {
   const providers = MEETING_SITES.map((site) => site.provider);
   assert.equal(new Set(providers).size, providers.length, 'a provider is listed twice');
   for (const site of MEETING_SITES) {
     assert.match(site.provider, /^[a-z]+$/);
     assert.ok(site.matches.length > 0, `${site.provider} has no match patterns`);
     for (const pattern of site.matches) assert.match(pattern, /^https:\/\/(\*\.)?[a-z0-9.-]+\/\*$/);
-    assert.ok(site.meetingIdPatterns.length > 0, `${site.provider} has no meeting-ID pattern`);
+    assert.ok(Array.isArray(site.meetingIdPatterns), `${site.provider} has no meeting-ID pattern list`);
   }
 });
 
@@ -63,6 +73,16 @@ test('each manifest grants exactly the meeting sites, and injects into them', ()
     assert.deepEqual(
       [...manifest.content_scripts[0].matches].sort(), expected, `${browser} content script matches`,
     );
+  }
+});
+
+// Slack draws a huddle in a window it opens blank and fills from the main
+// window, so the page never loads a document of its own and the add-on runs
+// there only when it may run in a blank page its site opened.
+test('each manifest runs the sensor in blank windows its sites open', () => {
+  for (const browser of ['chrome', 'firefox', 'safari']) {
+    const manifest = JSON.parse(read(`../${browser}/manifest.json`));
+    assert.equal(manifest.content_scripts[0].match_about_blank, true, browser);
   }
 });
 

@@ -4,6 +4,8 @@ extension MeetingApp {
     /// Every app Pipit has a definition for, in the order Settings lists them.
     public static let all: [MeetingApp] = [.slack, .googleMeet, .zoom, .teams, .faceTime]
 
+    /// The desktop app's detector reads the huddle from accessibility, and the
+    /// browser add-on reads Slack on the web.
     public static let slack = MeetingApp(
         provider: .slack,
         source: .slackHuddle,
@@ -14,7 +16,8 @@ extension MeetingApp {
         settingsKey: "slack",
         desktopBundleIdentifiers: ["com.tinyspeck.slackmacgap"],
         desktopAudioBundlePrefixes: ["com.tinyspeck.slackmacgap"],
-        hasOwnDesktopDetector: true
+        hasOwnDesktopDetector: true,
+        browserExtensionID: "slack"
     )
 
     /// Browser only: Meet has no desktop app.

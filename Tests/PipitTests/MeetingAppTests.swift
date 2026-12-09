@@ -78,6 +78,7 @@ struct MeetingAppTests {
         #expect(provider("meet") == .googleMeet)
         #expect(provider("zoom") == .zoom)
         #expect(provider("teams") == .teams)
+        #expect(provider("slack") == .slack)
         #expect(provider("somewhere") == .unknown)
     }
 }
