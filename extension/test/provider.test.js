@@ -56,13 +56,13 @@ test('a Teams tile label yields the name, and your own tile yourself and your mu
     { name: 'Marlow Fenn', isSelf: true, muted: true },
   );
   assert.deepEqual(
-    teamsParticipantFromLabel('Grace Hopper (Guest), Context menu is available'),
-    { name: 'Grace Hopper', isSelf: false, muted: undefined },
+    teamsParticipantFromLabel('Rowan Placeholder (Guest), Context menu is available'),
+    { name: 'Rowan Placeholder', isSelf: false, muted: undefined },
   );
   // A name with a comma in it keeps it.
   assert.deepEqual(
-    teamsParticipantFromLabel('Hopper, Grace, Context menu is available'),
-    { name: 'Hopper, Grace', isSelf: false, muted: undefined },
+    teamsParticipantFromLabel('Placeholder, Rowan, Context menu is available'),
+    { name: 'Placeholder, Rowan', isSelf: false, muted: undefined },
   );
 });
 
@@ -73,7 +73,7 @@ test('a Teams placeholder or an unrelated menu item is nobody', () => {
 });
 
 test('a Teams participant is keyed on the name, as the desktop app keys them', () => {
-  assert.equal(teamsParticipantID('Grace Hopper'), 'teams-name:grace hopper');
+  assert.equal(teamsParticipantID('Rowan Placeholder'), 'teams-name:rowan placeholder');
 });
 
 test('Teams\' bare Leave button is a call, and its join screen is not', () => {
@@ -321,8 +321,8 @@ test('a zoom row label yields name, self and mute state', () => {
 
 test('a zoom label without an audio clause still names the person', () => {
   assert.deepEqual(
-    zoomParticipantFromLabel('Grace Hopper (Co-host)'),
-    { name: 'Grace Hopper', isSelf: false, muted: undefined }
+    zoomParticipantFromLabel('Rowan Placeholder (Co-host)'),
+    { name: 'Rowan Placeholder', isSelf: false, muted: undefined }
   );
 });
 
