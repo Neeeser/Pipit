@@ -155,6 +155,20 @@ The following paths have been exercised outside unit tests:
   channel and server, saved both participants with their Discord IDs and the
   local account marked, saved speaker turns, and paused within five seconds of
   the web account disconnecting.
+- A Slack huddle in Firefox 162 with the add-on loaded temporarily, between two
+  accounts: Pipit recorded it as a Slack Huddle from the start, named it after
+  the other person, saved both participants with the local account marked and
+  six speaker turns, and paused when the huddle ended. The add-on read the
+  huddle window Slack opens blank, and Slack's speaker marks in it.
+- A Discord voice channel in Firefox 162 and in Safari on macOS 27.2: Pipit
+  recorded it as Discord named after the voice channel and server, saved the
+  participant, and paused after the disconnect. In Safari, until the add-on was
+  allowed on discord.com, Pipit asked about the call as an unrecognised one,
+  and switched to Discord once the add-on reported it.
+- Safari on macOS 27.2 listed the add-on of a build signed with an Apple
+  Development certificate in its Extensions settings without unsigned
+  extensions being allowed, and asked once per site before the add-on could
+  read it.
 - The Swift diagnostic log, report builder, Keychain secret store, and sender
   sent a synthetic failure to the production website, replayed the same body,
   looked up its receipt, and deleted it. A separate database check confirmed
@@ -266,11 +280,9 @@ These paths still need direct observation:
 - A full Google Meet join, refresh, leave, and reconnect through the sensor
 - Other participants' names in the Teams desktop app with a signed-in account,
   which Teams shows a guest as "Unknown user"
-- Speaker turns from Teams or Slack on the web saved with a recording: both
-  play exact silence after you leave, the call audio's capture restarts in
-  it, and the turns are dropped
-- Slack huddles in Firefox and Safari
-- Discord on the web in Firefox and Safari
+- Speaker turns from Teams on the web saved with a recording
+- Slack huddles in Safari
+- Speaker turns from Discord in Firefox and Safari
 - Sleep, wake, screen lock, and Bluetooth device changes during capture
 - Other applications' playback level is unchanged from the moment recording starts
 - A call taken on speakers: `raw/audio/mic.cleaned.m4a` holds the local user and
