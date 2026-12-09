@@ -38,30 +38,26 @@ struct LocalPipelineTests {
     /// What the call audio and the user's own voice did between the recording and
     /// the file the transcription backend opened.
     ///
-    /// Measured on `makeCallOnSpeakers`, where the call audio plays for all 30
-    /// seconds and the user talks over it for the middle third. Both figures
-    /// are decibels lost against the recording. A cleaned microphone loses tens
-    /// of decibels of call audio and none of the user. A remote figure near zero
-    /// says the backend was handed the recording.
+    /// Measured on `makeCallOnSpeakers`, the same way `MicrophoneCleanerTests`
+    /// measures the canceller: broadband level over 20 to 30 s, where only the
+    /// call audio reaches the microphone, and over 12 to 16 s, where only the
+    /// user talks. Both figures are decibels lost against the recording. A
+    /// cleaned microphone loses tens of decibels of call audio and none of the
+    /// user. A remote figure near zero says the backend was handed the
+    /// recording.
+    ///
+    /// The fixture is synthesised speech, so a probe at one tone frequency
+    /// reads whatever the voice happens to put in that bin, plus the echo
+    /// residue once the call audio resumes at 16 s. That read 0.4 dB of user
+    /// loss on one Mac and 3.6 dB on a hosted runner.
     private static func remoteAndUser(
         handed: URL, recording: TrackAudioLocation
     ) throws -> (remoteLostDB: Double, userLostDB: Double) {
         let heard = try samples(ofFile: handed)
         let recorded = try MicrophoneCleaningFixtures.samples(recording)
-        func energy(_ samples: [Float], _ from: Double, _ to: Double, _ frequency: Double) -> Double {
-            MicrophoneCleaningFixtures.toneEnergy(
-                MicrophoneCleaningFixtures.seconds(from, to, of: samples), frequency: frequency
-            )
-        }
-        let far = MicrophoneCleaningFixtures.farToneA
-        let near = MicrophoneCleaningFixtures.nearTone
         return (
-            MicrophoneCleaningFixtures.dropDB(
-                from: energy(recorded, 20, 30, far), to: energy(heard, 20, 30, far)
-            ),
-            MicrophoneCleaningFixtures.dropDB(
-                from: energy(recorded, 12, 18, near), to: energy(heard, 12, 18, near)
-            )
+            MicrophoneCleaningFixtures.dropDB(before: recorded, after: heard, from: 20, to: 30),
+            MicrophoneCleaningFixtures.dropDB(before: recorded, after: heard, from: 12, to: 16)
         )
     }
 
