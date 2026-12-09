@@ -243,6 +243,16 @@ struct GenericCallDetectorMeetingAppTests {
         #expect(MeetingApp.discord.desktopBundleIdentifiers.first == "com.hnc.Discord")
     }
 
+    /// The participant list is meeting content too, so it follows the same
+    /// "Never record" answer as the recording.
+    @Test("an app is on the never-record list by any of its identifiers or a helper's")
+    func appNeverRecorded() {
+        #expect(MeetingApp.zoom.isNeverRecorded(neverRecord: ["us.zoom.xos"]))
+        #expect(MeetingApp.teams.isNeverRecorded(neverRecord: ["com.microsoft.teams2.modulehost"]))
+        #expect(!MeetingApp.zoom.isNeverRecorded(neverRecord: ["com.microsoft.teams2"]))
+        #expect(!MeetingApp.zoom.isNeverRecorded(neverRecord: []))
+    }
+
     @Test("Discord and FaceTime are the shipped apps the fallback files by their processes")
     func fallbackFilesDiscordAndFaceTime() {
         let filed = GenericCallDetector().apps.filter { !$0.desktopAudioBundlePrefixes.isEmpty }

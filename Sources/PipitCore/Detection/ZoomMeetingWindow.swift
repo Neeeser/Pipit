@@ -14,29 +14,43 @@ public enum ZoomMeetingWindow {
     public static let identifier = "zm.meeting.window.main"
     /// Controls that exist only inside a meeting.
     static let meetingControlIdentifiers: Set<String> = ["leave", "participant"]
+    /// The preview's and waiting room's own toolbar. Inside the meeting the
+    /// same buttons are `audio` and `video`, in lower case.
+    static let stageControlIdentifiers: Set<String> = ["Audio", "Video"]
     /// Zoom's own titles for the window, which are not a meeting's name.
     static let genericTitles: Set<String> = ["Zoom Meeting", "Zoom Workplace", "Zoom"]
 
     /// Reads the observation from the app's windows.
     public static func observe(windows: [AccessibilityNode]) -> MeetingWindowObservation {
-        guard let window = windows.first(where: { $0.identifier == identifier }) else { return .noWindow }
+        guard let window = windows.first(where: { $0.identifier == identifier }) else {
+            return MeetingWindowObservation(
+                hasMeetingWindow: false, isInMeeting: false, hasOtherReadableWindows: !windows.isEmpty
+            )
+        }
         var tiles: [MeetingWindowTile] = []
         var hasMeetingControl = false
+        var hasStageControl = false
         var firstText: String?
         visit(window) { node in
             if meetingControlIdentifiers.contains(node.identifier) { hasMeetingControl = true }
+            if stageControlIdentifiers.contains(node.identifier) { hasStageControl = true }
             if firstText == nil, node.role == "AXStaticText", !node.value.isEmpty { firstText = node.value }
             guard let tile = tile(from: node) else { return true }
             if !tiles.contains(where: { $0.displayName == tile.displayName }) { tiles.append(tile) }
             return false
         }
         let isInMeeting = !tiles.isEmpty || hasMeetingControl
+        let isBeforeMeeting = !isInMeeting && hasStageControl
         // Outside the meeting the window's title, or in the waiting room its
         // first line of text, is the meeting's name. Inside, the title is
-        // Zoom's own, sometimes followed by the plan's time limit.
-        let topic = isInMeeting ? nil : name(window.title) ?? firstText.flatMap(name)
+        // Zoom's own, sometimes followed by the plan's time limit. The first
+        // line is read only on a stage before the meeting: in a meeting whose
+        // tiles a shared screen hides, it is the sharing banner, which names
+        // whoever shares.
+        let topic = isInMeeting ? nil : name(window.title) ?? (isBeforeMeeting ? firstText.flatMap(name) : nil)
         return MeetingWindowObservation(
-            hasMeetingWindow: true, isInMeeting: isInMeeting, topic: topic, tiles: tiles
+            hasMeetingWindow: true, isInMeeting: isInMeeting, topic: topic, tiles: tiles,
+            isBeforeMeeting: isBeforeMeeting
         )
     }
 

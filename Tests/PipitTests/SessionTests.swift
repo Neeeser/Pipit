@@ -820,6 +820,62 @@ struct SessionControllerTests {
     }
 }
 
+@Suite("SessionController back-to-back desktop meetings")
+struct BackToBackMeetingTests {
+    private static func zoomDesktop(join: Int) -> ProviderEvidence {
+        ProviderEvidence(
+            provider: .zoom, confidence: .confirmed, source: .accessibility,
+            applicationBundleID: "us.zoom.xos", audioBundlePrefixes: ["us.zoom.xos"], joinID: join
+        )
+    }
+
+    private static func isFinish(_ action: SessionAction) -> Bool {
+        if case .finishRecording = action { true } else { false }
+    }
+
+    private static func isCommit(_ action: SessionAction) -> Bool {
+        if case .commitRecording = action { true } else { false }
+    }
+
+    /// Zoom's evidence carries no meeting code, so without the join number a
+    /// second meeting started within the reconnect window was taken for the
+    /// first and renamed it.
+    @Test("a second Zoom meeting joined inside the reconnect window is a new recording")
+    func aSecondJoinIsANewMeeting() {
+        var controller = SessionController()
+        let wall = Date(timeIntervalSince1970: 1_787_070_000)
+        _ = controller.update(evidence: [Self.zoomDesktop(join: 1)], now: 100, wallClock: wall)
+        #expect(controller.snapshot.state == .recording)
+        var now = 100.0
+        for _ in 0..<20 {
+            now += 0.5
+            _ = controller.update(evidence: [], now: now, wallClock: wall)
+        }
+        #expect(controller.snapshot.state == .reconnecting)
+        now += 0.5
+        let actions = controller.update(evidence: [Self.zoomDesktop(join: 2)], now: now, wallClock: wall)
+        #expect(actions.contains(where: Self.isFinish))
+        #expect(actions.contains(where: Self.isCommit))
+    }
+
+    @Test("the same Zoom join coming back inside the reconnect window resumes the recording")
+    func theSameJoinResumes() {
+        var controller = SessionController()
+        let wall = Date(timeIntervalSince1970: 1_787_070_000)
+        _ = controller.update(evidence: [Self.zoomDesktop(join: 1)], now: 100, wallClock: wall)
+        var now = 100.0
+        for _ in 0..<20 {
+            now += 0.5
+            _ = controller.update(evidence: [], now: now, wallClock: wall)
+        }
+        now += 0.5
+        let actions = controller.update(evidence: [Self.zoomDesktop(join: 1)], now: now, wallClock: wall)
+        #expect(!actions.contains(where: Self.isFinish))
+        #expect(!actions.contains(where: Self.isCommit))
+        #expect(controller.snapshot.state == .recording)
+    }
+}
+
 @Suite("ReconnectMatcher")
 struct ReconnectMatcherTests {
     @Test("the same meeting ID resumed quickly merges automatically")

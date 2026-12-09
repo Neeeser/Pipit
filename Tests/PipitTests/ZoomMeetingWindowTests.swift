@@ -81,7 +81,10 @@ private enum ZoomTree {
 struct ZoomMeetingWindowTests {
     @Test("no meeting window is no meeting")
     func noMeetingWindow() {
-        #expect(ZoomMeetingWindow.observe(windows: [ZoomTree.home]) == .noWindow)
+        let observation = ZoomMeetingWindow.observe(windows: [ZoomTree.home])
+        #expect(!observation.hasMeetingWindow && !observation.isInMeeting)
+        #expect(observation.hasOtherReadableWindows, "Zoom's home window reads fine")
+        #expect(ZoomMeetingWindow.observe(windows: []) == .noWindow)
     }
 
     @Test("the join preview names the meeting but is not the meeting")
@@ -281,37 +284,107 @@ struct MeetingWindowDetectorZoomTests {
     }
 
     /// A Zoom update that renames its meeting window must not lose the call:
-    /// the generic detector no longer covers Zoom.
-    @Test("with accessibility, two-way audio and no meeting window Pipit can read still joins")
+    /// the generic detector no longer covers Zoom. Zoom's other windows read
+    /// fine there, which is also what Settings' speaker and microphone test
+    /// looks like, so the audio has to last a minute first.
+    @Test("with accessibility, two-way audio and no meeting window Pipit can read joins after a minute")
     func audioJoinsWhenTheWindowIsNotFound() {
         var detector = Self.zoomDetector()
         let home = observe(ZoomTree.home)
         #expect(!home.hasMeetingWindow && !home.accessibilityUnavailable)
         detector.update(observation: home, holdsMicrophone: true, producesOutput: true, at: 0)
         #expect(detector.state == .candidate)
-        detector.update(observation: home, holdsMicrophone: true, producesOutput: true, at: 9)
+        detector.update(observation: home, holdsMicrophone: true, producesOutput: true, at: 30)
+        #expect(detector.state == .candidate, "Settings' audio test is not a meeting")
+        detector.update(observation: home, holdsMicrophone: true, producesOutput: true, at: 61)
         #expect(detector.state == .joined)
-        detector.update(observation: home, holdsMicrophone: false, producesOutput: false, at: 20)
-        detector.update(observation: home, holdsMicrophone: false, producesOutput: false, at: 23)
+        detector.update(observation: home, holdsMicrophone: false, producesOutput: false, at: 70)
+        detector.update(observation: home, holdsMicrophone: false, producesOutput: false, at: 73)
         #expect(detector.state == .idle)
     }
 
-    /// Zoom plays nothing in a real waiting room, so a minute of two-way audio
-    /// in a window that reads as one is a meeting whose tiles Pipit no longer
-    /// recognises.
-    @Test("a minute of two-way audio joins even where the window reads as a waiting room")
-    func longTwoWayAudioJoins() {
+    @Test("with no Zoom window readable at all, two-way audio joins quickly")
+    func audioJoinsQuicklyWhenNothingIsReadable() {
         var detector = Self.zoomDetector()
-        for second in 0...59 {
+        detector.update(observation: .noWindow, holdsMicrophone: true, producesOutput: true, at: 0)
+        detector.update(observation: .noWindow, holdsMicrophone: true, producesOutput: true, at: 9)
+        #expect(detector.state == .joined)
+    }
+
+    /// Measured on Zoom 7.2.5: the waiting room holds the microphone and keeps
+    /// the speaker running, so two-way audio says nothing there. Its toolbar's
+    /// Audio and Video buttons say it is a stage before the meeting.
+    @Test("any length of two-way audio in the waiting room is not the meeting")
+    func longTwoWayAudioInTheWaitingRoomDoesNotJoin() {
+        var detector = Self.zoomDetector()
+        #expect(observe(ZoomTree.waitingRoom).isBeforeMeeting)
+        for second in 0...180 {
             detector.update(
                 observation: observe(ZoomTree.waitingRoom), holdsMicrophone: true, producesOutput: true,
                 at: Double(second)
             )
         }
         #expect(detector.state == .candidate)
-        detector.update(
-            observation: observe(ZoomTree.waitingRoom), holdsMicrophone: true, producesOutput: true, at: 61)
+    }
+
+    /// A window Pipit can read that shows neither a stage before the meeting
+    /// nor the meeting is one whose tiles a Zoom update changed.
+    @Test("a minute of two-way audio joins in a meeting window Pipit no longer recognises")
+    func longTwoWayAudioJoinsAnUnrecognisedWindow() {
+        var detector = Self.zoomDetector()
+        let unrecognised = observe(ZoomTree.window(title: "Zoom Meeting", [AccessibilityNode(role: "AXGroup")]))
+        #expect(unrecognised.hasMeetingWindow && !unrecognised.isInMeeting && !unrecognised.isBeforeMeeting)
+        for second in 0...59 {
+            detector.update(
+                observation: unrecognised, holdsMicrophone: true, producesOutput: true, at: Double(second))
+        }
+        #expect(detector.state == .candidate)
+        detector.update(observation: unrecognised, holdsMicrophone: true, producesOutput: true, at: 61)
         #expect(detector.state == .joined)
+    }
+
+    /// Joined straight into someone's shared screen: no tiles, the controls
+    /// hidden, and the first text is the sharing banner, which names whoever
+    /// shares. Only a stage before the meeting names it from its text.
+    @Test("a sharing banner does not name a meeting joined straight into a share")
+    func sharingBannerBeforeAnyTileIsNotAName() {
+        let share = ZoomTree.window(
+            title: "Zoom Meeting",
+            [AccessibilityNode(role: "AXStaticText", value: "Avery Example's screen")]
+        )
+        #expect(observe(share).topic == nil)
+        #expect(observe(ZoomTree.waitingRoom).topic == "Quarterly planning")
+    }
+
+    /// Starting or stopping a share rebuilds Zoom's window, and for a moment
+    /// there is no meeting window while Zoom keeps the microphone.
+    @Test("the meeting window gone for a moment while Zoom keeps the microphone is the same meeting")
+    func windowFlapKeepsTheMeeting() {
+        var detector = Self.zoomDetector()
+        detector.update(
+            observation: observe(ZoomTree.galleryView), holdsMicrophone: true, producesOutput: true, at: 0)
+        #expect(detector.state == .joined && detector.joinCount == 1)
+        for second in 1...10 {
+            detector.update(
+                observation: observe(ZoomTree.home), holdsMicrophone: true, producesOutput: true, at: Double(second))
+        }
+        #expect(detector.state != .idle)
+        detector.update(
+            observation: observe(ZoomTree.galleryView), holdsMicrophone: true, producesOutput: true, at: 11)
+        #expect(detector.state == .joined && detector.joinCount == 1)
+    }
+
+    @Test("each new meeting counts as its own join")
+    func joinsAreCounted() {
+        var detector = Self.zoomDetector()
+        detector.update(
+            observation: observe(ZoomTree.galleryView), holdsMicrophone: true, producesOutput: true, at: 0)
+        detector.update(observation: observe(ZoomTree.home), holdsMicrophone: false, producesOutput: false, at: 1)
+        detector.update(observation: observe(ZoomTree.home), holdsMicrophone: false, producesOutput: false, at: 4)
+        #expect(detector.state == .idle)
+        detector.update(
+            observation: observe(ZoomTree.galleryView), holdsMicrophone: true, producesOutput: true, at: 5)
+        #expect(detector.joinCount == 2)
     }
 
     @Test("the first name Zoom shows is kept, and its free plan's label is not a name")
@@ -344,7 +417,7 @@ struct MeetingWindowDetectorZoomTests {
             title: "Zoom Meeting",
             [AccessibilityNode(role: "AXStaticText", value: "Riley Test's screen")]
         )
-        #expect(observe(sharing).topic == "Riley Test's screen")
+        #expect(observe(sharing).topic == nil, "the reader does not take a sharing banner as a name")
         detector.update(observation: observe(sharing), holdsMicrophone: true, producesOutput: true, at: 1)
         #expect(detector.state == .joined)
         #expect(detector.topic == nil)

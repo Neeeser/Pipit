@@ -44,6 +44,9 @@ public struct ProviderEvidence: Sendable, Equatable {
     public var applicationBundleID: String?
     /// Bundle-identifier prefixes whose audio belongs to this meeting.
     public var audioBundlePrefixes: [String]
+    /// Which of the detector's joins this is, for desktop apps whose evidence
+    /// carries no meeting code. Two different numbers are two meetings.
+    public var joinID: Int?
 
     public init(
         provider: MeetingProvider,
@@ -57,7 +60,8 @@ public struct ProviderEvidence: Sendable, Equatable {
         otherAudibleTabs: Int? = nil,
         browser: BrowserKind? = nil,
         applicationBundleID: String? = nil,
-        audioBundlePrefixes: [String] = []
+        audioBundlePrefixes: [String] = [],
+        joinID: Int? = nil
     ) {
         self.provider = provider
         self.confidence = confidence
@@ -71,6 +75,7 @@ public struct ProviderEvidence: Sendable, Equatable {
         self.browser = browser
         self.applicationBundleID = applicationBundleID
         self.audioBundlePrefixes = audioBundlePrefixes
+        self.joinID = joinID
     }
 
     /// Ordering between sources at equal confidence. A browser sensor knows more

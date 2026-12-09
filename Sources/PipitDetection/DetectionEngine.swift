@@ -173,9 +173,12 @@ public final class DetectionEngine: @unchecked Sendable {
         slack: SlackAccessibilityObservation,
         windows: [(app: MeetingApp, observation: MeetingWindowObservation)],
         browsers: [BrowserKind: BrowserMeetingDetector],
+        neverRecord: Set<String>,
         at now: Double
     ) -> SensorReading? {
-        if !slack.tiles.isEmpty {
+        // Who is in a call is meeting content: an app the person said never to
+        // record gives no roster, even to a recording started by hand.
+        if !slack.tiles.isEmpty, !MeetingApp.slack.isNeverRecorded(neverRecord: neverRecord) {
             return SensorReading(
                 source: "slack-huddle-ax",
                 provider: .slack,
@@ -192,7 +195,8 @@ public final class DetectionEngine: @unchecked Sendable {
                 selfIsAuthoritative: true
             )
         }
-        for (app, observation) in windows where observation.isInMeeting && !observation.tiles.isEmpty {
+        for (app, observation) in windows
+        where observation.isInMeeting && !observation.tiles.isEmpty && !app.isNeverRecorded(neverRecord: neverRecord) {
             // Neither Zoom nor Teams shows a speaker to accessibility, so the
             // reading is names and mute states. Teams labels your own tile;
             // Zoom marks nobody, and processing finds you by name and by the
@@ -543,7 +547,8 @@ public final class DetectionEngine: @unchecked Sendable {
             source: detector.joinedByAudio ? .native : .accessibility,
             title: detector.topic,
             applicationBundleID: app.desktopBundleIdentifiers[0],
-            audioBundlePrefixes: prefixes
+            audioBundlePrefixes: prefixes,
+            joinID: detector.joinCount
         )
     }
 
@@ -619,7 +624,8 @@ public final class DetectionEngine: @unchecked Sendable {
                     titleOrigin: slackDetector.titleOrigin,
                     muted: slackDetector.isMuted,
                     applicationBundleID: configuration.slackBundleIdentifier,
-                    audioBundlePrefixes: configuration.slackAudioPrefixes
+                    audioBundlePrefixes: configuration.slackAudioPrefixes,
+                    joinID: slackDetector.joinCount
                 ))
         }
 
@@ -719,7 +725,8 @@ public final class DetectionEngine: @unchecked Sendable {
             hasWindowTitles: readsTitles
                 ? !titles.isEmpty || windowReader.hasTitleAccess : lastSnapshot.hasWindowTitles,
             roster: reading(
-                slack: slackObservation, windows: windowObservations, browsers: browserDetectors, at: observedAt
+                slack: slackObservation, windows: windowObservations, browsers: browserDetectors,
+                neverRecord: neverRecord, at: observedAt
             ),
             sensorHello: hellos[.firefox],
             browserSensors: browserDetectors.mapValues(\.sensor.connection),

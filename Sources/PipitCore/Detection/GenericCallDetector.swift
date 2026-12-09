@@ -330,16 +330,23 @@ extension ProviderEvidence {
     /// not the browser, and a browser on the list does not stop it.
     public func isNeverRecorded(neverRecord: Set<String>) -> Bool {
         guard browser == nil, !neverRecord.isEmpty else { return false }
-        let identifiers = (provider.app?.desktopBundleIdentifiers ?? []) + [applicationBundleID].compactMap { $0 }
-        if identifiers.contains(where: { identifier in
-            neverRecord.contains(MicrophoneIgnoreList.applicationIdentifier(for: identifier))
-                || neverRecord.contains(identifier)
-        }) {
-            return true
-        }
+        if let applicationBundleID, MeetingApp.isListed(applicationBundleID, in: neverRecord) { return true }
+        return provider.app?.isNeverRecorded(neverRecord: neverRecord) ?? false
+    }
+}
+
+extension MeetingApp {
+    /// Whether the person said never to record this desktop app, by any of its
+    /// identifiers or by a helper process the old prompt saved instead.
+    public func isNeverRecorded(neverRecord: Set<String>) -> Bool {
+        guard !neverRecord.isEmpty else { return false }
+        if desktopBundleIdentifiers.contains(where: { Self.isListed($0, in: neverRecord) }) { return true }
         // The old prompt saved whichever process held the microphone, which
         // can be one of the app's helpers under its audio prefix.
-        guard let app = provider.app else { return false }
-        return neverRecord.contains { MeetingApp.owning(bundleIdentifier: $0, in: [app]) != nil }
+        return neverRecord.contains { MeetingApp.owning(bundleIdentifier: $0, in: [self]) != nil }
+    }
+
+    static func isListed(_ identifier: String, in list: Set<String>) -> Bool {
+        list.contains(MicrophoneIgnoreList.applicationIdentifier(for: identifier)) || list.contains(identifier)
     }
 }

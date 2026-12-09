@@ -1025,6 +1025,31 @@ struct FirstSegmentFormatTests {
 
 @Suite("DetectionHardening")
 struct DetectionHardeningTests {
+    @Test("each huddle counts as its own join, and the control flapping back does not")
+    func huddlesAreCounted() async throws {
+        var detector = SlackHuddleDetector()
+        var now = 100.0
+        _ = detector.update(
+            observation: DetectionFixtures.joined(), helperHoldsMicrophone: true, helperProducingOutput: true, at: now)
+        #expect(detector.state == .joined && detector.joinCount == 1)
+        now += 0.4
+        _ = detector.update(observation: .empty, helperHoldsMicrophone: true, helperProducingOutput: true, at: now)
+        now += 0.4
+        _ = detector.update(
+            observation: DetectionFixtures.joined(), helperHoldsMicrophone: true, helperProducingOutput: true, at: now)
+        #expect(detector.joinCount == 1, "the control coming back is the same huddle")
+        for _ in 0..<40 {
+            now += 0.5
+            _ = detector.update(
+                observation: .empty, helperHoldsMicrophone: false, helperProducingOutput: false, at: now)
+        }
+        #expect(detector.state == .idle)
+        now += 0.5
+        _ = detector.update(
+            observation: DetectionFixtures.joined(), helperHoldsMicrophone: true, helperProducingOutput: true, at: now)
+        #expect(detector.joinCount == 2)
+    }
+
     @Test("consecutive uninformative reads never end a live huddle")
     func consecutiveUninformativeReadsNeverEndALiveHuddle() async throws {
         var detector = SlackHuddleDetector()

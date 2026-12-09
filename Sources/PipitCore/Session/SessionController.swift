@@ -211,6 +211,8 @@ public struct SessionController: Sendable {
         public var provider: MeetingProvider = .unknown
         public var title: String?
         public var providerMeetingID: String?
+        /// The detector's join number for a desktop meeting with no code.
+        public var joinID: Int?
         public var startedAt: Date?
         public var isProvisional = false
         public var isManual = false
@@ -325,6 +327,7 @@ public struct SessionController: Sendable {
             snapshot.provider = best.provider
             snapshot.title = best.title
             snapshot.providerMeetingID = best.meetingID
+            snapshot.joinID = best.joinID
             armedScope = .bundlePrefixes(best.audioBundlePrefixes)
             actions.append(
                 .armCapture(
@@ -705,6 +708,7 @@ public struct SessionController: Sendable {
         evidence = best
         if best.title != nil, best.title != snapshot.title { snapshot.title = best.title }
         if let meetingID = best.meetingID { snapshot.providerMeetingID = meetingID }
+        if let joinID = best.joinID { snapshot.joinID = joinID }
         if previous != best { actions.append(.updateEvidence(best)) }
         if let count = best.otherAudibleTabs, count > 0, !announcedOtherTabs, snapshot.state == .recording {
             announcedOtherTabs = true
@@ -792,6 +796,9 @@ public struct SessionController: Sendable {
 
     private func matchesCurrentMeeting(_ candidate: ProviderEvidence) -> Bool {
         guard candidate.provider == snapshot.provider else { return false }
+        // A desktop app's detector numbers its joins: a different number is a
+        // meeting joined after the last one ended, however soon.
+        if let current = snapshot.joinID, let incoming = candidate.joinID, current != incoming { return false }
         guard let existing = snapshot.providerMeetingID, let incoming = candidate.meetingID else {
             // No identifier either side: same provider inside the reconnect window
             // is treated as the same meeting, which is what a browser restart looks
