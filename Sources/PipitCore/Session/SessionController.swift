@@ -266,6 +266,10 @@ public struct SessionController: Sendable {
     /// between arming and confirming retargets it instead of recording the
     /// wrong application.
     private var armedScope: RemoteTargetScope = .bundlePrefixes([])
+    /// When each call was first seen and last seen, by `callKey`, so the newer
+    /// of a Discord call and an unrecognised one can win. A call missing from
+    /// a few polls keeps its first sighting.
+    private var sightings: [String: (first: Double, last: Double)] = [:]
 
     public init(
         configuration: Configuration = Configuration(),
@@ -282,6 +286,7 @@ public struct SessionController: Sendable {
         evidence allEvidence: [ProviderEvidence], now: Double, wallClock: Date
     ) -> [SessionAction] {
         ageSuppressedCalls(in: allEvidence, now: now)
+        noteSightings(of: allEvidence, now: now)
 
         guard !snapshot.isManual else {
             // A manually started recording is the user's, and provider state never
@@ -604,6 +609,15 @@ public struct SessionController: Sendable {
             }
             .max { lhs, rhs in
                 if lhs.confidence != rhs.confidence { return lhs.confidence < rhs.confidence }
+                // Between a Discord call and one Pipit does not recognise, the
+                // one that started later is the call the person just picked up:
+                // a phone call taken while a Discord channel stays open, or a
+                // Discord call joined while a noise filter holds the microphone.
+                if Set([lhs.provider, rhs.provider]) == [.discord, .unknown] {
+                    let lhsFirst = sightings[Self.callKey(lhs)]?.first ?? 0
+                    let rhsFirst = sightings[Self.callKey(rhs)]?.first ?? 0
+                    if lhsFirst != rhsFirst { return lhsFirst < rhsFirst }
+                }
                 if Self.tier(lhs.provider) != Self.tier(rhs.provider) {
                     return Self.tier(lhs.provider) < Self.tier(rhs.provider)
                 }
@@ -615,15 +629,32 @@ public struct SessionController: Sendable {
     /// Which of two calls of equal confidence to record, before the source
     /// decides. People stay connected to a Discord voice channel for hours, so
     /// a meeting that starts in a recognised app while one is open is the one
-    /// to record. An app Pipit does not recognise holding the microphone (a
-    /// noise filter, a virtual device, a game's voice chat) is not a reason to
-    /// end a Discord call and ask about a "Call" instead.
+    /// to record. Between Discord and a call Pipit does not recognise, the
+    /// newer one wins first (see `strongest`); this order settles a tie.
     static func tier(_ provider: MeetingProvider) -> Int {
         switch provider {
         case .unknown: 0
         case .discord: 1
         default: 2
         }
+    }
+
+    /// One call's identity across polls: its app, and its browser where a
+    /// browser reported it.
+    static func callKey(_ evidence: ProviderEvidence) -> String {
+        "\(evidence.provider.rawValue)|\(evidence.applicationBundleID ?? "")|\(evidence.browser?.rawValue ?? "")"
+    }
+
+    /// How long a call can go unseen and keep its first sighting: longer than
+    /// a detector's end grace, so a flapping poll does not make an old call new.
+    static let sightingMemorySeconds: Double = 60
+
+    private mutating func noteSightings(of evidence: [ProviderEvidence], now: Double) {
+        for item in evidence where item.confidence > .none {
+            let key = Self.callKey(item)
+            sightings[key] = (first: sightings[key]?.first ?? now, last: now)
+        }
+        sightings = sightings.filter { now - $0.value.last <= Self.sightingMemorySeconds }
     }
 
     private mutating func absorbEvidence(_ best: ProviderEvidence) -> [SessionAction] {

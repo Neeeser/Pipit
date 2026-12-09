@@ -990,3 +990,38 @@ struct DiscordAboveUnknownTests {
         #expect(desktop.snapshot.provider == .discord)
     }
 }
+
+@Suite("Newer call wins between Discord and an unrecognised call")
+struct NewerCallWinsTests {
+    private static let wall = Date(timeIntervalSince1970: 1_787_070_000)
+    private static let discord = ProviderEvidence(
+        provider: .discord, confidence: .confirmed, source: .browserSensor, title: "General / Northwind",
+        browser: .chrome, applicationBundleID: "com.google.Chrome", audioBundlePrefixes: ["com.google.Chrome"]
+    )
+    private static let call = ProviderEvidence(
+        provider: .unknown, confidence: .confirmed, source: .native,
+        applicationBundleID: "com.example.phone", audioBundlePrefixes: ["com.example.phone"]
+    )
+
+    /// Connected to a Discord channel all day, someone takes a call in an app
+    /// Pipit does not recognise: the call they just picked up is the one to
+    /// record.
+    @Test("a call that starts while a Discord channel is open is recorded")
+    func callAfterDiscordWins() {
+        var controller = SessionController()
+        _ = controller.update(evidence: [Self.discord], now: 100, wallClock: Self.wall)
+        #expect(controller.snapshot.provider == .discord)
+        _ = controller.update(evidence: [Self.discord, Self.call], now: 200, wallClock: Self.wall)
+        #expect(controller.snapshot.provider == .unknown)
+    }
+
+    /// An app that holds the microphone all day, such as a noise filter, was
+    /// there before the Discord call and does not interrupt it.
+    @Test("a Discord call that starts while an unrecognised app holds the microphone is recorded")
+    func discordAfterCallWins() {
+        var controller = SessionController()
+        _ = controller.update(evidence: [Self.call], now: 100, wallClock: Self.wall)
+        _ = controller.update(evidence: [Self.call, Self.discord], now: 200, wallClock: Self.wall)
+        #expect(controller.snapshot.provider == .discord)
+    }
+}
