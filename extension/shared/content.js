@@ -322,8 +322,9 @@ const SITE_READERS = {
     inCall: () => discordInCall(document),
     pageText: false,
   },
-  // FaceTime on the web, for a guest joining from a link. Its controls live in
-  // shadow roots the control scan does not reach, so its own reader decides.
+  // FaceTime on the web, for a guest joining from a link. Its Leave button is
+  // there while the guest still waits to be let in, so the generic leave words
+  // would read the waiting screen as a call; its own reader decides.
   facetime: {
     documents: () => [document],
     tiles: () => [],

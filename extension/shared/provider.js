@@ -562,7 +562,9 @@ const FACETIME_WAITING = /waiting to be let in/i;
 
 /// Whether a FaceTime web page is in the call. The guest's Leave button
 /// appears as they ask to join, while an alert toast says they are waiting,
-/// so the page counts as joined only once that line is gone. Two lookups and
+/// so the page counts as joined only once that line is gone. The toast has
+/// nothing but its text to tell it from other alerts, so the waiting check
+/// reads English; in another language the waiting screen reads as a call. Two lookups and
 /// no text read of the page, since the add-on reads it several times a second.
 export function faceTimeInCall(doc) {
   if (!doc.querySelector(FACETIME_LEAVE)) return false;
