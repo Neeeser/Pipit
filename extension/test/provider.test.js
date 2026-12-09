@@ -845,3 +845,18 @@ test('Meet\'s screen after leaving a call reports the call as ended', () => {
   // A call with a Rejoin control somewhere is still the call.
   assert.equal(stateFromControls([...left, leaveControl], ''), 'in_call');
 });
+
+test('only the page\'s own left screen marks the call as left', () => {
+  const left = [{ ariaLabel: 'Rejoin', text: 'Rejoin' }, { text: 'Return to home screen' }];
+  assert.equal(stateFromControls(left, ''), 'ended');
+  const state = buildState({
+    href: 'https://meet.google.com/abc-defg-hij', title: 'Meet - abc-defg-hij', controls: left,
+    pageText: '', tabId: null, now: 1,
+  });
+  assert.equal(state.leftCall, true);
+  const inCall = buildState({
+    href: 'https://meet.google.com/abc-defg-hij', title: 'Meet - abc-defg-hij', controls: [leaveControl],
+    pageText: '', tabId: null, now: 1,
+  });
+  assert.equal(inCall.leftCall, false);
+});

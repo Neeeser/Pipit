@@ -38,7 +38,7 @@ struct BrowserFallbackStrayCallTests {
             detector.receive(
                 BrowserMeetingEvent(
                     browser: .chrome, provider: .googleMeet, state: .ended, timestamp: now,
-                    meetingID: "abc-defg-hij", tabID: 5
+                    meetingID: "abc-defg-hij", tabID: 5, leftCall: true
                 ),
                 at: now
             )
@@ -57,7 +57,7 @@ struct BrowserFallbackStrayCallTests {
             detector.receive(
                 BrowserMeetingEvent(
                     browser: .chrome, provider: .googleMeet, state: state, timestamp: now,
-                    meetingID: "abc-defg-hij", tabID: 5
+                    meetingID: "abc-defg-hij", tabID: 5, leftCall: state == .ended
                 ),
                 at: now
             )
@@ -85,6 +85,57 @@ struct BrowserFallbackStrayCallTests {
         }
         #expect(evidence.provider == .googleMeet)
         #expect(evidence.confidence == .confirmed)
+    }
+
+    @Test("a page unload is not leaving the call, so the title still records a rejoin the add-on misses")
+    func anUnloadIsNotLeaving() async throws {
+        var detector = BrowserMeetingDetector()
+        var now = 100.0
+        detector.sensorConnected(at: now)
+        // A refresh sends ended without the page having shown the left screen.
+        detector.receive(
+            BrowserMeetingEvent(
+                browser: .chrome, provider: .googleMeet, state: .ended, timestamp: now,
+                meetingID: "abc-defg-hij", tabID: 5
+            ),
+            at: now
+        )
+        var evidence = ProviderEvidence.idle(provider: .unknown, source: .native)
+        while now <= 160 {
+            evidence = detector.update(native: Self.holding(["Meet - abc-defg-hij"]), at: now)
+            now += 5
+        }
+        #expect(evidence.provider == .googleMeet)
+        #expect(evidence.confidence == .confirmed)
+    }
+
+    @Test("a Meet call titled by its name stays over once the add-on saw it end")
+    func aNamedMeetingStaysOver() async throws {
+        var detector = BrowserMeetingDetector()
+        var now = 100.0
+        detector.sensorConnected(at: now)
+        var evidence = ProviderEvidence.idle(provider: .unknown, source: .native)
+        while now <= 160 {
+            detector.receive(
+                BrowserMeetingEvent(
+                    browser: .chrome, provider: .googleMeet, state: .ended, timestamp: now,
+                    meetingID: "abc-defg-hij", title: "Meet - Northwind Daily", tabID: 5, leftCall: true
+                ),
+                at: now
+            )
+            evidence = detector.update(native: Self.holding(["Meet - Northwind Daily"]), at: now)
+            now += 5
+        }
+        #expect(evidence.confidence != .confirmed)
+    }
+
+    @Test("a bare Zoom Meeting title is a meeting page")
+    func aBareZoomMeetingTitleIsAMeetingPage() {
+        let parsed = BrowserWindowTitle.parse("Zoom Meeting")
+        #expect(parsed?.provider == .zoom)
+        #expect(parsed?.isLanding == false)
+        #expect(parsed?.isMeetingPage == true)
+        #expect(BrowserWindowTitle.parse("Sign In | Zoom")?.isLanding == true)
     }
 
     @Test("a Meet page with no word from the add-on is still a call on the microphone alone")

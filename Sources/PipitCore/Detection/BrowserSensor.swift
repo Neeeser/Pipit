@@ -62,13 +62,17 @@ public struct BrowserMeetingEvent: Codable, Sendable, Equatable {
     /// Another tab in the same browser is playing audio, which the process tap
     /// cannot separate from the meeting.
     public var otherAudibleTabs: Int?
+    /// The page showed its own screen for having left the call, such as Meet's
+    /// "You left the meeting". A page being unloaded also reports `ended`,
+    /// without this.
+    public var leftCall: Bool?
 
     public init(
         browser: BrowserKind, provider: MeetingProvider, state: BrowserMeetingState,
         timestamp: Double, url: String? = nil, meetingID: String? = nil, title: String? = nil,
         muted: Bool? = nil, tabID: Int? = nil, participants: [String]? = nil,
         people: [BrowserParticipant]? = nil,
-        activeSpeaker: String? = nil, otherAudibleTabs: Int? = nil
+        activeSpeaker: String? = nil, otherAudibleTabs: Int? = nil, leftCall: Bool? = nil
     ) {
         self.browser = browser
         self.provider = provider
@@ -83,6 +87,7 @@ public struct BrowserMeetingEvent: Codable, Sendable, Equatable {
         self.people = people
         self.activeSpeaker = activeSpeaker
         self.otherAudibleTabs = otherAudibleTabs
+        self.leftCall = leftCall
     }
 
     public var date: Date { Date(timeIntervalSince1970: timestamp) }

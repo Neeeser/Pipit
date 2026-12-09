@@ -138,7 +138,7 @@ public enum BrowserWindowTitle {
             }
             // Zoom's browser title carries the meeting name, not the numeric ID.
             let ending = title.range(
-                of: #"( - Zoom| Zoom Meeting)("# + browserSuffixPattern + #")?$"#, options: .regularExpression
+                of: #"( - Zoom|(^| )Zoom Meeting)("# + browserSuffixPattern + #")?$"#, options: .regularExpression
             )
             let name: String
             if let ending {
@@ -256,10 +256,10 @@ public struct BrowserMeetingDetector: Sendable {
         /// How long a provider window title is remembered after it stops being
         /// visible, so a closed tab does not keep producing evidence.
         public var titleMemorySeconds: Double
-        /// How long a meeting the add-on saw end is kept from the native path.
-        /// Long enough to cover a left call's page and the microphone Meet keeps
-        /// open after it; short enough that a recurring meeting's code, used
-        /// again later where the add-on cannot see it, still records.
+        /// How long a meeting whose page showed its left screen is kept from the
+        /// native path. Long enough to cover that page and the microphone Meet
+        /// keeps open after a call; short enough that a recurring meeting's
+        /// code, used again later where the add-on cannot see it, still records.
         public var leftMeetingMemorySeconds: Double
 
         public init(
@@ -416,7 +416,8 @@ public struct BrowserMeetingDetector: Sendable {
         // moves on, so an open microphone belongs to something else. Reporting
         // the meeting in a call again, as a rejoin does, clears it.
         noteLeftMeetings(at: now)
-        if let meetingID = native.meetingID, leftMeetings[Self.meetingKey(native.provider, meetingID)] != nil {
+        let nativeKeys = [native.meetingID, native.title].compactMap { $0 }.map { Self.meetingKey(native.provider, $0) }
+        if nativeKeys.contains(where: { leftMeetings[$0] != nil }) {
             native.confidence = .none
         }
         guard let event = sensor.currentEvent(at: now) else {
@@ -451,14 +452,20 @@ public struct BrowserMeetingDetector: Sendable {
         "\(provider.rawValue)|\(meetingID)"
     }
 
+    /// Remembers meetings whose page showed its own left screen, by code and
+    /// by name, since a Meet call with a name shows only the name in its title.
+    /// A page being unloaded also reports ended and is left out: a refresh is
+    /// not leaving. The trade-off: rejoining the same meeting within the memory
+    /// somewhere the add-on cannot see, such as another browser profile, is not
+    /// recorded from the title alone.
     private mutating func noteLeftMeetings(at now: Double) {
         for event in sensor.liveEvents {
-            guard let meetingID = event.meetingID else { continue }
-            let key = Self.meetingKey(event.provider, meetingID)
+            let name = event.title.flatMap { BrowserWindowTitle.meetingName($0, provider: event.provider) }
+            let keys = [event.meetingID, name].compactMap { $0 }.map { Self.meetingKey(event.provider, $0) }
             switch event.state {
-            case .ended: leftMeetings[key] = now
-            case .inCall, .reconnecting: leftMeetings[key] = nil
-            case .prejoin, .waiting, .browsing, .unknown: break
+            case .ended where event.leftCall == true: for key in keys { leftMeetings[key] = now }
+            case .inCall, .reconnecting: for key in keys { leftMeetings[key] = nil }
+            case .ended, .prejoin, .waiting, .browsing, .unknown: break
             }
         }
         leftMeetings = leftMeetings.filter { now - $0.value < configuration.leftMeetingMemorySeconds }
