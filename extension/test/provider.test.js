@@ -22,6 +22,7 @@ import {
   createCallSettler,
   faceTimeInCall,
   meetTileName,
+  meetParticipantName,
   controlsFromDocuments,
   pageTextFromDocuments,
 } from '../shared/provider.js';
@@ -376,6 +377,55 @@ test('a control built around the name is not a name', () => {
   );
   // And a person whose name starts with the verb keeps it.
   assert.equal(meetTileName('Pinar Aksoy'), 'Pinar Aksoy');
+});
+
+test("a tile button's label above the name is not a name", () => {
+  // Measured on Meet calls between 25 November and 9 December 2026: each of
+  // these arrived as a participant's whole name, and the app then put one of
+  // them on a remote voice. The tile renders its buttons' text on lines above
+  // the name.
+  assert.equal(
+    meetTileName("Mute this participant's microphone\nBryn Callister"),
+    'Bryn Callister'
+  );
+  assert.equal(meetTileName('Reframe\nBryn Callister'), 'Bryn Callister');
+  assert.equal(meetTileName('Backgrounds and effects\nBryn Callister'), 'Bryn Callister');
+  assert.equal(meetTileName('Zoom in\nBryn Callister'), 'Bryn Callister');
+  assert.equal(
+    meetTileName('Others might still see your full video.\nBryn Callister'),
+    'Bryn Callister'
+  );
+  assert.equal(meetTileName("Mute this participant's microphone"), undefined);
+});
+
+test("a people-panel row's label is the name", () => {
+  // Measured on a live call on 9 December 2026: the row is a listitem whose
+  // aria-label is the name alone, while its text carries the host badge and
+  // control labels Meet adds over time.
+  assert.equal(meetParticipantName({ rowLabel: 'Bryn Callister' }), 'Bryn Callister');
+});
+
+test("a grid tile's marked name is the name", () => {
+  // The tile's notranslate name element. A label Meet adds above it is in the
+  // tile's text but not in this element, so it cannot be read as the name.
+  assert.equal(meetParticipantName({ nameTexts: ['Bryn Callister'] }), 'Bryn Callister');
+});
+
+test('a marked name that turns out to be an icon or a control is passed over', () => {
+  // If Meet ever moves the mark onto an icon or a control, the same filter as
+  // the text path applies, and the next candidate is tried.
+  assert.equal(
+    meetParticipantName({ rowLabel: 'more_vert', nameTexts: ['keep_outline', 'Bryn Callister'] }),
+    'Bryn Callister'
+  );
+  assert.equal(meetParticipantName({ nameTexts: ['Reframe'] }), undefined);
+});
+
+test("without Meet's marks there is no marked name", () => {
+  // The content script then falls back to meetTileName on the tile's text.
+  assert.equal(meetParticipantName({ nameTexts: [] }), undefined);
+  assert.equal(meetParticipantName({}), undefined);
+  assert.equal(meetParticipantName(), undefined);
 });
 
 test('a ligature glued to the name is cut off it', () => {

@@ -181,6 +181,18 @@ const MEET_TILE_GLUED_CHROME = ['Presentation'];
 const MEET_TILE_CONTROL_LINE = [
   /^Pin .+ to your main screen$/i,
   /^Unpin .+ from your main screen$/i,
+  // Tile button labels and a notice rendered on their own line above the
+  // name. Each arrived as somebody's whole name on a Meet call between 25
+  // November and 9 December 2026, except `Backgrounds and effects`, which the
+  // text fallback returned on a live probe that day. `meetParticipantName` reads the
+  // name from where Meet marks it and only reaches this list when that mark is
+  // missing, so these are a backstop rather than the fix.
+  /^Mute this participant's microphone$/i,
+  /^Reframe$/i,
+  /^Backgrounds and effects$/i,
+  /^Zoom in$/i,
+  /^Zoom out$/i,
+  /^Others might still see your full video\.?$/i,
 ];
 // Material icon ligatures render as their own text inside the row, glued onto
 // the name with no separator. Matched as whole known tokens rather than by
@@ -281,12 +293,45 @@ function meetLineName(raw) {
 /// before the grid tile has one, and `rosterFromTiles` merges them, so dropping
 /// panel rows would lose names rather than fix them.
 ///
+/// This reads the whole text of a row and filters out what it recognises, so a
+/// label Meet adds later gets through. The content script uses it only where
+/// `meetParticipantName` finds neither of Meet's name marks.
+///
 /// Undefined rather than a placeholder where nothing survives the cut. An
 /// unnamed sensor key renders through the fallback and waits for a person; a
 /// wrong one does not ask to be corrected.
 export function meetTileName(raw) {
   for (const line of String(raw ?? '').split('\n')) {
     const name = meetLineName(line);
+    if (name) return name;
+  }
+  return undefined;
+}
+
+/// The person's name from where Meet marks it, or undefined where neither mark
+/// gives one and the caller falls back to `meetTileName` on the row's text.
+///
+/// Measured on a live call on 9 December 2026:
+/// - A people-panel row is `role="listitem"` and carries the name alone as its
+///   `aria-label`, which is what a screen reader announces for the row.
+/// - A grid tile renders the name in a `notranslate` element, since Chrome must
+///   not translate a person's name. Icon ligatures carry the same class but sit
+///   under `aria-hidden`, and button labels sit inside a button or tooltip, so
+///   the content script passes only the `notranslate` text outside those.
+///
+/// Text filtering kept missing labels Meet added to its tiles (`Reframe`,
+/// `Zoom in`, `Mute this participant's microphone`), and each became somebody's
+/// name. Button labels are never in either place above, so a new one cannot
+/// win here. A tooltip holding the name itself sits beside the name element,
+/// which is why tooltips are excluded rather than their text being subtracted.
+///
+/// Each candidate still goes through the line filter, so a mark that moves onto
+/// an icon or a control yields nothing rather than a wrong name.
+export function meetParticipantName({ rowLabel, nameTexts } = {}) {
+  const fromLabel = meetLineName(rowLabel);
+  if (fromLabel) return fromLabel;
+  for (const text of nameTexts || []) {
+    const name = meetTileName(text);
     if (name) return name;
   }
   return undefined;
