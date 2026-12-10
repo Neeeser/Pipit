@@ -26,34 +26,29 @@ the menu bar.
 Pipit checks for a new version once a day and installs it in place when you
 accept the update.
 
-## Use with coding agents
-
-Pipit includes a `pipit` command and an agent skill that let Claude Code, Codex,
-and other agents list your meetings and read their transcripts. Install both
-from the Agents page in Settings, or with:
-
-```sh
-/Applications/Pipit.app/Contents/MacOS/pipit-cli install
-```
-
-`pipit-cli uninstall` removes them. `pipit meetings list --json` lists meetings
-and `pipit meetings show ID --json` names the files of one. The command only
-reads. The skill is also in [`skills/pipit`](skills/pipit) for skill installers.
-
 ## Features
+
+```text
+detect the call -> record separate tracks -> transcribe and identify speakers -> save the meeting
+```
 
 - Detects calls in any app that uses your microphone, and reads meeting names
   and attendees from [common meeting apps](#meeting-app-integrations)
+- Starts recording before it confirms a call, so the recording includes the
+  opening
 - Records the microphone and meeting application as separate audio tracks
 - Transcribes locally with Apple SpeechAnalyzer, Parakeet, or Cohere Transcribe 2,
-  word for word or without ums and repeated words
+  word for word or without ums and repeated words, or with OpenAI if you choose it
 - Separates speakers and recognizes voices across meetings
+- Writes titles, summaries, and notes with Apple Intelligence on your Mac
+  (macOS 27 and later), OpenAI, OpenRouter, Ollama on your Mac, or any server
+  with a chat completions API
 - Imports WAV, M4A, MP3, CAF, AIFF, and MP4 recordings, filed under the date the
   recorder wrote
 - Opens every past meeting in one window, searched by title, speaker, and transcript
 - Saves editable transcripts, summaries, notes, and source audio to disk
-- Lets coding agents find and read your meetings through the `pipit` command and
-  an agent skill
+- Lets [coding agents](#use-with-coding-agents) find and read your meetings
+  through the `pipit` command and an agent skill
 
 ## Meeting app integrations
 
@@ -76,18 +71,6 @@ it uses as hints for speaker names.
 In the browser, these integrations need the Pipit add-on in Chrome, Firefox, or
 Safari. To ask for another app, [open a feature request](https://github.com/Neeeser/Pipit/issues/new?template=feature_request.md).
 
-## How it works
-
-```text
-detect the call -> record separate tracks -> transcribe and identify speakers -> save the meeting
-```
-
-Pipit keeps a short audio pre-roll while a call is being confirmed, so the
-recording includes its opening. Processing starts after capture is safe on disk.
-OpenAI transcription is an optional setting. Titles, summaries, and notes can come
-from Apple Intelligence on your Mac (macOS 27 and later), OpenAI, OpenRouter,
-Ollama on your Mac, or any server with a chat completions API.
-
 ## Privacy
 
 Local transcription, speaker separation, and voice recognition keep meeting
@@ -97,6 +80,20 @@ you configure.
 
 Pipit has no account or hosted meeting database. Voice profiles stay under
 Application Support and are excluded from meeting folders and exports.
+
+## Use with coding agents
+
+Pipit includes a `pipit` command and an agent skill that let Claude Code, Codex,
+and other agents list your meetings and read their transcripts. Install both
+from the Agents page in Settings, or with:
+
+```sh
+/Applications/Pipit.app/Contents/MacOS/pipit-cli install
+```
+
+`pipit-cli uninstall` removes them. `pipit meetings list --json` lists meetings
+and `pipit meetings show ID --json` names the files of one. The command only
+reads. The skill is also in [`skills/pipit`](skills/pipit) for skill installers.
 
 ## Documentation
 
@@ -113,8 +110,3 @@ Application Support and are excluded from meeting folders and exports.
 ## License
 
 Pipit is available under the [MIT License](LICENSE).
-
-Cohere Transcribe 2 is built by Cohere and released under the Apache License
-2.0. Pipit downloads copies of FluidVoice's 8-bit Core ML builds of it from the
-project's Hugging Face repositories, with their license and notice: built by
-Cohere, quantized by FluidVoice.
