@@ -6,10 +6,9 @@
 ![macOS 15+ on Apple Silicon](https://img.shields.io/badge/macOS_15%2B-Apple_Silicon-000000?logo=apple&logoColor=white)
 [![MIT License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-Pipit is an open-source meeting recorder for macOS. It detects calls in Slack,
-Zoom, Microsoft Teams, Discord, and supported browsers, records your microphone
-and meeting audio separately, then creates an editable transcript with speaker
-labels.
+Pipit is an open-source meeting recorder for macOS. It detects calls as they
+start, records your microphone and meeting audio separately, then creates an
+editable transcript with speaker labels.
 
 Transcription and speaker recognition run on your Mac by default. Pipit stores
 recordings, transcripts, and notes as ordinary files on disk.
@@ -43,7 +42,8 @@ reads. The skill is also in [`skills/pipit`](skills/pipit) for skill installers.
 
 ## Features
 
-- Detects Slack Huddles, Microsoft Teams, Google Meet, Zoom, and Discord calls
+- Detects calls in any app that uses your microphone, and reads meeting names
+  and attendees from [common meeting apps](#meeting-app-integrations)
 - Records the microphone and meeting application as separate audio tracks
 - Transcribes locally with Apple SpeechAnalyzer, Parakeet, or Cohere Transcribe 2,
   word for word or without ums and repeated words
@@ -54,6 +54,27 @@ reads. The skill is also in [`skills/pipit`](skills/pipit) for skill installers.
 - Saves editable transcripts, summaries, notes, and source audio to disk
 - Lets coding agents find and read your meetings through the `pipit` command and
   an agent skill
+
+## Meeting app integrations
+
+Pipit records calls in any app that uses your microphone. In these apps it also
+reads the meeting's name, when you join and leave, and who is in the call, which
+it uses as hints for speaker names.
+
+| App | Integration | Notes |
+|---|:---:|---|
+| Google Meet | ✅ | In the browser |
+| Zoom | ✅ | App and browser. In the browser, names from the call need the Participants panel open |
+| Microsoft Teams | ✅ | App and browser |
+| Slack huddles | ✅ | App and browser |
+| Discord | ✅ | App and browser |
+| FaceTime | ✅ | FaceTime app |
+| WhatsApp | ❌ | [Planned](https://github.com/Neeeser/Pipit/issues/204) |
+| Telegram | ❌ | [Planned](https://github.com/Neeeser/Pipit/issues/205) |
+| Signal | ❌ | [Planned](https://github.com/Neeeser/Pipit/issues/206) |
+
+In the browser, these integrations need the Pipit add-on in Chrome, Firefox, or
+Safari. To ask for another app, [open a feature request](https://github.com/Neeeser/Pipit/issues/new?template=feature_request.md).
 
 ## How it works
 
