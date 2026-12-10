@@ -948,11 +948,6 @@ test('a site reader\'s own mute reading wins over the controls', () => {
   assert.equal(state.muted, true);
 });
 
-test('Teams\' join screen and lobby hold at addresses that carry no meeting number', () => {
-  const join = { ariaLabel: 'Join now', text: 'Join now' };
-  const devices = [{ ariaLabel: 'Camera is off' }, { ariaLabel: 'Mute mic' }];
-});
-
 // Teams marks its join screen and lobby with its own test ids, in any
 // language and at any address: the whole app runs at /v2/, and a guest's join
 // runs at /light-meetings/launch, neither with a meeting number.

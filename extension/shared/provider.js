@@ -582,11 +582,7 @@ export function teamsStage(doc) {
 
 /// Builds the message the native host relays to Pipit.
 export function buildState({
-<<<<<<< HEAD
-  href, title, controls, pageText, tabId, now, participants, people, activeSpeaker, inCall, muted,
-=======
-  href, title, controls, pageText, tabId, now, participants, people, activeSpeaker, inCall, stage,
->>>>>>> 40b292d (Read Teams' join screen and lobby from their markers, and keep the accessibility flag off after a stop)
+  href, title, controls, pageText, tabId, now, participants, people, activeSpeaker, inCall, muted, stage,
 }) {
   const roster = people && people.length ? rosterFromTiles(people) : null;
   const meetingId = (meetingIdForURL(href) || '').slice(0, 64) || null;
