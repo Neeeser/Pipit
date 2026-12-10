@@ -18,6 +18,9 @@ final class EnhancedInterfaceFlag: Sendable {
         /// Cleared for a stop: a read still running on the detection queue
         /// must not turn the flag back on after Pipit stops or quits.
         var stopped = false
+        /// Counts stops, so a write can tell one happened while it ran, even
+        /// when detection has started again since.
+        var stops = 0
     }
     private let state = OSAllocatedUnfairLock(initialState: State())
 
@@ -31,14 +34,15 @@ final class EnhancedInterfaceFlag: Sendable {
             let isOurs = state.withLock { !$0.stopped && $0.pids.contains(pid) }
             let stopped = state.withLock { $0.stopped }
             guard !isOurs, !stopped, !isOn(pid) else { return }
-            let inserted = state.withLock { state in
-                state.stopped ? false : state.pids.insert(pid).inserted
+            let recordedAt: Int? = state.withLock { state in
+                guard !state.stopped, state.pids.insert(pid).inserted else { return nil }
+                return state.stops
             }
-            guard inserted else { return }
+            guard let recordedAt else { return }
             write(true, pid: pid)
             // A stop that landed between recording the process and this write
             // has already cleared; undo the write so the stop wins.
-            let stoppedSince = state.withLock { $0.stopped }
+            let stoppedSince = state.withLock { $0.stops != recordedAt }
             if stoppedSince { write(false, pid: pid) }
         } else {
             let removed = state.withLock { $0.pids.remove(pid) != nil }
@@ -54,6 +58,7 @@ final class EnhancedInterfaceFlag: Sendable {
             defer {
                 state.pids.removeAll()
                 state.stopped = true
+                state.stops += 1
             }
             return state.pids.sorted()
         }

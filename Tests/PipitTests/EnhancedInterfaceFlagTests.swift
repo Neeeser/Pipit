@@ -109,6 +109,28 @@ struct EnhancedInterfaceFlagTests {
         #expect(calls.all.last == "10:false")
     }
 
+    /// Detection's start runs a stop and then a resume; both can land while a
+    /// read's write is in flight.
+    @Test("a stop and a restart that land during a write still leave the flag off")
+    func restartDuringWrite() {
+        let calls = Calls()
+        let box = FlagBox()
+        let flag = EnhancedInterfaceFlag(
+            isOn: { _ in false },
+            apply: { pid, on in
+                if on, calls.all.isEmpty {
+                    box.flag?.clearAll()
+                    box.flag?.resume()
+                }
+                calls.add(pid, on)
+                return 0
+            }
+        )
+        box.flag = flag
+        flag.set(true, pid: 10)
+        #expect(calls.all.last == "10:false")
+    }
+
     private final class FlagBox: @unchecked Sendable {
         var flag: EnhancedInterfaceFlag?
     }
