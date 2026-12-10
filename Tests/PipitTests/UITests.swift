@@ -737,7 +737,7 @@ struct UITests {
             status.health = CaptureHealthSnapshot(mic: .healthy, remote: .idleButBound)
             #expect(MenuBarController.iconAssetName(for: status) == "pipit-recording")
             #expect(
-                MenuBarController.iconTintColor(for: status) == nil,
+                MenuBarController.iconColor(for: status) == nil,
                 "recording follows the menu bar's light-on-dark template colour"
             )
 
@@ -763,11 +763,14 @@ struct UITests {
 
             // Audio is still written through the end grace, but the call is
             // gone and the icon says so from the first missed poll.
-            status.endsAt = now.addingTimeInterval(34)
+            status.endsAt = now.addingTimeInterval(30)
             #expect(status.isWaitingForRejoin)
             #expect(MenuBarController.iconAssetName(for: status) == "pipit-paused")
-            #expect(MenuBarController.iconTintColor(for: status) == .systemOrange)
-            #expect(MenuBarController.countdownText(for: status, now: now) == "00:34")
+            #expect(MenuBarController.iconColor(for: status) == .systemOrange)
+            // A template image would make the whole item, countdown included,
+            // draw in the menu bar colour instead of orange.
+            #expect(MenuBarController.iconImage(for: status)?.isTemplate == false)
+            #expect(MenuBarController.countdownText(for: status, now: now) == "00:30")
 
             status.sessionState = .reconnecting
             #expect(MenuBarController.countdownText(for: status, now: now.addingTimeInterval(40)) == "00:00")
@@ -787,7 +790,7 @@ struct UITests {
             status.permissionNotice = PermissionNotice(missing: [.microphone])
             #expect(MenuBarController.iconIsRed(for: status))
             #expect(
-                MenuBarController.iconTintColor(for: status) == nil,
+                MenuBarController.iconColor(for: status) == .systemRed,
                 "the red is baked into the image, not tinted"
             )
             #expect(
@@ -800,11 +803,11 @@ struct UITests {
             status.sessionState = .reconnecting
             status.permissionNotice = PermissionNotice(missing: [.screenRecording])
             #expect(MenuBarController.iconIsRed(for: status))
-            #expect(MenuBarController.iconTintColor(for: status) == nil)
+            #expect(MenuBarController.iconColor(for: status) == .systemRed)
 
             status.permissionNotice = nil
             #expect(!MenuBarController.iconIsRed(for: status))
-            #expect(MenuBarController.iconTintColor(for: status) == .systemOrange)
+            #expect(MenuBarController.iconColor(for: status) == .systemOrange)
         }
     }
 

@@ -224,13 +224,13 @@ public struct SessionController: Sendable {
     public private(set) var snapshot = Snapshot()
 
     /// When the meeting ends unless its call comes back, on the clock `update`
-    /// is given. Set from the first poll that misses the call, through the end
-    /// grace and the reconnect window, so the menu bar can count down from the
-    /// moment the person leaves. Nil while the call is seen.
+    /// is given. The reconnect window counts from the first poll that misses
+    /// the call, and the end grace runs inside it, so the menu bar counts down
+    /// the window as the person set it. Nil while the call is seen.
     public var endDeadline: Double? {
         switch snapshot.state {
         case .recording:
-            pendingEnd.map { $0 + configuration.endGraceSeconds + configuration.reconnectWindowSeconds }
+            pendingEnd.map { $0 + max(configuration.endGraceSeconds, configuration.reconnectWindowSeconds) }
         case .reconnecting:
             reconnectingSince.map { $0 + configuration.reconnectWindowSeconds }
         default:
@@ -429,9 +429,9 @@ public struct SessionController: Sendable {
             if pendingEnd == nil { pendingEnd = now }
             if let pendingEnd, now - pendingEnd >= configuration.endGraceSeconds {
                 snapshot.state = .reconnecting
-                // From when the grace ran out, not this poll, so the meeting
+                // From when the call was lost, not this poll, so the meeting
                 // ends at the deadline the menu bar has been counting down to.
-                reconnectingSince = pendingEnd + configuration.endGraceSeconds
+                reconnectingSince = pendingEnd
                 self.pendingEnd = nil
                 // The reconnect window is waiting, not meeting: writing stops
                 // now, and a rejoin starts a new run with the ring as pre-roll.

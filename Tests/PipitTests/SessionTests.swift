@@ -280,17 +280,17 @@ struct SessionControllerTests {
         )
         #expect(controller.endDeadline == nil)
 
-        // The first poll without the call starts the end grace, and the
-        // deadline covers it and the reconnect window after it.
+        // The first poll without the call starts the reconnect window, and
+        // the end grace runs inside it, so the wait is the window as set.
         _ = controller.update(evidence: [], now: 101, wallClock: wall)
         #expect(controller.snapshot.state == .recording)
-        #expect(controller.endDeadline == 135)
+        #expect(controller.endDeadline == 131)
 
         // The grace runs out between polls, and the reconnect window keeps the
         // same deadline rather than starting from the late poll.
         _ = controller.update(evidence: [], now: 105.4, wallClock: wall)
         #expect(controller.snapshot.state == .reconnecting)
-        #expect(controller.endDeadline == 135)
+        #expect(controller.endDeadline == 131)
 
         _ = controller.update(
             evidence: [DetectionFixtures.meetEvidence(confidence: .confirmed)], now: 110, wallClock: wall
@@ -338,7 +338,8 @@ struct SessionControllerTests {
             "the meeting should end once the reconnect window expires"
         )
         #expect(controller.snapshot.state == .idle)
-        let waited = configuration.endGraceSeconds + configuration.reconnectWindowSeconds
+        // The end grace runs inside the window, so the wait is the window.
+        let waited = configuration.reconnectWindowSeconds
         #expect(elapsed >= waited, "ended too early: \(elapsed)s, expected \(waited)s")
         #expect(elapsed < waited + 1, "ended too late: \(elapsed)s, expected \(waited)s")
     }
@@ -356,8 +357,8 @@ struct SessionControllerTests {
             Self.secondsUntilFinish(&controller),
             "the meeting should end once the configured wait expires"
         )
-        #expect(elapsed >= 12, "ended before the configured wait: \(elapsed)s")
-        #expect(elapsed < 13, "ignored the configured wait: \(elapsed)s")
+        #expect(elapsed >= 10, "ended before the configured wait: \(elapsed)s")
+        #expect(elapsed < 11, "ignored the configured wait: \(elapsed)s")
     }
 
     @Test("provider state never stops a manually started recording")

@@ -117,7 +117,6 @@ public final class MenuBarController: NSObject, NSMenuDelegate {
             iconKey = key
             button.image = Self.iconImage(for: status)
         }
-        button.contentTintColor = Self.iconTintColor(for: status)
         if status.isWaitingForRejoin {
             button.attributedTitle = NSAttributedString(
                 string: " \(Self.countdownText(for: status, now: Date()))",
@@ -171,13 +170,16 @@ public final class MenuBarController: NSObject, NSMenuDelegate {
         Format.duration(max(0, status.endsAt?.timeIntervalSince(now) ?? 0))
     }
 
-    /// A nil tint lets AppKit draw the template image in the menu bar's
-    /// adaptive foreground colour. In particular, the recording icon stays
-    /// light while the status item has its dark active background.
-    public static func iconTintColor(for status: RuntimeStatus) -> NSColor? {
-        // The red icon carries its own colour; a tint would be ignored anyway,
-        // since it is not a template.
-        if iconIsRed(for: status) { return nil }
+    /// The colour baked into the icon, or nil for a template that AppKit draws
+    /// in the menu bar's adaptive foreground colour. In particular, the
+    /// recording icon stays light while the status item has its dark active
+    /// background.
+    ///
+    /// Baked in rather than tinted: on macOS 26 a status item whose image is a
+    /// template is drawn in the menu bar colour, ignoring both
+    /// `contentTintColor` and the title's own text colour.
+    public static func iconColor(for status: RuntimeStatus) -> NSColor? {
+        if iconIsRed(for: status) { return .systemRed }
         return status.isWaitingForRejoin ? .systemOrange : nil
     }
 
@@ -199,9 +201,10 @@ public final class MenuBarController: NSObject, NSMenuDelegate {
     /// Everything the image is decided from, so an unchanged icon is not rebuilt.
     static func iconKey(for status: RuntimeStatus) -> String {
         "\(iconAssetName(for: status))|red=\(iconIsRed(for: status))|badge=\(iconIsBadged(for: status))"
+            + "|orange=\(status.isWaitingForRejoin)"
     }
 
-    private static func iconImage(for status: RuntimeStatus) -> NSImage? {
+    public static func iconImage(for status: RuntimeStatus) -> NSImage? {
         let asset = NSImage(named: NSImage.Name(iconAssetName(for: status)))
         let image =
             asset
@@ -213,6 +216,9 @@ public final class MenuBarController: NSObject, NSMenuDelegate {
         copy.size = NSSize(width: 18, height: 18)
         copy.isTemplate = true
         if iconIsRed(for: status) { return rasterized(flagged(copy)) }
+        // The countdown beside a waiting meeting is only orange when the image
+        // is not a template, so orange outranks the add-on mark for that wait.
+        if let color = iconColor(for: status) { return rasterized(tinted(copy, color)) }
         return iconIsBadged(for: status) ? rasterized(marked(copy)) : copy
     }
 
