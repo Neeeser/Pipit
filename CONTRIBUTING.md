@@ -93,9 +93,6 @@ parallel jobs. CI tests on macOS 26 only. Run
 `./scripts/test.sh --slow` locally before opening a pull request that changes
 audio or processing code.
 
-When CI fails on `main`, it opens an issue titled "CI is failing on main" and
-closes it once `main` passes again.
-
 Run the browser sensor tests after changing `extension/`:
 
 ```sh
