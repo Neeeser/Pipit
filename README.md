@@ -6,12 +6,10 @@
 ![macOS 15+ on Apple Silicon](https://img.shields.io/badge/macOS_15%2B-Apple_Silicon-000000?logo=apple&logoColor=white)
 [![MIT License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-Pipit is an open-source meeting recorder for macOS. It detects calls as they
-start, records your microphone and meeting audio separately, then creates an
-editable transcript with speaker labels.
-
-Transcription and speaker recognition run on your Mac by default. Pipit stores
-recordings, transcripts, and notes as ordinary files on disk.
+Pipit is a meeting recorder for macOS. It sits in the background, records and
+transcribes your meetings in any app, writes notes on them, and keeps them
+organized. It works offline, runs entirely on your Mac by default, and is
+private by design.
 
 ## Install
 
@@ -22,16 +20,19 @@ and drag Pipit into Applications.
 
 ## Features
 
-- 🎙️ **Records on its own**: notices when you join a call in Zoom, Meet, Teams,
-  Slack, or any other app, and starts recording. No bot joins the meeting.
-- 🧠 **Transcribed on your Mac**: on-device speech models turn the call into an
-  editable transcript.
-- 🗣️ **Knows who's talking**: separates every speaker and learns their voices,
+- 🎙️ **Records on its own**: Pipit notices when a call starts in Zoom, Meet,
+  Teams, Slack, or any other app and starts recording. No bot joins the meeting.
+- 🧠 **Transcribes on your Mac**: speech models on your Mac turn each call into a
+  transcript you can edit.
+- 🗣️ **Knows who's talking**: Pipit tells speakers apart and learns their voices,
   so people you meet again are named for you.
-- 📝 **Notes from the model you pick**: Apple Intelligence, Ollama, or a cloud
-  model writes the title, summary, and notes.
-- 📂 **Plain files you own**: every meeting is a folder of audio, transcript, and
-  notes. No account.
+- 📝 **Writes your notes**: Pipit can write a title, summary, and notes for each
+  meeting, on your Mac with Apple Intelligence or Ollama, or with a cloud model
+  you set up.
+- 🗂️ **Keeps meetings organized**: every meeting is in one searchable window, and
+  Pipit suggests a folder for each one.
+- 📂 **Plain files in your Documents folder**: Pipit saves each meeting to
+  `~/Documents/Pipit` as Markdown files, with the audio next to them.
 
 ## Meeting app integrations
 
@@ -47,9 +48,9 @@ it uses as hints for speaker names.
 | Slack huddles | ✅ | App and browser |
 | Discord | ✅ | App and browser |
 | FaceTime | ✅ | FaceTime app |
-| WhatsApp | ❌ | [Planned](https://github.com/Neeeser/Pipit/issues/204) |
-| Telegram | ❌ | [Planned](https://github.com/Neeeser/Pipit/issues/205) |
-| Signal | ❌ | [Planned](https://github.com/Neeeser/Pipit/issues/206) |
+| WhatsApp | 🕒 | [Planned](https://github.com/Neeeser/Pipit/issues/204) |
+| Telegram | 🕒 | [Planned](https://github.com/Neeeser/Pipit/issues/205) |
+| Signal | 🕒 | [Planned](https://github.com/Neeeser/Pipit/issues/206) |
 
 In the browser, these integrations need the Pipit add-on in Chrome, Firefox, or
 Safari. To ask for another app, [open a feature request](https://github.com/Neeeser/Pipit/issues/new?template=feature_request.md).
@@ -57,26 +58,32 @@ Safari. To ask for another app, [open a feature request](https://github.com/Neee
 ## Privacy
 
 Local transcription, speaker separation, and voice recognition keep meeting
-audio on your Mac. Pipit uploads audio only when you select a cloud speech
-model. Optional titles, summaries, and notes send transcript text to the model
-you configure.
+audio on your Mac. You choose where anything else goes: Pipit sends audio or
+transcript text only to a cloud provider you set up, and titles, summaries, and
+notes can stay on your Mac with Apple Intelligence or Ollama.
 
 Pipit has no account or hosted meeting database. Voice profiles stay under
 Application Support and are excluded from meeting folders and exports.
 
-## Use with coding agents
+## Command line and agent skill
 
-Pipit includes a `pipit` command and an agent skill that let Claude Code, Codex,
-and other agents list your meetings and read their transcripts. Install both
-from the Agents page in Settings, or with:
+Pipit includes a `pipit` command for reading your meetings from the terminal, and
+a skill that lets Claude Code, Codex, and other coding agents use it. Install
+both from the Agents page in Settings, or with:
 
 ```sh
 /Applications/Pipit.app/Contents/MacOS/pipit-cli install
 ```
 
-`pipit-cli uninstall` removes them. `pipit meetings list --json` lists meetings
-and `pipit meetings show ID --json` names the files of one. The command only
-reads. The skill is also in [`skills/pipit`](skills/pipit) for skill installers.
+`pipit meetings list --json` lists meetings and `pipit meetings show ID --json`
+names the files of one. The command only reads. `pipit-cli uninstall` removes
+both.
+
+The skill also installs with a skill installer:
+
+```sh
+npx skills add Neeeser/Pipit
+```
 
 ## Documentation
 
