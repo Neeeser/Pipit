@@ -357,31 +357,3 @@ jobs:
             echo "audio files must not be committed" >&2
             exit 1
           fi
-
-  report-main:
-    name: Report the result on main
-    # Pull requests run fewer tests than main, so main can fail while every
-    # pull request passes. This keeps one issue open while CI fails on main
-    # and closes it when CI passes again. A failure here does not fail the
-    # run, which the release workflow waits on.
-    needs: [plan, build-and-test, package, extension, hygiene]
-    if: ${{ always() && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: read
-      issues: write
-    steps:
-      - uses: actions/checkout@v7
-      - name: Open, update or close the issue
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RESULTS: ${{ join(needs.*.result, ' ') }}
-        run: |
-          echo "job results: $RESULTS"
-          case " $RESULTS " in
-            *" cancelled "*) echo "a job was cancelled; nothing to report" ;;
-            *" failure "*) ./scripts/report-main-status.sh fail "CI is failing on main" ;;
-            *) ./scripts/report-main-status.sh pass "CI is failing on main" ;;
-          esac
