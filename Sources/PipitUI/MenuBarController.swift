@@ -121,7 +121,10 @@ public final class MenuBarController: NSObject, NSMenuDelegate {
             button.attributedTitle = NSAttributedString(
                 string: " \(Self.countdownText(for: status, now: Date()))",
                 attributes: [
-                    .foregroundColor: NSColor.systemOrange,
+                    // Fixed, as in the bird's bitmap. Handed over as the
+                    // adaptive system colour, the menu bar drew a yellower
+                    // orange than the bird and the microphone indicator.
+                    .foregroundColor: NSColor(cgColor: NSColor.systemOrange.cgColor) ?? .systemOrange,
                     .font: NSFont.monospacedDigitSystemFont(
                         ofSize: NSFont.systemFontSize, weight: .regular
                     ),
