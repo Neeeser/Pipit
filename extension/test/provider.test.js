@@ -20,6 +20,7 @@ import {
   discordUserIDFromAvatar,
   discordChannelIDFromHref,
   discordInCall,
+  teamsStage,
   createSpeakingTracker,
   createCallSettler,
   faceTimeInCall,
@@ -945,4 +946,52 @@ test('a site reader\'s own mute reading wins over the controls', () => {
     pageText: '', tabId: null, now: 1, inCall: true, muted: true,
   });
   assert.equal(state.muted, true);
+});
+
+// Teams marks its join screen and lobby with its own test ids, in any
+// language and at any address: the whole app runs at /v2/, and a guest's join
+// runs at /light-meetings/launch, neither with a meeting number.
+function teamsPage(tids, hidden = []) {
+  return {
+    querySelector: (selector) => {
+      const tid = tids.find((id) => selector.includes(`"${id}"`));
+      if (!tid) return null;
+      return { getClientRects: () => (hidden.includes(tid) ? [] : [{}]) };
+    },
+  };
+}
+
+test('Teams\' join screen and lobby are read from their own markers, at any address', () => {
+  assert.equal(teamsStage(teamsPage(['calling-prejoin-screen'])), 'prejoin');
+  assert.equal(teamsStage(teamsPage(['calling-lobby-screen'])), 'waiting');
+  assert.equal(teamsStage(teamsPage([])), null);
+  // A marker left in the page, hidden, after admission says nothing.
+  assert.equal(teamsStage(teamsPage(['calling-lobby-screen'], ['calling-lobby-screen'])), null);
+  for (const href of [
+    'https://teams.microsoft.com/v2/',
+    'https://teams.live.com/v2/',
+    'https://teams.live.com/light-meetings/launch?p=abc&anon=true',
+    'https://teams.microsoft.com/l/meetup-join/19%3ameeting_abc%40thread.v2/0',
+  ]) {
+    const prejoin = buildState({ href, title: 'Microsoft Teams', controls: [], pageText: '', tabId: 1, now: 1, stage: 'prejoin' });
+    assert.equal(prejoin.state, 'prejoin', href);
+    // The lobby shows a leave control; the marker still says it is the lobby.
+    const lobby = buildState({
+      href, title: 'Microsoft Teams', controls: [{ ariaLabel: 'Leave' }], pageText: '', tabId: 1, now: 1, stage: 'waiting',
+    });
+    assert.equal(lobby.state, 'waiting', href);
+  }
+});
+
+test('a Teams chat page with mute buttons and waiting words is not a meeting', () => {
+  const chat = buildState({
+    href: 'https://teams.microsoft.com/v2/',
+    title: 'Chat | Microsoft Teams',
+    controls: [{ ariaLabel: 'Join now', text: 'Join now' }, { ariaLabel: 'Mute notifications' }, { ariaLabel: 'Mute conversation' }],
+    pageText: 'please wait, I am on my commute',
+    tabId: 1,
+    now: 1,
+    stage: teamsStage(teamsPage([])),
+  });
+  assert.equal(chat.state, 'browsing');
 });

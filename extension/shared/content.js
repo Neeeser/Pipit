@@ -12,6 +12,7 @@
 /* global teamsParticipantFromLabel, teamsParticipantID, slackParticipantFromTile */
 /* global discordPersonFromLabel, discordUserIDFromAvatar, discordChannelIDFromHref, discordInCall */
 /* global faceTimeInCall, discordUsernameFromTileLabel, discordMuteSwitchState, DISCORD_PANELS */
+/* global teamsStage */
 /* global DISCORD_PANEL_SECTION, DISCORD_PANEL_STATUS */
 
 const api = globalThis.browser ?? globalThis.chrome;
@@ -336,7 +337,12 @@ const DEFAULT_READER = { documents: () => [document], tiles: () => [] };
 const SITE_READERS = {
   meet: { documents: () => [document], tiles: readMeetTiles },
   zoom: { documents: readDocuments, tiles: readZoomTiles },
-  teams: { documents: () => [document], tiles: readTeamsTiles, speaker: flaggedSpeaker },
+  teams: {
+    documents: () => [document],
+    tiles: readTeamsTiles,
+    speaker: flaggedSpeaker,
+    stage: () => teamsStage(document),
+  },
   slack: {
     documents: () => [document],
     tiles: readSlackTiles,
@@ -406,6 +412,16 @@ function readMuted(reader) {
   }
 }
 
+// The stage before a meeting a site's reader sees on its own page.
+function readStage(reader) {
+  if (!reader.stage) return undefined;
+  try {
+    return reader.stage() || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 // The name the tab reports. A site's own reader throwing costs the name, not
 // the tick, the same as for its tiles.
 function readTitle(reader) {
@@ -440,6 +456,7 @@ function tick() {
     activeSpeaker: reader.speaker ? reader.speaker(tiles) : speaking.update(tiles, now),
     inCall: readInCall(reader),
     muted: readMuted(reader),
+    stage: readStage(reader),
   });
   // A held reading is read again by the next poll.
   if (!settler.settle(previous, snapshot, now)) return;

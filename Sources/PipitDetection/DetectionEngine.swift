@@ -263,6 +263,7 @@ public final class DetectionEngine: @unchecked Sendable {
     /// Idempotent: a second call replaces the timer rather than orphaning it.
     public func start() {
         stop()
+        TeamsAccessibilityReader.resumeEnhancedInterface()
         startSensorServer()
         let timer = DispatchSource.makeTimerSource(queue: queue)
         let first = DetectionPollSchedule(configuration: configuration).startSetting
@@ -329,6 +330,7 @@ public final class DetectionEngine: @unchecked Sendable {
         lock.unlock()
         timer?.cancel()
         audioObserver.stop()
+        TeamsAccessibilityReader.clearEnhancedInterface()
         server?.stop()
         safariServer?.stop()
     }
