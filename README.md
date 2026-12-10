@@ -22,11 +22,16 @@ and drag Pipit into Applications.
 
 ## Features
 
-- Detects calls in any app and records them automatically
-- Transcribes and separates speakers with models that run on your Mac
-- Learns the voices of people you talk to and names them in later meetings
-- Writes a title, summary, and notes for each meeting with the model you choose
-- Saves recordings, transcripts, and notes as files on your Mac, with no account
+- 🎙️ **Records on its own**: notices when you join a call in Zoom, Meet, Teams,
+  Slack, or any other app, and starts recording. No bot joins the meeting.
+- 🧠 **Transcribed on your Mac**: on-device speech models turn the call into an
+  editable transcript.
+- 🗣️ **Knows who's talking**: separates every speaker and learns their voices,
+  so people you meet again are named for you.
+- 📝 **Notes from the model you pick**: Apple Intelligence, Ollama, or a cloud
+  model writes the title, summary, and notes.
+- 📂 **Plain files you own**: every meeting is a folder of audio, transcript, and
+  notes. No account.
 
 ## Meeting app integrations
 
