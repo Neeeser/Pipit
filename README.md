@@ -42,8 +42,8 @@ reads. The skill is also in [`skills/pipit`](skills/pipit) for skill installers.
 
 ## Features
 
-- Detects calls in any app that uses your microphone, with built-in support for
-  [common meeting apps](#supported-meeting-apps)
+- Detects calls in any app that uses your microphone, and reads meeting names
+  and attendees from [common meeting apps](#meeting-app-integrations)
 - Records the microphone and meeting application as separate audio tracks
 - Transcribes locally with Apple SpeechAnalyzer, Parakeet, or Cohere Transcribe 2,
   word for word or without ums and repeated words
@@ -55,9 +55,13 @@ reads. The skill is also in [`skills/pipit`](skills/pipit) for skill installers.
 - Lets coding agents find and read your meetings through the `pipit` command and
   an agent skill
 
-## Supported meeting apps
+## Meeting app integrations
 
-| App | Built-in support | Notes |
+Pipit records calls in any app that uses your microphone. In these apps it also
+reads the meeting's name, when you join and leave, and who is in the call, which
+it uses as hints for speaker names.
+
+| App | Integration | Notes |
 |---|:---:|---|
 | Google Meet | ✅ | In the browser |
 | Zoom | ✅ | App and browser. In the browser, names from the call need the Participants panel open |
@@ -69,12 +73,8 @@ reads. The skill is also in [`skills/pipit`](skills/pipit) for skill installers.
 | Telegram | ❌ | [Planned](https://github.com/Neeeser/Pipit/issues/205) |
 | Signal | ❌ | [Planned](https://github.com/Neeeser/Pipit/issues/206) |
 
-Pipit detects calls in other apps too: it starts recording and asks whether to
-keep it. Built-in support tells when you join and leave, and reads the meeting's
-name and who is in it where the app shows them.
-
-Browser calls are detected in Chrome, Firefox, and Safari with the Pipit browser
-add-on. To ask for another app, [open a feature request](https://github.com/Neeeser/Pipit/issues/new?template=feature_request.md).
+In the browser, these integrations need the Pipit add-on in Chrome, Firefox, or
+Safari. To ask for another app, [open a feature request](https://github.com/Neeeser/Pipit/issues/new?template=feature_request.md).
 
 ## How it works
 
