@@ -753,6 +753,31 @@ struct UITests {
         }
     }
 
+    @Test("the menu bar shows the rejoin countdown as soon as the call is lost")
+    func theMenuBarShowsTheRejoinCountdownAsSoonAsTheCallIsLost() async throws {
+        await MainActor.run {
+            let now = Date(timeIntervalSince1970: 1_787_070_000)
+            var status = RuntimeStatus()
+            status.sessionState = .recording
+            #expect(!status.isWaitingForRejoin)
+
+            // Audio is still written through the end grace, but the call is
+            // gone and the icon says so from the first missed poll.
+            status.endsAt = now.addingTimeInterval(34)
+            #expect(status.isWaitingForRejoin)
+            #expect(MenuBarController.iconAssetName(for: status) == "pipit-paused")
+            #expect(MenuBarController.iconTintColor(for: status) == .systemOrange)
+            #expect(MenuBarController.countdownText(for: status, now: now) == "00:34")
+
+            status.sessionState = .reconnecting
+            #expect(MenuBarController.countdownText(for: status, now: now.addingTimeInterval(40)) == "00:00")
+
+            status.sessionState = .recording
+            status.endsAt = nil
+            #expect(MenuBarController.iconAssetName(for: status) == "pipit-recording")
+        }
+    }
+
     @Test("a missing grant turns the whole icon red until the grant is seen")
     func aMissingGrantTurnsTheWholeIconRedUntilTheGrantIsSeen() async throws {
         await MainActor.run {

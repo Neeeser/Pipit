@@ -255,7 +255,8 @@ public struct BrowserMeetingDetector: Sendable {
         /// native-only detection promotes it to confirmed.
         public var nativeConfirmDwellSeconds: Double
         /// How long after the microphone is released before native detection calls
-        /// the meeting over. Covers a page refresh, which took 1.5 seconds.
+        /// the meeting over. Covers a page refresh, which took 1.5 seconds. Not
+        /// applied to a call the add-on reported and then stopped reporting.
         public var nativeEndGraceSeconds: Double
 
         /// How long a provider window title is remembered after it stops being
@@ -311,6 +312,9 @@ public struct BrowserMeetingDetector: Sendable {
     private var titleHeldByMicrophone = false
     /// The add-on has reported a call matching the remembered title.
     private var addOnReportedMeeting = false
+    /// When the add-on last reported a tab closed. Closing the call's tab
+    /// leaves no event behind, so this is what says the add-on saw it go.
+    private var tabClosedAt: Double?
 
     public init(
         browser: BrowserKind = .firefox,
@@ -332,6 +336,7 @@ public struct BrowserMeetingDetector: Sendable {
 
     public mutating func closeTab(_ tabID: Int, at now: Double) {
         sensor.closeTab(tabID)
+        tabClosedAt = now
     }
 
     public mutating func update(native signals: NativeSignals, at now: Double) -> ProviderEvidence {
@@ -414,7 +419,22 @@ public struct BrowserMeetingDetector: Sendable {
             addOnReportedMeeting = false
         }
 
-        var native = nativeEvidence(native: signals, parsed: parsed ?? lastNativeParse, at: now)
+        // The add-on reported this call and still talks, but no longer reports
+        // it: the person left, or closed or reloaded its tab. The refresh hold
+        // below exists because nothing else could tell a reload from leaving,
+        // and here the add-on can. A reload is reported again as soon as the
+        // page is back, and the session's reconnect window holds the meeting
+        // until then. An add-on that went silent saw nothing, and keeps the hold.
+        let addOnIsTalking =
+            sensor.lastEventAt != nil || tabClosedAt.map { now - $0 <= sensor.freshnessWindow } == true
+        let addOnSawCallEnd =
+            addOnReportedMeeting && addOnIsTalking
+            && !(lastNativeParse.map { remembered in
+                sensor.liveEvents.contains { Self.reports($0, remembered) }
+            } ?? false)
+        var native = nativeEvidence(
+            native: signals, parsed: parsed ?? lastNativeParse, addOnSawCallEnd: addOnSawCallEnd, at: now
+        )
         // The add-on reads the page itself. A meeting it saw end (Meet's "You
         // left the meeting" screen keeps the meeting's title, and Meet keeps
         // the microphone open for a while after) is over, even once that page
@@ -559,7 +579,7 @@ public struct BrowserMeetingDetector: Sendable {
     /// is treated as a meeting once it has lasted, because that set is a superset
     /// of every real join.
     private func nativeEvidence(
-        native: NativeSignals, parsed: BrowserWindowTitle.Parsed?, at now: Double
+        native: NativeSignals, parsed: BrowserWindowTitle.Parsed?, addOnSawCallEnd: Bool, at now: Double
     ) -> ProviderEvidence {
         guard let parsed, parsed.provider != .unknown else {
             return .idle(provider: .unknown, source: .native)
@@ -574,7 +594,9 @@ public struct BrowserMeetingDetector: Sendable {
             } else {
                 confidence = .candidate
             }
-        } else if let releasedAt = micReleasedSince, now - releasedAt < configuration.nativeEndGraceSeconds {
+        } else if !addOnSawCallEnd, let releasedAt = micReleasedSince,
+            now - releasedAt < configuration.nativeEndGraceSeconds
+        {
             // A refresh drops the microphone for about 1.5 seconds and comes back
             // with the same meeting. Hold the meeting open across that gap.
             confidence = .candidate

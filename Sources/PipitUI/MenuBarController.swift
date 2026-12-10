@@ -66,7 +66,7 @@ public final class MenuBarController: NSObject, NSMenuDelegate {
     /// only when the status does, so the tick would wake the app every second
     /// to redraw nothing.
     private func syncElapsedTimer() {
-        let wanted = runtime.status.isRecording
+        let wanted = runtime.status.hasActiveSession
         guard wanted != (elapsedTimer != nil) else { return }
         guard wanted else {
             elapsedTimer?.cancel()
@@ -118,7 +118,17 @@ public final class MenuBarController: NSObject, NSMenuDelegate {
             button.image = Self.iconImage(for: status)
         }
         button.contentTintColor = Self.iconTintColor(for: status)
-        if status.isRecording {
+        if status.isWaitingForRejoin {
+            button.attributedTitle = NSAttributedString(
+                string: " \(Self.countdownText(for: status, now: Date()))",
+                attributes: [
+                    .foregroundColor: NSColor.systemOrange,
+                    .font: NSFont.monospacedDigitSystemFont(
+                        ofSize: NSFont.systemFontSize, weight: .regular
+                    ),
+                ]
+            )
+        } else if status.isRecording {
             // The template image and duration both resolve against whichever
             // menu-bar material is under them. This runs on the 1-second tick,
             // so a mid-session appearance change is picked up.
@@ -145,13 +155,20 @@ public final class MenuBarController: NSObject, NSMenuDelegate {
 
     /// The bundle resource that represents a runtime state.
     public static func iconAssetName(for status: RuntimeStatus) -> String {
+        if status.isWaitingForRejoin { return "pipit-paused" }
         if status.isRecording {
             return status.displayHealth.isLosingAudio ? "pipit-warning" : "pipit-recording"
         }
-        if status.isInReconnectWindow || status.detectionPaused {
+        if status.detectionPaused {
             return "pipit-paused"
         }
         return "pipit-idle"
+    }
+
+    /// The time left before a meeting waiting for a rejoin ends, never below
+    /// zero, in the same form as the recording clock.
+    public static func countdownText(for status: RuntimeStatus, now: Date) -> String {
+        Format.duration(max(0, status.endsAt?.timeIntervalSince(now) ?? 0))
     }
 
     /// A nil tint lets AppKit draw the template image in the menu bar's
@@ -161,7 +178,7 @@ public final class MenuBarController: NSObject, NSMenuDelegate {
         // The red icon carries its own colour; a tint would be ignored anyway,
         // since it is not a template.
         if iconIsRed(for: status) { return nil }
-        return status.isInReconnectWindow ? .systemOrange : nil
+        return status.isWaitingForRejoin ? .systemOrange : nil
     }
 
     /// Whether the icon is the whole bird in red with a mark beside it. A
@@ -318,9 +335,10 @@ public final class MenuBarController: NSObject, NSMenuDelegate {
         if status.sensorNeedsAttention, !status.isCapturing {
             return "Pipit, the Firefox add-on is not loaded"
         }
-        if status.isInReconnectWindow {
+        if status.isWaitingForRejoin {
             let title = status.title ?? status.provider.displayName
-            return "Pipit, \(title) disconnected, recording paused"
+            let left = max(0, status.endsAt?.timeIntervalSince(Date()) ?? 0)
+            return "Pipit, waiting for you to rejoin \(title), ends in \(Format.shortDuration(left))"
         }
         guard status.isRecording else {
             return status.detectionPaused
@@ -366,10 +384,10 @@ public final class MenuBarController: NSObject, NSMenuDelegate {
             menu.addItem(.separator())
         }
 
-        if status.isRecording {
-            addRecordingSection(to: menu, status: status)
-        } else if status.isInReconnectWindow {
+        if status.isWaitingForRejoin {
             addReconnectSection(to: menu, status: status)
+        } else if status.isRecording {
+            addRecordingSection(to: menu, status: status)
         } else {
             addIdleSection(to: menu)
         }
@@ -478,16 +496,14 @@ public final class MenuBarController: NSObject, NSMenuDelegate {
         }
     }
 
-    /// Shown while the meeting's evidence is gone and the reconnect window is
-    /// open. Nothing is being written; the recording resumes if the meeting
-    /// comes back and ends otherwise.
+    /// Shown from the first moment the meeting's evidence is gone, through
+    /// the end grace and the reconnect window. The recording resumes if the
+    /// meeting comes back and ends at the deadline otherwise.
     private func addReconnectSection(to menu: NSMenu, status: RuntimeStatus) {
         let title = status.title ?? status.provider.displayName
-        menu.addItem(Self.informationItem("◌ Meeting disconnected", emphasis: true))
+        menu.addItem(Self.informationItem("◌ Waiting for you to rejoin", emphasis: true))
         menu.addItem(Self.informationItem("  \(title)"))
-        menu.addItem(
-            Self.informationItem(
-                "  Paused. Ending in 90 seconds."))
+        menu.addItem(Self.informationItem("  Ends in \(Self.countdownText(for: status, now: Date()))"))
 
         menu.addItem(.separator())
         let stop = NSMenuItem(title: "End Meeting Now", action: #selector(stopRecording), keyEquivalent: "")

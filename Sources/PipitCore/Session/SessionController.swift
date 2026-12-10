@@ -223,6 +223,21 @@ public struct SessionController: Sendable {
     public var policies: ProviderPolicies
     public private(set) var snapshot = Snapshot()
 
+    /// When the meeting ends unless its call comes back, on the clock `update`
+    /// is given. Set from the first poll that misses the call, through the end
+    /// grace and the reconnect window, so the menu bar can count down from the
+    /// moment the person leaves. Nil while the call is seen.
+    public var endDeadline: Double? {
+        switch snapshot.state {
+        case .recording:
+            pendingEnd.map { $0 + configuration.endGraceSeconds + configuration.reconnectWindowSeconds }
+        case .reconnecting:
+            reconnectingSince.map { $0 + configuration.reconnectWindowSeconds }
+        default:
+            nil
+        }
+    }
+
     private var candidateSince: Double?
     private var candidateEvidenceLostAt: Double?
     private var lastConfirmedAt: Double?
@@ -407,11 +422,16 @@ public struct SessionController: Sendable {
                 return absorbEvidence(best)
             }
             let policy = policies.policy(for: snapshot.provider)
-            guard policy.autoStop else { return [] }
+            guard policy.autoStop else {
+                pendingEnd = nil
+                return []
+            }
             if pendingEnd == nil { pendingEnd = now }
             if let pendingEnd, now - pendingEnd >= configuration.endGraceSeconds {
                 snapshot.state = .reconnecting
-                reconnectingSince = now
+                // From when the grace ran out, not this poll, so the meeting
+                // ends at the deadline the menu bar has been counting down to.
+                reconnectingSince = pendingEnd + configuration.endGraceSeconds
                 self.pendingEnd = nil
                 // The reconnect window is waiting, not meeting: writing stops
                 // now, and a rejoin starts a new run with the ring as pre-roll.

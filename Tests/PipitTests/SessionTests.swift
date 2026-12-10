@@ -269,6 +269,36 @@ struct SessionControllerTests {
         )
     }
 
+    @Test("the end deadline starts when the call is lost and clears when it comes back")
+    func theEndDeadlineStartsWhenTheCallIsLost() async throws {
+        var controller = SessionController(
+            configuration: .init(reconnectWindowSeconds: 30, endGraceSeconds: 4)
+        )
+        let wall = Date(timeIntervalSince1970: 1_787_070_000)
+        _ = controller.update(
+            evidence: [DetectionFixtures.meetEvidence(confidence: .confirmed)], now: 100, wallClock: wall
+        )
+        #expect(controller.endDeadline == nil)
+
+        // The first poll without the call starts the end grace, and the
+        // deadline covers it and the reconnect window after it.
+        _ = controller.update(evidence: [], now: 101, wallClock: wall)
+        #expect(controller.snapshot.state == .recording)
+        #expect(controller.endDeadline == 135)
+
+        // The grace runs out between polls, and the reconnect window keeps the
+        // same deadline rather than starting from the late poll.
+        _ = controller.update(evidence: [], now: 105.4, wallClock: wall)
+        #expect(controller.snapshot.state == .reconnecting)
+        #expect(controller.endDeadline == 135)
+
+        _ = controller.update(
+            evidence: [DetectionFixtures.meetEvidence(confidence: .confirmed)], now: 110, wallClock: wall
+        )
+        #expect(controller.snapshot.state == .recording)
+        #expect(controller.endDeadline == nil)
+    }
+
     @Test("another provider's candidate evidence cannot hold a meeting open")
     func anotherProviderSCandidateEvidenceCannotHoldAMeetingOpen() async throws {
         // After leaving a Meet, Slack idling with the microphone (or any
