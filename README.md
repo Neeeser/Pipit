@@ -28,27 +28,11 @@ accept the update.
 
 ## Features
 
-```text
-detect the call -> record separate tracks -> transcribe and identify speakers -> save the meeting
-```
-
-- Detects calls in any app that uses your microphone, and reads meeting names
-  and attendees from [common meeting apps](#meeting-app-integrations)
-- Starts recording before it confirms a call, so the recording includes the
-  opening
-- Records the microphone and meeting application as separate audio tracks
-- Transcribes locally with Apple SpeechAnalyzer, Parakeet, or Cohere Transcribe 2,
-  word for word or without ums and repeated words, or with OpenAI if you choose it
-- Separates speakers and recognizes voices across meetings
-- Writes titles, summaries, and notes with Apple Intelligence on your Mac
-  (macOS 27 and later), OpenAI, OpenRouter, Ollama on your Mac, or any server
-  with a chat completions API
-- Imports WAV, M4A, MP3, CAF, AIFF, and MP4 recordings, filed under the date the
-  recorder wrote
-- Opens every past meeting in one window, searched by title, speaker, and transcript
-- Saves editable transcripts, summaries, notes, and source audio to disk
-- Lets [coding agents](#use-with-coding-agents) find and read your meetings
-  through the `pipit` command and an agent skill
+- Detects calls in any app and records them automatically
+- Transcribes and separates speakers with models that run on your Mac
+- Learns the voices of people you talk to and names them in later meetings
+- Writes a title, summary, and notes for each meeting with the model you choose
+- Saves recordings, transcripts, and notes as files on your Mac, with no account
 
 ## Meeting app integrations
 
