@@ -6,10 +6,11 @@
 ![macOS 15+ on Apple Silicon](https://img.shields.io/badge/macOS_15%2B-Apple_Silicon-000000?logo=apple&logoColor=white)
 [![MIT License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-Pipit is a meeting recorder for macOS. It sits in the background, records and
-transcribes your meetings in any app, writes notes on them, and keeps them
-organized. It works offline, runs entirely on your Mac by default, and is
-private by design.
+Pipit is a meeting recorder for macOS. It sits in the background and
+automatically records and transcribes all your meetings.
+
+Pipit is built with privacy in mind and runs completely offline, with local
+models, by default.
 
 ## Install
 
@@ -20,25 +21,25 @@ and drag Pipit into Applications.
 
 ## Features
 
-- 🎙️ **Records on its own**: Pipit notices when a call starts in Zoom, Meet,
-  Teams, Slack, or any other app and starts recording. No bot joins the meeting.
-- 🧠 **Transcribes on your Mac**: speech models on your Mac turn each call into a
-  transcript you can edit.
-- 🗣️ **Knows who's talking**: Pipit tells speakers apart and learns their voices,
-  so people you meet again are named for you.
-- 📝 **Writes your notes**: Pipit can write a title, summary, and notes for each
-  meeting, on your Mac with Apple Intelligence or Ollama, or with a cloud model
-  you set up.
-- 🗂️ **Keeps meetings organized**: every meeting is in one searchable window, and
-  Pipit suggests a folder for each one.
-- 📂 **Plain files in your Documents folder**: Pipit saves each meeting to
-  `~/Documents/Pipit` as Markdown files, with the audio next to them.
+- 🎙️ **Automatic recording**: Pipit notices when a call starts and starts
+  recording. No bot joins the meeting, and you don't have to remember to press
+  record.
+- 🧠 **Local transcription**: models on your Mac transcribe each call and separate
+  the speakers, for a clean, accurate transcript.
+- 💬 **Live transcript**: follow what's being said in a floating window while the
+  call is going.
+- 🗣️ **Voice recognition**: Pipit learns the voices of the people you talk to and
+  recognizes them across meetings, so you can search every meeting by person.
+- 📝 **Meeting summaries**: Pipit writes a summary and notes for each meeting, on
+  your Mac with Apple Intelligence or Ollama, or with a cloud model you choose.
+- 📂 **Plain folders**: Pipit organizes your meetings as ordinary folders in
+  `~/Documents/Pipit`, with Markdown transcripts next to the audio, so you can
+  browse them yourself.
 
 ## Meeting app integrations
 
-Pipit records calls in any app that uses your microphone. In these apps it also
-reads the meeting's name, when you join and leave, and who is in the call, which
-it uses as hints for speaker names.
+Pipit records calls in any app. With the apps below, it also reads the
+meeting's name and who's in the call, and uses those names to label speakers.
 
 | App | Integration | Notes |
 |---|:---:|---|
@@ -52,8 +53,7 @@ it uses as hints for speaker names.
 | Telegram | 🕒 | [Planned](https://github.com/Neeeser/Pipit/issues/205) |
 | Signal | 🕒 | [Planned](https://github.com/Neeeser/Pipit/issues/206) |
 
-In the browser, these integrations need the Pipit add-on in Chrome, Firefox, or
-Safari. To ask for another app, [open a feature request](https://github.com/Neeeser/Pipit/issues/new?template=feature_request.md).
+To ask for another app, [open a feature request](https://github.com/Neeeser/Pipit/issues/new?template=feature_request.md).
 
 ## Privacy
 
