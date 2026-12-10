@@ -47,9 +47,8 @@ public struct RuntimeStatus: Sendable, Equatable {
     /// grant has not been seen since. Drives the red menu bar icon and the
     /// menu item that opens Setup.
     public var permissionNotice: PermissionNotice?
-    /// When the meeting ends unless its call comes back. Set from the first
-    /// moment the call is missed, while audio is still being written through
-    /// the end grace, and through the reconnect window after it.
+    /// When the meeting ends unless its call comes back. Set through the
+    /// reconnect window, which starts the moment the call is missed.
     public var endsAt: Date?
 
     public init() {}
@@ -59,8 +58,6 @@ public struct RuntimeStatus: Sendable, Equatable {
     public var isRecording: Bool { sessionState == .recording }
     /// The meeting lost its evidence and is waiting out the reconnect window.
     public var isInReconnectWindow: Bool { sessionState == .reconnecting }
-    /// The call is gone and the meeting ends at `endsAt` unless it comes back.
-    public var isWaitingForRejoin: Bool { isInReconnectWindow || (isRecording && endsAt != nil) }
     /// A meeting is open, whether writing or waiting to reconnect.
     public var hasActiveSession: Bool { isRecording || isInReconnectWindow }
 

@@ -407,7 +407,7 @@ a count or a yes/no.
 | `generateTitle`, `generateDescription`, `generateNotes`, `generateSummary`, `suggestSpeakers`, `suggestFolders`, `filesMatchingMeetings`, `noticesRecurringMeetings` | Booleans |
 | `folderReach` | `SuggestionReach` |
 | `hasLocalUserName` | Whether a name other than the default is set |
-| `segmentSeconds`, `preRollSeconds`, `meetingEndGraceSeconds`, `meetingReconnectWindowSeconds` | Numbers |
+| `segmentSeconds`, `preRollSeconds`, `meetingReconnectWindowSeconds` | Numbers |
 | `alwaysRecordAppCount`, `neverRecordAppCount` | Lengths of the two application lists |
 | `detectionPaused` | Boolean |
 | `slackAutoStart`, `googleMeetAutoStart`, `zoomAutoStart`, `teamsAutoStart`, `discordAutoStart`, `faceTimeAutoStart`, `unknownCallsAutoStart` | `always`, `ask`, or `never` |

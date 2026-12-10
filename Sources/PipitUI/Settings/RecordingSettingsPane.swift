@@ -40,11 +40,6 @@ struct RecordingSettingsPane: View {
             }
             Section("Ending a meeting") {
                 waitRow(
-                    "Pause after the call ends",
-                    choices: Self.endGraceChoices,
-                    keyPath: \.meetingEndGraceSeconds
-                )
-                waitRow(
                     "Wait for rejoin before saving",
                     choices: Self.reconnectWindowChoices,
                     keyPath: \.meetingReconnectWindowSeconds
@@ -87,7 +82,6 @@ struct RecordingSettingsPane: View {
 
     /// Fixed steps rather than a free field, so the range the session
     /// controller enforces is also the range the user can reach.
-    private static let endGraceChoices: [Double] = [2, 4, 6, 10, 20]
     private static let reconnectWindowChoices: [Double] = [10, 30, 60, 90, 180]
 
     private func waitRow(

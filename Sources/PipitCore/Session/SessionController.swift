@@ -180,27 +180,21 @@ public struct SessionController: Sendable {
         /// How long a candidate can sit unconfirmed before its buffered audio is
         /// dropped. A Meet prejoin screen left open forever should cost nothing.
         public var candidateTimeoutSeconds: Double
-        /// Grace after the last confirmed evidence before finishing, so a brief
-        /// flap does not end a meeting.
-        public var endGraceSeconds: Double
         /// How long a candidate survives with no evidence at all before its
         /// buffered audio is dropped.
         public var candidateEvidenceGraceSeconds: Double
 
-        /// The range Settings offers for each of the two waits the user sets.
-        /// Held here so the pickers and a value read off disk agree.
-        public static let endGraceRange: ClosedRange<Double> = 2...20
+        /// The range Settings offers for the reconnect window. Held here so the
+        /// picker and a value read off disk agree.
         public static let reconnectWindowRange: ClosedRange<Double> = 10...180
 
         public init(
             reconnectWindowSeconds: Double = 30,
             candidateTimeoutSeconds: Double = 600,
-            endGraceSeconds: Double = 4,
             candidateEvidenceGraceSeconds: Double = 20
         ) {
             self.reconnectWindowSeconds = reconnectWindowSeconds
             self.candidateTimeoutSeconds = candidateTimeoutSeconds
-            self.endGraceSeconds = endGraceSeconds
             self.candidateEvidenceGraceSeconds = candidateEvidenceGraceSeconds
         }
     }
@@ -224,25 +218,26 @@ public struct SessionController: Sendable {
     public private(set) var snapshot = Snapshot()
 
     /// When the meeting ends unless its call comes back, on the clock `update`
-    /// is given. The reconnect window counts from the first poll that misses
-    /// the call, and the end grace runs inside it, so the menu bar counts down
-    /// the window as the person set it. Nil while the call is seen.
+    /// is given: the reconnect window, counted from the first poll that missed
+    /// the call. Nil while the call is seen.
     public var endDeadline: Double? {
-        switch snapshot.state {
-        case .recording:
-            pendingEnd.map { $0 + max(configuration.endGraceSeconds, configuration.reconnectWindowSeconds) }
-        case .reconnecting:
-            reconnectingSince.map { $0 + configuration.reconnectWindowSeconds }
-        default:
-            nil
-        }
+        guard snapshot.state == .reconnecting else { return nil }
+        return reconnectingSince.map { $0 + configuration.reconnectWindowSeconds }
     }
+
+    /// How long a call stays the current one after its evidence stops, when
+    /// the question is whether a different call took over or a declined call
+    /// is over. One missed poll is detection noise, not a new call. The wait
+    /// for a rejoin is the reconnect window instead.
+    static let takeoverGraceSeconds: Double = 4
 
     private var candidateSince: Double?
     private var candidateEvidenceLostAt: Double?
     private var lastConfirmedAt: Double?
     private var evidence: ProviderEvidence?
-    private var pendingEnd: Double?
+    /// When this meeting's evidence went missing while another call was
+    /// confirmed, for the takeover grace.
+    private var missingBesideOtherCallSince: Double?
     private var reconnectingSince: Double?
     private var announcedOtherTabs = false
     /// A call the user has answered for: the provisional prompt was declined, or
@@ -383,21 +378,23 @@ public struct SessionController: Sendable {
 
         case .recording:
             if let best, continuesInSameApplication(best) {
-                pendingEnd = nil
+                missingBesideOtherCallSince = nil
                 return []
             }
             if let best, best.confidence == .confirmed, !matchesCurrentMeeting(best) {
                 // Another app's call is the strongest only because this
                 // meeting's evidence is missing: one missed poll is not the
-                // other call taking over, so it waits out the end grace. A call
+                // other call taking over, so it waits out the takeover grace. A call
                 // that outranks this one while it is still there takes over at
                 // once.
                 let currentIsMissing =
                     best.provider != snapshot.provider
                     && !allEvidence.contains { $0.provider == snapshot.provider && $0.confidence > .none }
                 if currentIsMissing {
-                    if pendingEnd == nil { pendingEnd = now }
-                    if let pendingEnd, now - pendingEnd < configuration.endGraceSeconds { return [] }
+                    if missingBesideOtherCallSince == nil { missingBesideOtherCallSince = now }
+                    if let since = missingBesideOtherCallSince, now - since < Self.takeoverGraceSeconds {
+                        return []
+                    }
                 }
                 // A different meeting on the same provider is a new meeting, not
                 // a continuation; merging them would produce one directory with
@@ -408,7 +405,7 @@ public struct SessionController: Sendable {
             }
             if let best, best.confidence == .confirmed {
                 lastConfirmedAt = now
-                pendingEnd = nil
+                missingBesideOtherCallSince = nil
                 return absorbEvidence(best)
             }
             // Weaker evidence still means the meeting is there. Only its absence
@@ -418,29 +415,22 @@ public struct SessionController: Sendable {
             if let best, best.confidence == .candidate, best.provider == snapshot.provider,
                 matchesCurrentMeeting(best)
             {
-                pendingEnd = nil
+                missingBesideOtherCallSince = nil
                 return absorbEvidence(best)
             }
             let policy = policies.policy(for: snapshot.provider)
-            guard policy.autoStop else {
-                pendingEnd = nil
-                return []
-            }
-            if pendingEnd == nil { pendingEnd = now }
-            if let pendingEnd, now - pendingEnd >= configuration.endGraceSeconds {
-                snapshot.state = .reconnecting
-                // From when the call was lost, not this poll, so the meeting
-                // ends at the deadline the menu bar has been counting down to.
-                reconnectingSince = pendingEnd
-                self.pendingEnd = nil
-                // The reconnect window is waiting, not meeting: writing stops
-                // now, and a rejoin starts a new run with the ring as pre-roll.
-                return [
-                    .pauseCapture(reason: "provider_evidence_gone"),
-                    .notify(.reconnecting(provider: snapshot.provider)),
-                ]
-            }
-            return []
+            guard policy.autoStop else { return [] }
+            // The reconnect window is the only wait. Writing stops at the first
+            // missed poll, and a rejoin starts a new run of the same meeting
+            // with the 15-second pre-roll in front, so a call that comes
+            // straight back loses no audio.
+            snapshot.state = .reconnecting
+            reconnectingSince = now
+            missingBesideOtherCallSince = nil
+            return [
+                .pauseCapture(reason: "provider_evidence_gone"),
+                .notify(.reconnecting(provider: snapshot.provider)),
+            ]
 
         case .reconnecting:
             if let best, best.confidence == .confirmed, continuesInSameApplication(best) {
@@ -590,8 +580,8 @@ public struct SessionController: Sendable {
 
     /// Releases each suppressed call once it is over.
     ///
-    /// A call is over when it stops being confirmed, on the same grace the
-    /// recording path uses, rather than when its application goes quiet. Slack
+    /// A call is over when it stops being confirmed, after the takeover grace,
+    /// rather than when its application goes quiet. Slack
     /// idles on the microphone between huddles, so waiting for silence held the
     /// answer over the next huddle too and recorded nothing when the user left
     /// one call and joined another.
@@ -605,7 +595,7 @@ public struct SessionController: Sendable {
                 seen.lastSeen = now
                 return seen
             }
-            return now - call.lastSeen >= configuration.endGraceSeconds ? nil : call
+            return now - call.lastSeen >= Self.takeoverGraceSeconds ? nil : call
         }
     }
 
@@ -864,7 +854,7 @@ public struct SessionController: Sendable {
         candidateSince = nil
         candidateEvidenceLostAt = nil
         lastConfirmedAt = nil
-        pendingEnd = nil
+        missingBesideOtherCallSince = nil
         reconnectingSince = nil
         evidence = nil
         announcedOtherTabs = false

@@ -117,7 +117,7 @@ public final class MenuBarController: NSObject, NSMenuDelegate {
             iconKey = key
             button.image = Self.iconImage(for: status)
         }
-        if status.isWaitingForRejoin {
+        if status.isInReconnectWindow {
             button.attributedTitle = NSAttributedString(
                 string: " \(Self.countdownText(for: status, now: Date()))",
                 attributes: [
@@ -154,7 +154,7 @@ public final class MenuBarController: NSObject, NSMenuDelegate {
 
     /// The bundle resource that represents a runtime state.
     public static func iconAssetName(for status: RuntimeStatus) -> String {
-        if status.isWaitingForRejoin { return "pipit-paused" }
+        if status.isInReconnectWindow { return "pipit-paused" }
         if status.isRecording {
             return status.displayHealth.isLosingAudio ? "pipit-warning" : "pipit-recording"
         }
@@ -180,7 +180,7 @@ public final class MenuBarController: NSObject, NSMenuDelegate {
     /// `contentTintColor` and the title's own text colour.
     public static func iconColor(for status: RuntimeStatus) -> NSColor? {
         if iconIsRed(for: status) { return .systemRed }
-        return status.isWaitingForRejoin ? .systemOrange : nil
+        return status.isInReconnectWindow ? .systemOrange : nil
     }
 
     /// Whether the icon is the whole bird in red with a mark beside it. A
@@ -201,7 +201,7 @@ public final class MenuBarController: NSObject, NSMenuDelegate {
     /// Everything the image is decided from, so an unchanged icon is not rebuilt.
     static func iconKey(for status: RuntimeStatus) -> String {
         "\(iconAssetName(for: status))|red=\(iconIsRed(for: status))|badge=\(iconIsBadged(for: status))"
-            + "|orange=\(status.isWaitingForRejoin)"
+            + "|orange=\(status.isInReconnectWindow)"
     }
 
     public static func iconImage(for status: RuntimeStatus) -> NSImage? {
@@ -341,7 +341,7 @@ public final class MenuBarController: NSObject, NSMenuDelegate {
         if status.sensorNeedsAttention, !status.isCapturing {
             return "Pipit, the Firefox add-on is not loaded"
         }
-        if status.isWaitingForRejoin {
+        if status.isInReconnectWindow {
             let title = status.title ?? status.provider.displayName
             let left = max(0, status.endsAt?.timeIntervalSince(Date()) ?? 0)
             return "Pipit, waiting for you to rejoin \(title), ends in \(Format.shortDuration(left))"
@@ -390,7 +390,7 @@ public final class MenuBarController: NSObject, NSMenuDelegate {
             menu.addItem(.separator())
         }
 
-        if status.isWaitingForRejoin {
+        if status.isInReconnectWindow {
             addReconnectSection(to: menu, status: status)
         } else if status.isRecording {
             addRecordingSection(to: menu, status: status)
@@ -502,9 +502,9 @@ public final class MenuBarController: NSObject, NSMenuDelegate {
         }
     }
 
-    /// Shown from the first moment the meeting's evidence is gone, through
-    /// the end grace and the reconnect window. The recording resumes if the
-    /// meeting comes back and ends at the deadline otherwise.
+    /// Shown through the reconnect window, which starts the moment the
+    /// meeting's evidence is gone. The recording resumes if the meeting comes
+    /// back and ends at the deadline otherwise.
     private func addReconnectSection(to menu: NSMenu, status: RuntimeStatus) {
         let title = status.title ?? status.provider.displayName
         menu.addItem(Self.informationItem("◌ Waiting for you to rejoin", emphasis: true))
