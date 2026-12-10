@@ -20,12 +20,6 @@ Pipit requires macOS 15 or later on a Mac with Apple Silicon.
 Download the newest disk image from [GitHub Releases](https://github.com/Neeeser/Pipit/releases)
 and drag Pipit into Applications.
 
-Open Pipit and grant the permissions shown during setup. Pipit then runs from
-the menu bar.
-
-Pipit checks for a new version once a day and installs it in place when you
-accept the update.
-
 ## Features
 
 - Detects calls in any app and records them automatically
