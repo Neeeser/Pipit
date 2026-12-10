@@ -47,6 +47,9 @@ public struct RuntimeStatus: Sendable, Equatable {
     /// grant has not been seen since. Drives the red menu bar icon and the
     /// menu item that opens Setup.
     public var permissionNotice: PermissionNotice?
+    /// When the meeting ends unless its call comes back. Set through the
+    /// reconnect window, which starts the moment the call is missed.
+    public var endsAt: Date?
 
     public init() {}
 
@@ -266,6 +269,8 @@ public final class PipitRuntime {
     /// archives they build.
     @ObservationIgnored private let trash: @Sendable (URL) throws -> Void
     @ObservationIgnored private var sessionController: SessionController
+    /// The session's end deadline that `status.endsAt` was last converted from.
+    @ObservationIgnored private var shownEndDeadline: Double?
     // These three are set once in `init` and left implicitly unwrapped so that
     // no use has to unwrap them.
     // swiftlint:disable:next implicitly_unwrapped_optional
@@ -2483,6 +2488,13 @@ public final class PipitRuntime {
         next.startedAt = snapshot.startedAt
         next.isProvisional = snapshot.isProvisional
         next.detectionPaused = settings.providers.detectionPaused
+        // Converted once per deadline: converting on every poll would move the
+        // date by a few microseconds each time and announce a change each poll.
+        let deadline = sessionController.endDeadline
+        if deadline != shownEndDeadline {
+            shownEndDeadline = deadline
+            next.endsAt = deadline.map { clock.now.addingTimeInterval($0 - clock.monotonicSeconds) }
+        }
         if next != status { status = next }
         // Read by the processing gate from another executor, so a job started
         // before a meeting parks between stages instead of competing with the

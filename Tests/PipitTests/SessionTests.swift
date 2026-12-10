@@ -269,6 +269,30 @@ struct SessionControllerTests {
         )
     }
 
+    @Test("a lost call pauses writing at once and counts down the rejoin window")
+    func aLostCallPausesWritingAtOnce() async throws {
+        var controller = SessionController(configuration: .init(reconnectWindowSeconds: 30))
+        let wall = Date(timeIntervalSince1970: 1_787_070_000)
+        _ = controller.update(
+            evidence: [DetectionFixtures.meetEvidence(confidence: .confirmed)], now: 100, wallClock: wall
+        )
+        #expect(controller.endDeadline == nil)
+
+        // The rejoin window is the only wait: the first poll without the call
+        // stops writing, and the 15-second pre-roll covers a call that comes
+        // straight back.
+        let lost = controller.update(evidence: [], now: 101, wallClock: wall)
+        #expect(controller.snapshot.state == .reconnecting)
+        #expect(lost.contains { if case .pauseCapture = $0 { true } else { false } })
+        #expect(controller.endDeadline == 131)
+
+        _ = controller.update(
+            evidence: [DetectionFixtures.meetEvidence(confidence: .confirmed)], now: 110, wallClock: wall
+        )
+        #expect(controller.snapshot.state == .recording)
+        #expect(controller.endDeadline == nil)
+    }
+
     @Test("another provider's candidate evidence cannot hold a meeting open")
     func anotherProviderSCandidateEvidenceCannotHoldAMeetingOpen() async throws {
         // After leaving a Meet, Slack idling with the microphone (or any
@@ -308,7 +332,7 @@ struct SessionControllerTests {
             "the meeting should end once the reconnect window expires"
         )
         #expect(controller.snapshot.state == .idle)
-        let waited = configuration.endGraceSeconds + configuration.reconnectWindowSeconds
+        let waited = configuration.reconnectWindowSeconds
         #expect(elapsed >= waited, "ended too early: \(elapsed)s, expected \(waited)s")
         #expect(elapsed < waited + 1, "ended too late: \(elapsed)s, expected \(waited)s")
     }
@@ -319,15 +343,15 @@ struct SessionControllerTests {
         // rather than the numbers it was written against.
         var controller = SessionController(
             configuration: SessionController.Configuration(
-                reconnectWindowSeconds: 10, endGraceSeconds: 2
+                reconnectWindowSeconds: 10
             )
         )
         let elapsed = try #require(
             Self.secondsUntilFinish(&controller),
             "the meeting should end once the configured wait expires"
         )
-        #expect(elapsed >= 12, "ended before the configured wait: \(elapsed)s")
-        #expect(elapsed < 13, "ignored the configured wait: \(elapsed)s")
+        #expect(elapsed >= 10, "ended before the configured wait: \(elapsed)s")
+        #expect(elapsed < 11, "ignored the configured wait: \(elapsed)s")
     }
 
     @Test("provider state never stops a manually started recording")

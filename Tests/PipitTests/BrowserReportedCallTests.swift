@@ -447,4 +447,128 @@ struct BrowserReportedCallTests {
         _ = detector.update(native: elsewhere, at: 300)
         #expect(detector.update(native: elsewhere, at: 330).confidence == .none)
     }
+
+    /// A Meet call the add-on has reported in progress for half a minute, with
+    /// the browser holding the microphone.
+    private static func joinedMeetCall(
+        _ detector: inout BrowserMeetingDetector, onCall: BrowserMeetingDetector.NativeSignals
+    ) -> Double {
+        var now = 100.0
+        detector.sensorConnected(at: now)
+        for _ in 0...6 {
+            detector.receive(
+                BrowserMeetingEvent(
+                    browser: .firefox, provider: .googleMeet, state: .inCall, timestamp: now,
+                    meetingID: "hzc-josd-epv", tabID: 1
+                ),
+                at: now
+            )
+            _ = detector.update(native: onCall, at: now)
+            now += 5
+        }
+        return now
+    }
+
+    @Test("leaving a call the add-on reported ends it without waiting out the refresh hold")
+    func leavingAReportedCallEndsItAtOnce() async throws {
+        var detector = BrowserMeetingDetector()
+        let onCall = BrowserMeetingDetector.NativeSignals(
+            browserHoldsMicrophone: true, browserProducesOutput: true,
+            windowTitles: ["Meet - hzc-josd-epv"]
+        )
+        var now = Self.joinedMeetCall(&detector, onCall: onCall)
+        #expect(detector.update(native: onCall, at: now).confidence == .confirmed)
+
+        // The person leaves. The page stays open on the call's address, the
+        // add-on reports that tab is no longer in a call, and the browser lets
+        // go of the microphone.
+        detector.receive(
+            BrowserMeetingEvent(
+                browser: .firefox, provider: .googleMeet, state: .browsing, timestamp: now,
+                meetingID: "hzc-josd-epv", tabID: 1
+            ),
+            at: now
+        )
+        let left = BrowserMeetingDetector.NativeSignals(
+            browserHoldsMicrophone: false, browserProducesOutput: false,
+            windowTitles: ["Meet - hzc-josd-epv"]
+        )
+        now += 1
+        #expect(detector.update(native: left, at: now).confidence == .none)
+    }
+
+    @Test("closing the tab of a call the add-on reported ends it without waiting out the refresh hold")
+    func closingAReportedCallsTabEndsItAtOnce() async throws {
+        var detector = BrowserMeetingDetector()
+        let onCall = BrowserMeetingDetector.NativeSignals(
+            browserHoldsMicrophone: true, browserProducesOutput: true,
+            windowTitles: ["Meet - hzc-josd-epv"]
+        )
+        var now = Self.joinedMeetCall(&detector, onCall: onCall)
+        detector.closeTab(1, at: now)
+        now += 1
+        let closed = BrowserMeetingDetector.NativeSignals(
+            browserHoldsMicrophone: false, browserProducesOutput: false,
+            windowTitles: ["Quarterly plan - Docs"]
+        )
+        #expect(detector.update(native: closed, at: now).confidence == .none)
+    }
+
+    @Test("a refresh of a call the add-on reported is confirmed again once the add-on reports it")
+    func aRefreshOfAReportedCallComesBack() async throws {
+        var detector = BrowserMeetingDetector()
+        let onCall = BrowserMeetingDetector.NativeSignals(
+            browserHoldsMicrophone: true, browserProducesOutput: true,
+            windowTitles: ["Meet - hzc-josd-epv"]
+        )
+        var now = Self.joinedMeetCall(&detector, onCall: onCall)
+        // The page unloads, which the add-on reports as ended, and the
+        // microphone drops for the moment the page takes to load again.
+        detector.receive(
+            BrowserMeetingEvent(
+                browser: .firefox, provider: .googleMeet, state: .ended, timestamp: now,
+                meetingID: "hzc-josd-epv", tabID: 1
+            ),
+            at: now
+        )
+        _ = detector.update(
+            native: .init(
+                browserHoldsMicrophone: false, browserProducesOutput: false,
+                windowTitles: ["Meet - hzc-josd-epv"]
+            ),
+            at: now + 0.5
+        )
+        now += 2
+        detector.receive(
+            BrowserMeetingEvent(
+                browser: .firefox, provider: .googleMeet, state: .inCall, timestamp: now,
+                meetingID: "hzc-josd-epv", tabID: 1
+            ),
+            at: now
+        )
+        let evidence = detector.update(native: onCall, at: now)
+        #expect(evidence.confidence == .confirmed)
+        #expect(evidence.meetingID == "hzc-josd-epv")
+    }
+
+    @Test("an add-on that went silent mid-call keeps the refresh hold")
+    func aSilentAddOnKeepsTheRefreshHold() async throws {
+        var detector = BrowserMeetingDetector()
+        let onCall = BrowserMeetingDetector.NativeSignals(
+            browserHoldsMicrophone: true, browserProducesOutput: true,
+            windowTitles: ["Meet - hzc-josd-epv"]
+        )
+        var now = Self.joinedMeetCall(&detector, onCall: onCall)
+        // The add-on stops reporting while the call goes on.
+        now += 15
+        #expect(detector.update(native: onCall, at: now).confidence == .confirmed)
+        // A short microphone drop, such as headphones connecting, is held.
+        now += 1
+        let dropped = BrowserMeetingDetector.NativeSignals(
+            browserHoldsMicrophone: false, browserProducesOutput: true,
+            windowTitles: ["Meet - hzc-josd-epv"]
+        )
+        #expect(detector.update(native: dropped, at: now).confidence == .candidate)
+        #expect(detector.update(native: dropped, at: now + 6).confidence == .candidate)
+    }
 }

@@ -54,7 +54,7 @@ struct DiagnosticSnapshotTests {
             "customEndpointScheme", "customEndpointIsLoopback", "generateTitle", "generateDescription",
             "generateNotes", "generateSummary", "suggestSpeakers", "suggestFolders", "folderReach",
             "filesMatchingMeetings", "noticesRecurringMeetings", "hasLocalUserName", "segmentSeconds",
-            "preRollSeconds", "meetingEndGraceSeconds", "meetingReconnectWindowSeconds", "alwaysRecordAppCount",
+            "preRollSeconds", "meetingReconnectWindowSeconds", "alwaysRecordAppCount",
             "neverRecordAppCount", "detectionPaused", "slackAutoStart", "slackAutoStop", "googleMeetAutoStart",
             "googleMeetAutoStop", "zoomAutoStart", "zoomAutoStop", "teamsAutoStart", "teamsAutoStop",
             "discordAutoStart", "discordAutoStop",

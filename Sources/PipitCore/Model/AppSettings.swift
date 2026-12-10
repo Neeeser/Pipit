@@ -456,10 +456,6 @@ public struct AppSettings: Codable, Sendable, Equatable {
     /// value. An optional step continued past with its offer left off is a
     /// choice, and the rail shows it as one rather than as a step never seen.
     public var setupStepsVisited: [String]
-    /// How long the call has to be gone before recording pauses. It covers a
-    /// flap in the sensors, so a poll that misses one reading does not cut a
-    /// meeting in two.
-    public var meetingEndGraceSeconds: Double
     /// How long a paused meeting waits for a rejoin before it is saved. A
     /// rejoin after this becomes a separate meeting.
     public var meetingReconnectWindowSeconds: Double
@@ -518,7 +514,6 @@ public struct AppSettings: Codable, Sendable, Equatable {
         neverRecordApplications: [String] = [],
         hasCompletedOnboarding: Bool = false,
         setupStepsVisited: [String] = [],
-        meetingEndGraceSeconds: Double = SessionController.Configuration().endGraceSeconds,
         meetingReconnectWindowSeconds: Double = SessionController.Configuration()
             .reconnectWindowSeconds,
         firefoxSensorHasConnected: Bool = false,
@@ -548,7 +543,6 @@ public struct AppSettings: Codable, Sendable, Equatable {
         self.neverRecordApplications = neverRecordApplications
         self.hasCompletedOnboarding = hasCompletedOnboarding
         self.setupStepsVisited = setupStepsVisited
-        self.meetingEndGraceSeconds = meetingEndGraceSeconds
         self.meetingReconnectWindowSeconds = meetingReconnectWindowSeconds
         self.firefoxSensorHasConnected = firefoxSensorHasConnected
         self.safariSensorHasConnected = safariSensorHasConnected
@@ -641,12 +635,9 @@ public struct AppSettings: Codable, Sendable, Equatable {
         setupStepsVisited =
             try container.decodeIfPresent([String].self, forKey: .setupStepsVisited)
             ?? defaults.setupStepsVisited
-        // Every file on disk predates these keys, and was written under the
-        // longer waits the new defaults replace. Nothing is migrated. An absent
-        // key takes the new default, which is the point of shortening them.
-        meetingEndGraceSeconds =
-            try container.decodeIfPresent(Double.self, forKey: .meetingEndGraceSeconds)
-            ?? defaults.meetingEndGraceSeconds
+        // An absent key takes the current default. A file from an older build
+        // can also carry `meetingEndGraceSeconds`, a wait that no longer
+        // exists, which is ignored.
         meetingReconnectWindowSeconds =
             try container.decodeIfPresent(Double.self, forKey: .meetingReconnectWindowSeconds)
             ?? defaults.meetingReconnectWindowSeconds
@@ -699,18 +690,15 @@ public struct AppSettings: Codable, Sendable, Equatable {
         )
     }
 
-    /// The lifecycle waits, held to the range the pickers offer. A file edited
-    /// by hand can name a zero-second grace, which ends a meeting on one
-    /// dropped poll, or a window long enough to leave a meeting unsaved for an
+    /// The lifecycle wait, held to the range the picker offers. A file edited
+    /// by hand can name a zero-second window, which ends a meeting on one
+    /// dropped poll, or one long enough to leave a meeting unsaved for an
     /// afternoon.
     public var sessionConfiguration: SessionController.Configuration {
         SessionController.Configuration(
             reconnectWindowSeconds: Self.held(
                 meetingReconnectWindowSeconds,
                 to: SessionController.Configuration.reconnectWindowRange
-            ),
-            endGraceSeconds: Self.held(
-                meetingEndGraceSeconds, to: SessionController.Configuration.endGraceRange
             )
         )
     }

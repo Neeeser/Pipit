@@ -1381,28 +1381,30 @@ struct SessionHardeningTests {
         }
     }
 
-    @Test("a settings file without the meeting waits gets the current ones")
-    func aSettingsFileWithoutTheMeetingWaitsGetsTheCurrentOnes() async throws {
-        // Every installation predates the two keys, and the point of
-        // adding them was that the waits they replace were too long.
+    @Test("a settings file without the meeting wait gets the current one")
+    func aSettingsFileWithoutTheMeetingWaitGetsTheCurrentOne() async throws {
         let settings = try JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8))
-        #expect(settings.meetingEndGraceSeconds == 4)
         #expect(settings.meetingReconnectWindowSeconds == 30)
-        let configuration = settings.sessionConfiguration
-        #expect(configuration.endGraceSeconds == 4)
-        #expect(configuration.reconnectWindowSeconds == 30)
+        #expect(settings.sessionConfiguration.reconnectWindowSeconds == 30)
     }
 
-    @Test("hand-edited meeting waits are clamped to the supported range")
-    func handEditedMeetingWaitsAreClampedToTheSupportedRange() async throws {
-        // The pickers cannot produce these. A hand-edited file can, and a
-        // zero-second wait ends a meeting on one dropped poll.
+    @Test("a settings file with the removed end grace still loads")
+    func aSettingsFileWithTheRemovedEndGraceStillLoads() async throws {
+        // Builds before the rejoin wait became the only wait wrote this key.
+        let json = Data(#"{"meetingEndGraceSeconds":20,"meetingReconnectWindowSeconds":60}"#.utf8)
+        let settings = try JSONDecoder().decode(AppSettings.self, from: json)
+        #expect(settings.sessionConfiguration.reconnectWindowSeconds == 60)
+    }
+
+    @Test("a hand-edited meeting wait is clamped to the supported range")
+    func aHandEditedMeetingWaitIsClampedToTheSupportedRange() async throws {
+        // The picker cannot produce this. A hand-edited file can, and a
+        // day-long wait leaves a meeting unsaved for an afternoon.
         let json = Data(
-            #"{"meetingEndGraceSeconds":0,"meetingReconnectWindowSeconds":86400}"#.utf8
+            #"{"meetingReconnectWindowSeconds":86400}"#.utf8
         )
         let settings = try JSONDecoder().decode(AppSettings.self, from: json)
         let configuration = settings.sessionConfiguration
-        #expect(configuration.endGraceSeconds == SessionController.Configuration.endGraceRange.lowerBound)
         #expect(configuration.reconnectWindowSeconds == SessionController.Configuration.reconnectWindowRange.upperBound)
     }
 

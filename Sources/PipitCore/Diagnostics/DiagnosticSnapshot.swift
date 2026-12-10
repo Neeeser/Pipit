@@ -232,7 +232,6 @@ extension DiagnosticSnapshot {
         // Recording and detection
         out["segmentSeconds"] = number(settings.segmentSeconds)
         out["preRollSeconds"] = number(settings.preRollSeconds)
-        out["meetingEndGraceSeconds"] = number(settings.meetingEndGraceSeconds)
         out["meetingReconnectWindowSeconds"] = number(settings.meetingReconnectWindowSeconds)
         out["alwaysRecordAppCount"] = .integer(Int64(settings.alwaysRecordApplications.count))
         out["neverRecordAppCount"] = .integer(Int64(settings.neverRecordApplications.count))
