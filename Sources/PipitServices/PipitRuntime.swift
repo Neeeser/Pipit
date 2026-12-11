@@ -651,7 +651,10 @@ public final class PipitRuntime {
             await refreshLocalModelState()
             // Not during setup: picking an engine there is the consent for its
             // download, and a relaunch before it finishes must keep the pick.
-            if settings.hasCompletedOnboarding { fallBackFromMissingTranscriptionModel() }
+            if settings.hasCompletedOnboarding {
+                fallBackFromMissingTranscriptionModel()
+                fallBackFromMissingLiveEngine()
+            }
             Task {
                 await installSpeakerSeparationAfterUpdate()
                 await updateOutdatedModels()
@@ -981,14 +984,14 @@ public final class PipitRuntime {
     private func startLiveTranscript(meetingID: String, title: String) {
         live.begin(title: title, meetingID: meetingID)
         live.localUserName = settings.localUserName
-        live.hiddenFromSharing = settings.live.hiddenFromScreenSharing
         live.saveNote = { [weak self] text in self?.addNote(text) }
         guard settings.live.isEnabled else {
             live.setState(.off)
             return
         }
         let session = LiveTranscriptSession(
-            meetingID: meetingID, engine: settings.live.engine, models: models,
+            meetingID: meetingID, engine: settings.live.engine,
+            wording: settings.processing.localTranscriptWording, models: models,
             speakers: speakers, speakerSettings: settings.processing.speakers,
             scratch: ProcessingScratch.defaultRoot().appendingPathComponent(
                 "live-" + MeetingArchiveLayout.slugify(meetingID, maxLength: 96), isDirectory: true
@@ -1076,7 +1079,6 @@ public final class PipitRuntime {
         // from it would choose a meeting that is not there.
         if rootChanged { lastMeetingRows = nil }
         live.localUserName = newSettings.localUserName
-        live.hiddenFromSharing = newSettings.live.hiddenFromScreenSharing
         // A model that refused a rewrite may accept it from another one.
         if summaryModelChanged, let pipeline { Task { await pipeline.clearGivenUpSummaryRewrites() } }
         if sharingChanged { automaticSharingDidChange(to: newSettings.sharesDiagnosticsAutomatically) }

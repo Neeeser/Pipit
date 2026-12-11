@@ -843,7 +843,7 @@ public actor LocalModelManager {
         return try await loadedCohere2(unit).transcribe(audio: audio, mode: wording)
     }
 
-    private func loadedCohere2(_ unit: LocalModelUnit) throws -> CohereTranscribe2Runner {
+    func loadedCohere2(_ unit: LocalModelUnit) throws -> CohereTranscribe2Runner {
         if let runner = cohere2Engines[unit] { return runner }
         guard Self.filesPresent(unit, locations: locations, receipt: receipts[unit]) else {
             throw LocalModelError.notInstalled

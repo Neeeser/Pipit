@@ -32,7 +32,7 @@ public final class WindowManager {
     private var reportProblemWindow: NSWindow?
     private var reportProblemModel: ReportProblemModel?
     private var reportProblemCloseToken: NSObjectProtocol?
-    private var livePanel: LiveTranscriptPanel?
+    private var liveWindow: NSWindow?
     /// The windows currently on screen that Pipit has to stay reachable behind.
     private var openWindows: Set<ObjectIdentifier> = []
     /// One per open window, so a window closed by any route is noticed.
@@ -60,8 +60,8 @@ public final class WindowManager {
         runtime.onPermissionRequired = { [weak self] notice in
             self?.showPermissionNotice(notice)
         }
-        runtime.live.onOpenRequest = { [weak self] in self?.showLiveTranscript() }
-        trackLiveSharing()
+        // Opened by a recording starting: shown without taking focus from the call.
+        runtime.live.onOpenRequest = { [weak self] in self?.showLiveTranscript(activating: false) }
         runtime.onProcessingUpdate = { [weak self] meetingID in
             guard let self, let model = self.meetingsModel else { return }
             // Resolved through the conversation the identifier belongs to. A
@@ -86,30 +86,17 @@ public final class WindowManager {
         }
     }
 
-    /// Shows the live transcript window without taking focus from the call.
-    public func showLiveTranscript() {
-        let panel =
-            livePanel
-            ?? LiveTranscriptPanel(model: runtime.live) { [weak self] meetingID in
+    /// Shows the live transcript window. From the menu it comes to the front
+    /// like any window; opened by a recording starting, it appears without
+    /// taking focus from the call.
+    public func showLiveTranscript(activating: Bool = true) {
+        let window =
+            liveWindow
+            ?? LiveTranscriptWindow.make(runtime: runtime) { [weak self] meetingID in
                 self?.showMeetings(select: meetingID)
             }
-        livePanel = panel
-        panel.applySharing(hidden: runtime.settings.live.hiddenFromScreenSharing)
-        panel.present()
-    }
-
-    /// Re-applies the screen-sharing choice whenever it changes, so turning
-    /// it off in Settings shows the window in a share that is already running.
-    private func trackLiveSharing() {
-        withObservationTracking {
-            _ = runtime.settings.live.hiddenFromScreenSharing
-        } onChange: { [weak self] in
-            Task { @MainActor in
-                guard let self else { return }
-                self.livePanel?.applySharing(hidden: self.runtime.settings.live.hiddenFromScreenSharing)
-                self.trackLiveSharing()
-            }
-        }
+        liveWindow = window
+        present(window, activating: activating)
     }
 
     /// Opens Settings on one page, for a menu item that is about that page.
@@ -846,6 +833,10 @@ public final class WindowManager {
             peopleModel = nil
         } else if matches(aboutWindow) {
             aboutWindow = nil
+        } else if matches(liveWindow) {
+            // The lines live in the runtime's model, so a window built
+            // again on the next open shows them all.
+            liveWindow = nil
         }
     }
 

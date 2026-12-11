@@ -27,6 +27,8 @@ struct ChoiceRow: View {
     /// A line under the caption for something that went wrong, such as a
     /// download that stopped.
     var problem: String?
+    /// A short tag beside the title, such as the choice Pipit recommends.
+    var badge: String?
     /// The colour of the trailing detail, for one that reports a state.
     var detailTint: Color = .secondary
     /// Space around the row inside its click area, for a list outside a
@@ -57,7 +59,7 @@ struct ChoiceRow: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel([title, caption, detail].compactMap { $0 }.joined(separator: ", "))
+                .accessibilityLabel([title, badge, caption, detail].compactMap { $0 }.joined(separator: ", "))
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
             } else {
                 HStack(spacing: 10) {
@@ -74,7 +76,18 @@ struct ChoiceRow: View {
 
     private var description: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(title).lineLimit(1).truncationMode(.middle)
+            HStack(spacing: 6) {
+                Text(title).lineLimit(1).truncationMode(.middle)
+                if let badge {
+                    Text(badge)
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(Color.accentColor)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 1.5)
+                        .background(Color.accentColor.opacity(0.15), in: Capsule())
+                        .fixedSize()
+                }
+            }
             if let caption {
                 Text(caption).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
             }

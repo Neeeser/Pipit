@@ -32,8 +32,6 @@ public final class LiveTranscriptModel {
     public private(set) var mention: LiveTranscriptLine?
     /// The person's own name, for their lines and for spotting mentions.
     public var localUserName = ""
-    /// Whether the window is kept out of screen shares, for its badge.
-    public var hiddenFromSharing = true
     /// Saves a typed note with the meeting. Set by the runtime.
     @ObservationIgnored public var saveNote: ((String) -> Void)?
     /// Sees every engine update as it lands, for the replay harness to time.
@@ -85,8 +83,6 @@ public final class LiveTranscriptModel {
         transcript.addNote(trimmed, at: elapsed)
         saveNote?(trimmed)
     }
-
-    public func dismissMention() { mention = nil }
 
     /// The label for a line's speaker.
     public func speakerName(of line: LiveTranscriptLine) -> String {

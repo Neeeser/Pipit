@@ -524,10 +524,16 @@ engine through its own stream, so an engine waiting for the speech model does
 not hold up the other track. The session never waits on the main actor.
 
 `LiveTrackEngine` puts the live engines behind one interface. Apple's
-`SpeechAnalyzer` streams provisional and final text. Parakeet cuts each track
-into phrases at pauses with the voice detector, reads an open phrase every two
-seconds for provisional text, and settles it when the phrase closes. The engine
-is chosen in Settings, separately from the one that writes the saved transcript.
+`SpeechAnalyzer` streams provisional and final text. Parakeet and Cohere
+Transcribe 2 (Nano and full) share `PhraseLiveEngine`: it cuts each track into
+phrases at pauses with the voice detector, reads an open phrase every two
+seconds for provisional text, and settles it when the phrase closes. Cohere
+writes the wording chosen for the saved transcript, so clean wording applies to
+the live text too. The engine is chosen in Settings, separately from the one
+that writes the saved transcript, from the same downloaded models. Until the
+person picks one, `LiveTranscriptSettings.automaticEngine` uses Cohere
+Transcribe 2 Nano whenever its model is on the Mac and Apple's engine
+otherwise; Settings marks Nano as recommended.
 
 Remote speakers are labelled by running the offline diarizer over a scratch
 file of the call audio so far. The first pass runs once 20 seconds of call audio are
@@ -538,11 +544,14 @@ the person has named without writing to the voice store. The scratch file lives
 under the processing scratch directory in Caches and is deleted when the
 recording ends.
 
-`LiveTranscriptPanel` is a borderless, non-activating panel. It opens from the
-menu or, when the setting is on, with each recording. Typed notes go to
-`notes.md` through the same path as Add Note. The panel sets
-`NSWindow.sharingType` to `.none` while the setting to hide it from screen
-sharing is on.
+`LiveTranscriptWindow` builds a standard titled window that shows the lines as
+a chat, newest at the bottom, with search in the toolbar. It opens from the
+menu or, when the setting is on, with each recording, without taking focus from
+the call. Its pin sets `LiveTranscriptSettings.keepsWindowOnTop`, which puts the
+window at the floating level and into every space, a full-screen meeting's
+included. Typed notes go to `notes.md` through the same path as Add Note. The
+window sets `NSWindow.sharingType` to `.none` while the setting to hide it from
+screen sharing is on.
 
 `pipit-eval bench --live-engine` scores the live engines against reference
 transcripts, and `pipit-eval live-session` replays a recorded meeting through

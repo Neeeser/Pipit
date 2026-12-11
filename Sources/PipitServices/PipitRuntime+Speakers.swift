@@ -175,6 +175,7 @@ extension PipitRuntime {
     public func refreshLocalModelState() async {
         guard let models else { return }
         localModelState = await models.currentState
+        followRecommendedLiveEngine()
     }
 
     /// Downloads and prepares the on-device models. Recording is unaffected
@@ -217,17 +218,24 @@ extension PipitRuntime {
         return LocalModelUnit.required(for: updated)
     }
 
-    /// Downloads a transcription model from its row in Settings, then uses it.
+    /// What a downloaded transcription model is for.
+    public enum TranscriptionModelUse: Sendable { case savedTranscript, liveText }
+
+    /// Downloads a transcription model from its row in Settings, then uses it
+    /// for what that row chooses.
     ///
     /// Settings lists only engines that are on this Mac as choices, so the
     /// download is the click that makes one a choice. It switches to the model
-    /// when it finishes, unless the person picked another one meanwhile.
-    public func downloadTranscriptionModel(_ model: LocalTranscriptionModel) async {
+    /// when it finishes, unless the person picked another one meanwhile. A
+    /// download from the live list leaves the saved transcript's model alone.
+    public func downloadTranscriptionModel(
+        _ model: LocalTranscriptionModel, for use: TranscriptionModelUse = .savedTranscript
+    ) async {
         // One at a time, and not behind another install: the row's bar and
         // Cancel belong to this download alone.
         guard let models, transcriptionDownload == nil, !localModelState.isBusy, !model.downloadUnits.isEmpty
         else { return }
-        let chosenAtStart = settings.processing.localTranscriptionModel
+        let chosenAtStart = chosen(for: use)
         transcriptionDownload = model
         transcriptionDownloadFailed = nil
         do {
@@ -241,12 +249,29 @@ extension PipitRuntime {
         transcriptionDownload = nil
         await refreshLocalModelState()
         let installed = model.downloadUnits.allSatisfy { localModelState.present.bytes(for: $0) != nil }
-        if installed, settings.processing.localTranscriptionModel == chosenAtStart {
-            applyLocalTranscriptionModel(model)
+        if installed {
+            switch use {
+            case .savedTranscript:
+                if settings.processing.localTranscriptionModel == chosenAtStart { applyLocalTranscriptionModel(model) }
+            case .liveText:
+                // The refresh above may have moved an engine nobody picked to
+                // the recommended one; only a pick made meanwhile wins.
+                if !settings.live.enginePickedInSettings || settings.live.engine == chosenAtStart {
+                    pickLiveEngine(model)
+                }
+            }
         }
         // The chosen engine may have gone while this ran and the fallback
         // waited on it.
         fallBackFromMissingTranscriptionModel()
+        fallBackFromMissingLiveEngine()
+    }
+
+    private func chosen(for use: TranscriptionModelUse) -> LocalTranscriptionModel {
+        switch use {
+        case .savedTranscript: settings.processing.localTranscriptionModel
+        case .liveText: settings.live.engine
+        }
     }
 
     /// Stops the running transcription model download and removes what it
@@ -262,6 +287,7 @@ extension PipitRuntime {
         guard let unit = model.modelUnit else { return }
         await removeLocalModel(unit)
         fallBackFromMissingTranscriptionModel(evenWhileBusy: true)
+        fallBackFromMissingLiveEngine(evenWhileBusy: true)
     }
 
     /// Switches away from an on-device engine whose model is not on disk,

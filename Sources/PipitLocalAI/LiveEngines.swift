@@ -23,11 +23,15 @@ public enum LiveEngineError: Error, Sendable, Equatable {
 }
 
 extension LocalModelManager {
-    /// A live engine for one track, of the kind `engine` names.
+    /// A live engine for one track, of the kind `engine` names. `wording`
+    /// applies to the engines that offer clean text and is ignored by the rest.
     ///
     /// Throws when the engine cannot run live here: Apple's needs macOS 26,
-    /// and Parakeet's needs its model and the voice detector installed.
-    public func liveEngine(_ engine: LocalTranscriptionModel) async throws -> any LiveTrackEngine {
+    /// and the phrase engines need their model and the voice detector
+    /// installed.
+    public func liveEngine(
+        _ engine: LocalTranscriptionModel, wording: TranscriptWording = .verbatim
+    ) async throws -> any LiveTrackEngine {
         switch engine.liveTranscription {
         case .streaming:
             #if compiler(>=6.2)
@@ -40,19 +44,37 @@ extension LocalModelManager {
             // phrase wait for a reload.
             let modelLease = lease()
             let activity = try await liveVoiceActivity()
-            _ = try await loadedParakeet()
-            return ParakeetLiveEngine(models: self, activity: activity, lease: modelLease)
+            let transcribe: PhraseLiveEngine.Transcribe
+            switch engine {
+            case .cohere2, .cohere2Nano:
+                // Loaded here rather than on the first phrase: the first load
+                // on a Mac compiles the model for its chips, which takes most
+                // of a minute, and the session is still starting then.
+                try await loadedCohere2(engine == .cohere2 ? .cohere2 : .cohere2Nano).load()
+                let clean = TranscriptWording.isOffered(by: engine) ? wording : .verbatim
+                transcribe = { [self] samples in
+                    try await transcribeCohere2Phrase(samples, model: engine, wording: clean)
+                }
+            default:
+                _ = try await loadedParakeet()
+                transcribe = { [self] samples in try await transcribeLivePhrase(samples) }
+            }
+            return PhraseLiveEngine(activity: activity, lease: modelLease, transcribe: transcribe)
         case .none:
             throw LiveEngineError.unavailable
         }
     }
 }
 
-/// Parakeet cut at pauses: the voice detector closes a phrase after a short
-/// silence and the phrase is transcribed on its own. While a phrase is still
-/// open it is read again every couple of seconds, so words show up before the
-/// speaker pauses and settle when the phrase closes.
-public actor ParakeetLiveEngine: LiveTrackEngine {
+/// An engine that reads short phrases, cut at pauses: the voice detector
+/// closes a phrase after a short silence and the phrase is transcribed on its
+/// own. While a phrase is still open it is read again every couple of seconds,
+/// so words show up before the speaker pauses and settle when the phrase
+/// closes. Parakeet and Cohere Transcribe 2 run live this way.
+public actor PhraseLiveEngine: LiveTrackEngine {
+    /// Reads one phrase of 16 kHz mono samples.
+    public typealias Transcribe = @Sendable ([Float]) async throws -> LivePhraseText
+
     private static let window = LiveVoiceActivity.windowSamples
     /// Windows between provisional readings of an open phrase.
     private static let provisionalEvery = 8
@@ -63,9 +85,9 @@ public actor ParakeetLiveEngine: LiveTrackEngine {
 
     public nonisolated let updates: AsyncStream<LiveTextUpdate>
     private let publish: AsyncStream<LiveTextUpdate>.Continuation
-    private let models: LocalModelManager
     private let activity: LiveVoiceActivity
     private let lease: ModelLease
+    private let read: Transcribe
     private var segmenter = LiveSpeechSegmenter(tuning: .live)
     /// Samples from `bufferStart`, the timeline index of the first one.
     private var buffer: [Float] = []
@@ -76,10 +98,10 @@ public actor ParakeetLiveEngine: LiveTrackEngine {
     private var scored = 0
     private var lastProvisional = 0
 
-    init(models: LocalModelManager, activity: LiveVoiceActivity, lease: ModelLease) {
-        self.models = models
+    init(activity: LiveVoiceActivity, lease: ModelLease, transcribe: @escaping Transcribe) {
         self.activity = activity
         self.lease = lease
+        self.read = transcribe
         (updates, publish) = AsyncStream<LiveTextUpdate>.makeStream()
     }
 
@@ -145,7 +167,7 @@ public actor ParakeetLiveEngine: LiveTrackEngine {
         guard upper > lower else { return }
         let start = Double(origin + from * Self.window) / LiveTrackResampler.sampleRate
         let end = Double(origin + to * Self.window) / LiveTrackResampler.sampleRate
-        guard let phrase = try? await models.transcribeLivePhrase(Array(buffer[lower..<upper])) else {
+        guard let phrase = try? await read(Array(buffer[lower..<upper])) else {
             if isFinal { publish.yield(LiveTextUpdate(text: "", isFinal: true, start: start, end: end)) }
             return
         }
@@ -237,16 +259,18 @@ public actor ParakeetLiveEngine: LiveTrackEngine {
 /// keeping only the text the engine settled on.
 ///
 /// A benchmark candidate, reachable through `pipit-eval bench --live-engine`
-/// with `--engine apple` or `--engine parakeet`. It scores exactly what the
+/// with any engine that has a live path. It scores exactly what the
 /// live window shows once each line has settled, so the engines can be
 /// compared as live engines rather than as after-call passes.
 public struct LiveEngineTranscriptionBackend: TranscriptionBackend {
     private let models: LocalModelManager
     private let engine: LocalTranscriptionModel
+    private let wording: TranscriptWording
 
-    public init(models: LocalModelManager, engine: LocalTranscriptionModel) {
+    public init(models: LocalModelManager, engine: LocalTranscriptionModel, wording: TranscriptWording = .verbatim) {
         self.models = models
         self.engine = engine
+        self.wording = wording
     }
 
     public var identifier: String { engine.backendIdentifier + "-live" }
@@ -258,7 +282,7 @@ public struct LiveEngineTranscriptionBackend: TranscriptionBackend {
         audio: URL, progress: @escaping @Sendable (Double) -> Void
     ) async throws -> TranscriptionOutput {
         let samples = try MonoAudioDecoder.loadMono16k(audio)
-        let live = try await models.liveEngine(engine)
+        let live = try await models.liveEngine(engine, wording: wording)
         let collector = Task {
             var settled: [LiveTextUpdate] = []
             for await update in live.updates where update.isFinal && !update.text.isEmpty {
