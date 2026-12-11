@@ -244,6 +244,7 @@ private struct LiveChat: View {
                             .transition(.opacity.combined(with: .offset(y: 10)))
                     }
                 }
+                .scrollTargetLayout()
                 .padding(.horizontal, 14)
                 .padding(.top, 4)
                 .padding(.bottom, 14)
@@ -266,7 +267,7 @@ private struct LiveChat: View {
                 Button {
                     withAnimation(LiveMotion.spring) { position.scrollTo(edge: .bottom) }
                 } label: {
-                    Label(Self.newLinesLabel(newer), systemImage: "arrow.down")
+                    Label(jumpLabel(newer: newer), systemImage: "arrow.down")
                         .font(.system(size: 12, weight: .medium))
                         .padding(.horizontal, 12)
                         .padding(.vertical, 6)
@@ -287,6 +288,17 @@ private struct LiveChat: View {
         case 1: "1 line. Click it to see it in the meeting."
         default: "\(count) lines. Click one to see it in the meeting."
         }
+    }
+
+    /// Who said the person's name, while they read further up, else how
+    /// many lines arrived since they scrolled away.
+    private func jumpLabel(newer: Int) -> String {
+        if let mention = model.mention {
+            let name = model.speakerName(of: mention)
+            let shown = name.hasPrefix("Speaker") ? name : (name.split(separator: " ").first.map(String.init) ?? name)
+            if !shown.isEmpty { return "\(shown) mentioned you" }
+        }
+        return Self.newLinesLabel(newer)
     }
 
     static func newLinesLabel(_ count: Int) -> String {
@@ -333,7 +345,9 @@ struct LiveChatRow: Identifiable, Equatable {
     static func rows(for model: LiveTranscriptModel, matching query: String = "") -> [LiveChatRow] {
         let lines = model.transcript.lines
         guard query.isEmpty else {
-            return lines.filter { $0.text.localizedCaseInsensitiveContains(query) }
+            // The same comparison the row's highlight uses, so every shown
+            // line has its match lit.
+            return lines.filter { $0.text.range(of: query, options: .caseInsensitive) != nil }
                 .map { LiveChatRow(line: $0, startsTurn: true) }
         }
         var rows: [LiveChatRow] = []
@@ -477,7 +491,8 @@ private struct ArrivingText: View {
 
     private func text(words: [String], now: Date) -> Text {
         let settled = isNote ? 0.7 : (line.isFinal ? 1 : 0.75)
-        guard fading else {
+        // While searching, the match highlight matters more than the fade.
+        guard fading, query.isEmpty else {
             return Text(highlighted(line.text)).foregroundColor(.primary.opacity(settled))
         }
         return words.indices.reduce(Text("")) { text, index in

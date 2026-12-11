@@ -213,6 +213,15 @@ struct TranscriptionModelChoiceTests {
         #expect(!(try JSONDecoder().decode(LiveTranscriptSettings.self, from: data)).enginePickedInSettings)
     }
 
+    @Test("an engine other than the default, saved before the pick was recorded, counts as picked")
+    func olderSettingsKeepAnEngineThePersonChose() throws {
+        let chosen = try #require(LiveTranscriptSettings.engines.first { $0 != LiveTranscriptSettings.preferredEngine })
+        let data = Data(#"{"isEnabled": true, "engine": "\#(chosen.rawValue)"}"#.utf8)
+        let settings = try JSONDecoder().decode(LiveTranscriptSettings.self, from: data)
+        #expect(settings.engine == chosen)
+        #expect(settings.enginePickedInSettings)
+    }
+
     @Test("deleting the live engine's model switches live text away from it")
     @MainActor
     func deletingTheLiveEnginesModelSwitchesAwayFromIt() async throws {

@@ -128,6 +128,33 @@ struct LiveTranscriptWindowTests {
         #expect(!settings.keepsWindowOnTop)
     }
 
+    @Test("the window stops redrawing once new words have faded in, so an open window costs no CPU")
+    func stillOnceWordsSettle() async throws {
+        NSApplication.shared.setActivationPolicy(.prohibited)
+        let model = LiveTranscriptModel()
+        model.begin(title: "Idle check", meetingID: "idle")
+        model.setState(.live)
+        let host = LayoutCountingHost(
+            rootView: LiveTranscriptView(model: model, keepsOnTop: .constant(false), openMeeting: { _ in }))
+        let panel = NSPanel(
+            contentRect: NSRect(x: 0, y: 0, width: 380, height: 400),
+            styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false
+        )
+        panel.contentView = host
+        WindowRender.orderInOutOfSight(panel)
+        defer { panel.orderOut(nil) }
+
+        for words in ["One", "One two", "One two three", "One two three four."] {
+            model.apply(.init(text: words, isFinal: words.hasSuffix("."), start: 1, end: 3), track: .mic)
+            try await Task.sleep(for: .milliseconds(80))
+        }
+        try await Task.sleep(for: .seconds(1))
+        let settled = host.layouts
+        try await Task.sleep(for: .seconds(1))
+
+        #expect(host.layouts - settled < 3)
+    }
+
     /// A call in progress, drawn in both appearances for a person to look at
     /// with `PIPIT_RENDER_DIR` set. Synthetic lines only.
     @Test("the window lays out during a call", .tags(.slow))
@@ -160,5 +187,17 @@ struct LiveTranscriptWindowTests {
             let name = "live-window-" + (appearance == .aqua ? "light" : "dark")
             try await WindowRender.capture(window, name: name)
         }
+    }
+}
+
+/// Counts the layout passes SwiftUI asks of its host. A running animation asks
+/// for one on every frame; a still view asks for none.
+@MainActor
+private final class LayoutCountingHost<Content: View>: NSHostingView<Content> {
+    var layouts = 0
+
+    override func layout() {
+        layouts += 1
+        super.layout()
     }
 }

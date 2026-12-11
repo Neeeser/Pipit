@@ -818,9 +818,11 @@ public struct LiveTranscriptSettings: Codable, Sendable, Equatable {
             ?? defaults.hiddenFromScreenSharing
         keepsWindowOnTop =
             try container.decodeIfPresent(Bool.self, forKey: .keepsWindowOnTop) ?? defaults.keepsWindowOnTop
+        // Settings saved before the pick was recorded: an engine other than
+        // the default can only have come from the person choosing it.
         enginePickedInSettings =
             try container.decodeIfPresent(Bool.self, forKey: .enginePickedInSettings)
-            ?? defaults.enginePickedInSettings
+            ?? (engine != defaults.engine)
     }
 
     /// The engines that can write live text on this Mac, in the order they
