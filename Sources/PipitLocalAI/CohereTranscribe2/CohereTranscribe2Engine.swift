@@ -490,4 +490,14 @@ actor CohereTranscribe2Runner {
         let result = try engine.transcribe(samples, mode: mode)
         return (result.text, result.words, Double(samples.count) / Double(engine.contract.sampleRate))
     }
+
+    /// Samples already at 16 kHz mono, such as one phrase of a live track.
+    func transcribe(samples: [Float], mode: TranscriptWording) throws -> (
+        text: String, words: [CtcForcedAlignment.AlignedWord]
+    ) {
+        try load()
+        guard let engine else { throw LocalModelError.notInstalled }
+        guard !samples.isEmpty else { return ("", []) }
+        return try engine.transcribe(samples, mode: mode)
+    }
 }

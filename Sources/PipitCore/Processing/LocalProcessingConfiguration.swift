@@ -410,8 +410,8 @@ public enum LocalTranscriptionModel: String, Codable, CaseIterable, Sendable {
     public var liveTranscription: LiveTranscriptionSupport {
         switch self {
         case .apple: .streaming
-        case .parakeet: .phrases
-        case .canary, .cohere, .cohere2Nano, .cohere2, .parakeetUltra, .whisper: .none
+        case .parakeet, .cohere2Nano, .cohere2: .phrases
+        case .canary, .cohere, .parakeetUltra, .whisper: .none
         }
     }
 

@@ -51,6 +51,8 @@ struct LiveTranscriptionSupportTests {
     func engineCapabilities() {
         #expect(LocalTranscriptionModel.apple.liveTranscription == .streaming)
         #expect(LocalTranscriptionModel.parakeet.liveTranscription == .phrases)
+        #expect(LocalTranscriptionModel.cohere2Nano.liveTranscription == .phrases)
+        #expect(LocalTranscriptionModel.cohere2.liveTranscription == .phrases)
         for model in [LocalTranscriptionModel.cohere, .whisper, .canary, .parakeetUltra] {
             #expect(model.liveTranscription == LiveTranscriptionSupport.none)
         }

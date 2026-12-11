@@ -21,7 +21,7 @@ import PipitSpeakers
 //   pipit-eval bench     [--suite ami-core|calls] [--engine parakeet ...] [--diarizer local]
 //   pipit-eval summaries --model ollama:qwen3.5:4b [--model openai:gpt-6-luna ...]
 //   pipit-eval rewrite-summary --meeting DIR [--model openai:gpt-6-luna]
-//   pipit-eval live      --meeting DIR --engine parakeet|apple [--pace 1] [--seconds N] [--show-text] [--json OUT]
+//   pipit-eval live      --meeting DIR --engine ENGINE[-clean] [--pace 1] [--seconds N] [--show-text] [--json OUT]
 //
 // The audio never leaves the machine and nothing here writes to a meeting.
 // `summaries` sends public corpus transcripts to the models it is told to score
@@ -286,13 +286,15 @@ func usage() -> Never {
                 continue
             }
                                  [--live-phrases | --live-sliding | --live-unified | --live-engine]
-          pipit-eval live     --meeting MEETING_FOLDER --engine parakeet|apple [--pace 1] [--seconds N]
+          pipit-eval live     --meeting MEETING_FOLDER --engine ENGINE[-clean] [--pace 1] [--seconds N]
                                  [--cleaned-mic] [--max-phrase SECONDS] [--show-text] [--json OUT]
                                  # replays a meeting through the live transcript;
                                  # --show-text and --json carry meeting text
-          pipit-eval live-session --meeting MEETING_FOLDER --engine apple|parakeet [--pace 1]
-                                 [--seconds N] [--support DIR]
-                                 # replays a meeting through the app's live session
+          pipit-eval live-session --meeting MEETING_FOLDER --engine ENGINE[-clean] [--pace 1]
+                                 [--seconds N] [--recognize] [--support DIR]
+                                 # ENGINE is apple, parakeet, cohere-2-nano or cohere-2;
+                                 # -clean leaves out hesitations (Cohere only).
+                                 # Replays a meeting through the app's live session
                                  # and reports whether it kept up
         """)
     exit(2)
@@ -601,8 +603,11 @@ case "live":
             meeting: folder, applicationSupport: arguments.applicationSupport,
             pace: arguments.pace, limitSeconds: arguments.limitSeconds,
             showText: arguments.showText, json: arguments.json, cleanedMic: arguments.cleanedMic,
-            engine: LocalTranscriptionModel(rawValue: arguments.engine) ?? .whisper,
-            maximumPhraseSeconds: arguments.maximumPhraseSeconds
+            engine: LocalTranscriptionModel(
+                rawValue: arguments.engine.hasSuffix("-clean")
+                    ? String(arguments.engine.dropLast("-clean".count)) : arguments.engine) ?? .whisper,
+            maximumPhraseSeconds: arguments.maximumPhraseSeconds,
+            wording: arguments.engine.hasSuffix("-clean") ? .clean : .verbatim
         ))
     if code != 0 { exit(code) }
 
@@ -611,8 +616,11 @@ case "live-session":
     let code = await LiveSessionCommand.run(
         LiveSessionCommand.Options(
             meeting: folder, applicationSupport: arguments.applicationSupport,
-            engine: LocalTranscriptionModel(rawValue: arguments.engine) ?? .apple,
-            pace: arguments.pace, limitSeconds: arguments.limitSeconds
+            engine: LocalTranscriptionModel(
+                rawValue: arguments.engine.hasSuffix("-clean")
+                    ? String(arguments.engine.dropLast("-clean".count)) : arguments.engine) ?? .apple,
+            wording: arguments.engine.hasSuffix("-clean") ? .clean : .verbatim,
+            pace: arguments.pace, limitSeconds: arguments.limitSeconds, recognize: arguments.recognize
         ))
     if code != 0 { exit(code) }
 

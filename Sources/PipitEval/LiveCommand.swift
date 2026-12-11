@@ -7,7 +7,8 @@ import PipitLocalAI
 /// Replays a recorded meeting as if it were happening now and transcribes it
 /// the way a live transcript would: each track scored by the voice detector a
 /// window at a time, cut into phrases at pauses, and each phrase sent through
-/// Parakeet as soon as it closes.
+/// Parakeet, or Cohere Transcribe 2 with `--engine cohere-2[-nano][-clean]`, as
+/// soon as it closes.
 ///
 /// Two clocks. `--pace 1` feeds the audio at the speed it was recorded and
 /// reports what a person watching would have seen, wall clock and all, with
@@ -37,6 +38,8 @@ enum LiveCommand {
         /// The longest phrase before it is cut mid-speech, for trying a
         /// shorter wait for the first word against the accuracy it costs.
         var maximumPhraseSeconds: Double?
+        /// For Cohere Transcribe 2, which can leave out hesitations.
+        var wording: TranscriptWording = .verbatim
     }
 
     struct PhraseRecord: Codable {
@@ -90,22 +93,36 @@ enum LiveCommand {
         }
         guard !tracks.isEmpty else { return 1 }
 
+        // Cohere Transcribe 2 has no live path in the app yet. Here it reads
+        // the same phrases Parakeet would, so it can be measured as one.
+        let cohere = options.engine == .cohere2 || options.engine == .cohere2Nano
         let support = options.engine.liveTranscription
         guard support != .none else {
             note("live: \(options.engine.rawValue) writes its transcript after the meeting only")
             return 2
         }
         let manager = LocalModelManager(applicationSupport: options.applicationSupport)
+        let engine = options.engine
+        let wording = options.wording
+        let transcribe: PhraseTranscriber
+        if cohere {
+            transcribe = { samples in
+                try await manager.transcribeCohere2Phrase(samples, model: engine, wording: wording)
+            }
+        } else {
+            transcribe = { samples in try await manager.transcribeLivePhrase(samples) }
+        }
         // A streaming engine brings its own model; the phrase path needs
         // Parakeet and the voice detector.
         if support == .phrases {
             do {
-                _ = try await manager.install(units: [.parakeet, .voiceActivity])
+                let speech: LocalModelUnit = cohere ? (engine == .cohere2 ? .cohere2 : .cohere2Nano) : .parakeet
+                _ = try await manager.install(units: [speech, .voiceActivity])
                 // The first call compiles and warms the model. Paid once when a
                 // recording starts, not once per phrase, so it is kept out of the
                 // per-phrase numbers and reported on its own.
                 let warm = Date()
-                _ = try await manager.transcribeLivePhrase(Array(repeating: 0, count: 16_000))
+                _ = try await transcribe(Array(repeating: 0, count: 16_000))
                 note(String(format: "live: model warm in %.2fs", Date().timeIntervalSince(warm)))
             } catch {
                 note("live: models unavailable: \(error)")
@@ -126,9 +143,11 @@ enum LiveCommand {
                 records = try await streamed(tracks, pace: options.pace, showText: options.showText)
             } else if options.pace > 0 {
                 records = try await paced(
-                    tracks, manager: manager, tuning: tuning, pace: options.pace, showText: options.showText)
+                    tracks, manager: manager, transcribe: transcribe, tuning: tuning, pace: options.pace,
+                    showText: options.showText)
             } else {
-                records = try await replayed(tracks, manager: manager, tuning: tuning, showText: options.showText)
+                records = try await replayed(
+                    tracks, manager: manager, transcribe: transcribe, tuning: tuning, showText: options.showText)
             }
         } catch {
             note("live: \(error)")
@@ -146,8 +165,13 @@ enum LiveCommand {
         // microphone, with the speech gate applied.
         var afterCall: [String: [String]] = [:]
         let backend: any TranscriptionBackend =
-            support == .streaming
-            ? AppleSpeechTranscriptionBackend() : ParakeetTranscriptionBackend(models: manager)
+            if support == .streaming {
+                AppleSpeechTranscriptionBackend()
+            } else if cohere {
+                CohereTranscribe2TranscriptionBackend(models: manager, model: engine, wording: wording)
+            } else {
+                ParakeetTranscriptionBackend(models: manager)
+            }
         for track in tracks {
             do {
                 let output = try await backend.transcribe(audio: track.file) { _ in }
@@ -204,8 +228,11 @@ enum LiveCommand {
         return out
     }
 
+    typealias PhraseTranscriber = @Sendable ([Float]) async throws -> LivePhraseText
+
     private static func replayed(
-        _ tracks: [TrackAudio], manager: LocalModelManager, tuning: LiveSpeechSegmenter.Tuning, showText: Bool
+        _ tracks: [TrackAudio], manager: LocalModelManager, transcribe: PhraseTranscriber,
+        tuning: LiveSpeechSegmenter.Tuning, showText: Bool
     ) async throws -> [PhraseRecord] {
         var queue: [(track: TrackAudio, phrase: LiveSpeechSegmenter.Phrase, closedAt: Double)] = []
         for track in tracks {
@@ -223,7 +250,7 @@ enum LiveCommand {
         for item in queue {
             let samples = slice(item.track.samples, item.phrase)
             let started = Date()
-            let text = try await manager.transcribeLivePhrase(samples)
+            let text = try await transcribe(samples)
             let modelSeconds = Date().timeIntervalSince(started)
             let begins = max(item.closedAt, busyUntil)
             busyUntil = begins + modelSeconds
@@ -253,8 +280,8 @@ enum LiveCommand {
     }
 
     private static func paced(
-        _ tracks: [TrackAudio], manager: LocalModelManager, tuning: LiveSpeechSegmenter.Tuning, pace: Double,
-        showText: Bool
+        _ tracks: [TrackAudio], manager: LocalModelManager, transcribe: @escaping PhraseTranscriber,
+        tuning: LiveSpeechSegmenter.Tuning, pace: Double, showText: Bool
     ) async throws -> [PhraseRecord] {
         let collector = Collector()
         let origin = Date()
@@ -290,7 +317,7 @@ enum LiveCommand {
                     for await (phrase, closedAt) in closed {
                         let samples = slice(track.samples, phrase)
                         let started = Date()
-                        let text = try await manager.transcribeLivePhrase(samples)
+                        let text = try await transcribe(samples)
                         let done = Date()
                         let record = PhraseRecord(
                             track: track.name,

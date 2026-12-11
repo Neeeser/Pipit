@@ -35,6 +35,7 @@ public actor LiveTranscriptSession {
 
     private let meetingID: String
     private let engineChoice: LocalTranscriptionModel
+    private let wording: TranscriptWording
     private let models: LocalModelManager
     private let speakers: SpeakerRecognitionService?
     private let speakerSettings: SpeakerRecognitionSettings
@@ -70,12 +71,13 @@ public actor LiveTranscriptSession {
     private var lastReported: Double = 0
 
     public init(
-        meetingID: String, engine: LocalTranscriptionModel, models: LocalModelManager,
-        speakers: SpeakerRecognitionService?, speakerSettings: SpeakerRecognitionSettings,
+        meetingID: String, engine: LocalTranscriptionModel, wording: TranscriptWording = .verbatim,
+        models: LocalModelManager, speakers: SpeakerRecognitionService?, speakerSettings: SpeakerRecognitionSettings,
         scratch: URL, model: LiveTranscriptModel
     ) {
         self.meetingID = meetingID
         self.engineChoice = engine
+        self.wording = wording
         self.models = models
         self.speakers = speakers
         self.speakerSettings = speakerSettings
@@ -88,7 +90,7 @@ public actor LiveTranscriptSession {
     public func start() async {
         do {
             for track in CaptureTrack.allCases {
-                engines[track] = try await models.liveEngine(engineChoice)
+                engines[track] = try await models.liveEngine(engineChoice, wording: wording)
             }
         } catch {
             Log.processing.notice(
@@ -303,6 +305,8 @@ public actor LiveTranscriptSession {
         switch engine {
         case .apple: "Live text needs macOS 26 or later."
         case .parakeet: "Live text needs the Parakeet model. Install it in Settings."
+        case .cohere2Nano: "Live text needs the Cohere Transcribe 2 Nano model. Install it in Settings."
+        case .cohere2: "Live text needs the Cohere Transcribe 2 model. Install it in Settings."
         default: "Live text is not available for this engine."
         }
     }

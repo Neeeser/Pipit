@@ -4,6 +4,7 @@ import PipitAudio
 import PipitCore
 import PipitLocalAI
 import PipitServices
+import PipitSpeakers
 
 /// Replays a recorded meeting through the live transcript the app runs.
 ///
@@ -11,16 +12,21 @@ import PipitServices
 /// pushed into the session's queue, as capture does, at recorded speed or as
 /// fast as the machine allows. The report says whether the session kept up:
 /// how far its processed audio fell behind the audio fed, and how many
-/// buffers it dropped. No speaker store is opened, so voice names are not
-/// looked up; the speaker passes still run.
+/// buffers it dropped. The speaker store is opened only with `--recognize`,
+/// read-only in effect: live naming looks voices up and writes nothing. It
+/// skips profiles first learned from this meeting, so a replay is not named
+/// from its own voices.
 enum LiveSessionCommand {
     struct Options {
         var meeting: URL
         var applicationSupport: URL
         var engine: LocalTranscriptionModel
+        var wording: TranscriptWording = .verbatim
         /// 1 feeds at recorded speed; 0 feeds as fast as the session drains.
         var pace: Double
         var limitSeconds: Double?
+        /// Looks remote voices up in the person's speaker store.
+        var recognize = false
     }
 
     /// Frames per buffer at 16 kHz: the microphone tap delivers about 85 ms,
@@ -50,8 +56,28 @@ enum LiveSessionCommand {
         let models = LocalModelManager(applicationSupport: options.applicationSupport)
         let model = await LiveTranscriptModel()
         let scratch = options.applicationSupport.appendingPathComponent("live-replay", isDirectory: true)
+        var speakers: SpeakerRecognitionService?
+        var meetingID = "replay"
+        if options.recognize {
+            do {
+                let store = try SpeakerStore(
+                    url: SpeakerStore.defaultURL(applicationSupport: options.applicationSupport))
+                speakers = SpeakerRecognitionService(store: store)
+                let metadata = options.meeting.appendingPathComponent("raw/metadata.json")
+                if let data = try? Data(contentsOf: metadata),
+                    let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                    let id = object["id"] as? String
+                {
+                    meetingID = id
+                }
+            } catch {
+                note("live-session: speaker store unavailable: \(error)")
+                return 1
+            }
+        }
         let session = LiveTranscriptSession(
-            meetingID: "replay", engine: options.engine, models: models, speakers: nil,
+            meetingID: meetingID, engine: options.engine, wording: options.wording, models: models,
+            speakers: speakers,
             speakerSettings: SpeakerRecognitionSettings(), scratch: scratch, model: model
         )
         // How long after the words were spoken each update arrived, by
@@ -145,7 +171,7 @@ enum LiveSessionCommand {
         let transcript = await model.transcript
         let dropped = await session.droppedBuffers
         let speech = transcript.lines.filter { $0.kind != .note }
-        let speakers = Set(transcript.turns.map(\.speaker))
+        let labelled = Set(transcript.turns.map(\.speaker))
         let passes = await session.speakerPasses
         print(
             String(
@@ -159,7 +185,7 @@ enum LiveSessionCommand {
                     """,
                 seconds, fedFor, total, seconds / max(total, 0.001), worstLag, dropped,
                 speech.count, speech.filter { $0.kind == .speech(.mic) }.count,
-                speech.filter { $0.kind == .speech(.remote) }.count, speakers.count, passes
+                speech.filter { $0.kind == .speech(.remote) }.count, labelled.count, passes
             ))
         if options.pace == 1 {
             let measured = delays.withLock { $0 }
@@ -171,6 +197,16 @@ enum LiveSessionCommand {
                     percentile(measured.final, 0.5), percentile(measured.final, 0.9)
                 ))
         }
+        // How the call audio's lines were labelled when the call ended: a
+        // recognised name, a numbered speaker, or nothing yet.
+        let remote = speech.filter { $0.kind == .speech(.remote) }
+        let labels = remote.map { transcript.speaker(of: $0) }
+        let named = labels.filter { $0.map { transcript.names[$0] != nil } ?? false }.count
+        let unlabelled = labels.filter { $0 == nil }.count
+        print(
+            String(
+                format: "remote labels    %d named, %d numbered, %d unlabelled; %d of %d speakers named",
+                named, remote.count - named - unlabelled, unlabelled, transcript.names.count, labelled.count))
         return dropped == 0 ? 0 : 3
     }
 

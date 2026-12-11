@@ -34,6 +34,18 @@ extension LocalModelManager {
         return LivePhraseText(text: result.text, words: words)
     }
 
+    /// Cohere Transcribe 2 over one short phrase of 16 kHz mono samples.
+    /// `model` is `.cohere2Nano` or `.cohere2`.
+    public func transcribeCohere2Phrase(
+        _ samples: [Float], model: LocalTranscriptionModel, wording: TranscriptWording
+    ) async throws -> LivePhraseText {
+        let modelLease = lease()
+        defer { modelLease.release() }
+        let runner = try loadedCohere2(model == .cohere2 ? .cohere2 : .cohere2Nano)
+        let result = try await runner.transcribe(samples: samples, mode: wording)
+        return LivePhraseText(text: result.text, words: result.words)
+    }
+
     /// A voice detector that keeps its own running state, for one track
     /// scored a window at a time as it is recorded.
     public func liveVoiceActivity() async throws -> LiveVoiceActivity {

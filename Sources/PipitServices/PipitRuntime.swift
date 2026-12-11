@@ -983,7 +983,8 @@ public final class PipitRuntime {
             return
         }
         let session = LiveTranscriptSession(
-            meetingID: meetingID, engine: settings.live.engine, models: models,
+            meetingID: meetingID, engine: settings.live.engine,
+            wording: settings.processing.localTranscriptWording, models: models,
             speakers: speakers, speakerSettings: settings.processing.speakers,
             scratch: ProcessingScratch.defaultRoot().appendingPathComponent(
                 "live-" + MeetingArchiveLayout.slugify(meetingID, maxLength: 96), isDirectory: true
