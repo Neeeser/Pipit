@@ -180,54 +180,63 @@ struct ProcessingSettingsPane: View {
     /// `LocalModelManager.installUnit`.
     private static let downloadShare = 0.9
 
-    /// An on-device engine: a choice once its model is on this Mac, a
-    /// download until then, and the download's progress while it runs.
+    /// An on-device engine for the saved transcript.
     private func localRow(_ engine: LocalTranscriptionModel) -> ChoiceRow {
+        ChoiceRow(
+            title: engine.title, caption: engine.summary,
+            isSelected: runtime.settings.processing.localTranscriptionModel == engine,
+            availability: Self.availability(of: engine, for: .savedTranscript, in: runtime),
+            problem: runtime.transcriptionDownloadFailed == engine ? "Download failed" : nil,
+            select: { runtime.applyLocalTranscriptionModel(engine) })
+    }
+
+    /// An on-device engine's row state, the same in the saved transcript's
+    /// list and the live text's: a choice once its model is on this Mac, a
+    /// download until then, and the download's progress while it runs. A
+    /// download makes the engine the choice of the list it started from.
+    static func availability(
+        of engine: LocalTranscriptionModel, for use: PipitRuntime.TranscriptionModelUse, in runtime: PipitRuntime
+    ) -> ChoiceRow.Availability {
         let present = runtime.localModelState.present
         let missing = engine.downloadUnits.filter { present.bytes(for: $0) == nil }
-        let availability: ChoiceRow.Availability
         if runtime.transcriptionDownload == engine {
             let fraction: Double =
                 if case .downloading(let fraction, _, _) = runtime.localModelState { fraction } else { 0 }
             let total = missing.reduce(Int64(0)) { $0 + $1.approximateBytes }
             // The last tenth of an install is the first load, which compiles
             // the model for this Mac and moves no bytes.
-            let downloaded = min(fraction / Self.downloadShare, 1)
-            availability = .downloading(
-                fraction: fraction >= Self.downloadShare ? nil : fraction,
-                progress: fraction >= Self.downloadShare
+            let downloaded = min(fraction / downloadShare, 1)
+            return .downloading(
+                fraction: fraction >= downloadShare ? nil : fraction,
+                progress: fraction >= downloadShare
                     ? "Installing"
-                    : "\(Self.megabytes(Int64(Double(total) * downloaded))) of \(Self.megabytes(total))",
+                    : "\(megabytes(Int64(Double(total) * downloaded))) of \(megabytes(total))",
                 cancel: { Task { await runtime.cancelTranscriptionDownload() } })
-        } else if missing.isEmpty {
-            let bytes = engine.downloadUnits.reduce(Int64(0)) { $0 + (present.bytes(for: $1) ?? 0) }
-            // Deleting the engine in use needs something to fall back to;
-            // without one (before macOS 26, nothing else installed) the next
-            // meeting would only download it again.
-            let isSelected = runtime.settings.processing.localTranscriptionModel == engine
-            let others = Set(present.units).subtracting(engine.modelUnit.map { [$0] } ?? [])
-            let canDelete =
-                !isSelected || LocalTranscriptionModel.fallback(for: engine, installed: others) != nil
-            availability =
-                engine.downloadUnits.isEmpty
-                ? .ready()
-                : .ready(
-                    detail: Self.megabytes(bytes),
-                    delete: canDelete ? { Task { await runtime.deleteTranscriptionModel(engine) } } : nil)
-        } else {
-            availability = .needsDownload(
-                size: Self.megabytes(missing.reduce(Int64(0)) { $0 + $1.approximateBytes }),
+        }
+        guard missing.isEmpty else {
+            return .needsDownload(
+                size: megabytes(missing.reduce(Int64(0)) { $0 + $1.approximateBytes }),
                 // One download at a time: the bar and its byte count belong
                 // to one row.
                 isEnabled: runtime.transcriptionDownload == nil && !runtime.localModelState.isBusy,
-                start: { Task { await runtime.downloadTranscriptionModel(engine) } })
+                start: { Task { await runtime.downloadTranscriptionModel(engine, for: use) } })
         }
-        return ChoiceRow(
-            title: engine.title, caption: engine.summary,
-            isSelected: runtime.settings.processing.localTranscriptionModel == engine,
-            availability: availability,
-            problem: runtime.transcriptionDownloadFailed == engine ? "Download failed" : nil,
-            select: { runtime.applyLocalTranscriptionModel(engine) })
+        guard !engine.downloadUnits.isEmpty else { return .ready() }
+        let bytes = engine.downloadUnits.reduce(Int64(0)) { $0 + (present.bytes(for: $1) ?? 0) }
+        // Deleting an engine in use needs something to fall back to; without
+        // one (before macOS 26, nothing else installed) the next meeting
+        // would only download it again.
+        let others = Set(present.units).subtracting(engine.modelUnit.map { [$0] } ?? [])
+        let savedCanMove =
+            runtime.settings.processing.localTranscriptionModel != engine
+            || LocalTranscriptionModel.fallback(for: engine, installed: others) != nil
+        let liveCanMove =
+            runtime.settings.live.engine != engine
+            || LocalTranscriptionModel.fallback(
+                for: engine, installed: others, offered: LiveTranscriptSettings.engines) != nil
+        return .ready(
+            detail: megabytes(bytes),
+            delete: savedCanMove && liveCanMove ? { Task { await runtime.deleteTranscriptionModel(engine) } } : nil)
     }
 
     static func unitName(_ unit: LocalModelUnit) -> String {

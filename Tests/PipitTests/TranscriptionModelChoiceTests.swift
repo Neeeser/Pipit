@@ -5,6 +5,7 @@ import Testing
 
 @testable import PipitLocalAI
 @testable import PipitServices
+@testable import PipitUI
 
 /// Settings offers an on-device engine as a choice only once its model is on
 /// this Mac, so a selected engine whose model is gone falls back instead of
@@ -149,6 +150,84 @@ struct TranscriptionModelChoiceTests {
             #expect(runtime.settings.processing.localTranscriptionModel == .parakeet, "nothing else to use")
         }
     }
+
+    // MARK: live text
+
+    @Test("a live engine with no model on disk falls back to one that runs")
+    @MainActor
+    func aLiveEngineWithNoModelOnDiskFallsBack() throws {
+        let runtime = try Self.runtime(choosing: .parakeet)
+        runtime.applyLiveEngine(.cohere2Nano)
+        runtime.localModelState = .installed(Self.snapshot([.diarizer, .voiceActivity, .parakeet]))
+        runtime.fallBackFromMissingLiveEngine()
+        let expected = LiveTranscriptSettings.engines.contains(.apple) ? LocalTranscriptionModel.apple : .parakeet
+        #expect(runtime.settings.live.engine == expected)
+        #expect(runtime.settings.processing.localTranscriptionModel == .parakeet)
+    }
+
+    @Test("a live engine whose model is on disk stays chosen")
+    @MainActor
+    func aLiveEngineWhoseModelIsOnDiskStays() throws {
+        let runtime = try Self.runtime(choosing: .apple)
+        runtime.applyLiveEngine(.cohere2Nano)
+        runtime.localModelState = .installed(Self.snapshot([.cohere2Nano]))
+        runtime.fallBackFromMissingLiveEngine()
+        #expect(runtime.settings.live.engine == .cohere2Nano)
+    }
+
+    @Test("until someone picks a live engine, Nano is used whenever its model is on this Mac")
+    func liveTextUsesNanoWhenInstalled() {
+        let offered: [LocalTranscriptionModel] = [.apple, .parakeet, .cohere2Nano, .cohere2]
+        #expect(LiveTranscriptSettings.automaticEngine(installed: [.cohere2Nano], offered: offered) == .cohere2Nano)
+        #expect(LiveTranscriptSettings.automaticEngine(installed: [.cohere2], offered: offered) == .apple)
+        #expect(
+            LiveTranscriptSettings.automaticEngine(installed: [], offered: [.parakeet, .cohere2Nano]) == .parakeet,
+            "before macOS 26, the first engine on offer")
+    }
+
+    @Test("a live engine nobody picked moves to Nano once Nano is on this Mac")
+    @MainActor
+    func anUnpickedLiveEngineMovesToNano() throws {
+        let runtime = try Self.runtime(choosing: .cohere2)
+        runtime.applyLiveEngine(.apple)
+        runtime.localModelState = .installed(Self.snapshot([.cohere2, .cohere2Nano]))
+        runtime.followRecommendedLiveEngine()
+        #expect(runtime.settings.live.engine == .cohere2Nano)
+        #expect(!runtime.settings.live.enginePickedInSettings)
+    }
+
+    @Test("a live engine the person picked stays, even with Nano on this Mac")
+    @MainActor
+    func aPickedLiveEngineStays() throws {
+        let runtime = try Self.runtime(choosing: .cohere2)
+        runtime.pickLiveEngine(.apple)
+        runtime.localModelState = .installed(Self.snapshot([.cohere2Nano]))
+        runtime.followRecommendedLiveEngine()
+        #expect(runtime.settings.live.engine == .apple)
+        #expect(runtime.settings.live.enginePickedInSettings)
+    }
+
+    @Test("settings saved before the pick was recorded follow the recommendation")
+    func olderSettingsAreUnpicked() throws {
+        let data = Data(#"{"isEnabled": true, "engine": "apple"}"#.utf8)
+        #expect(!(try JSONDecoder().decode(LiveTranscriptSettings.self, from: data)).enginePickedInSettings)
+    }
+
+    @Test("deleting the live engine's model switches live text away from it")
+    @MainActor
+    func deletingTheLiveEnginesModelSwitchesAwayFromIt() async throws {
+        let runtime = try Self.runtime(choosing: .apple)
+        runtime.applyLiveEngine(.cohere2Nano)
+        let root = try TestPaths.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        runtime.models = LocalModelManager(applicationSupport: root, required: [])
+        await runtime.deleteTranscriptionModel(.cohere2Nano)
+        if LiveTranscriptSettings.engines.contains(.apple) {
+            #expect(runtime.settings.live.engine == .apple)
+        } else {
+            #expect(runtime.settings.live.engine == .cohere2Nano, "nothing else to use")
+        }
+    }
 }
 
 /// Downloading, cancelling and deleting an engine from its row, against a
@@ -219,6 +298,25 @@ struct TranscriptionModelDownloadTests {
         #expect(runtime.settings.processing.localTranscriptionModel == .cohere2Nano)
         #expect(runtime.transcriptionDownloadFailed == nil)
         #expect(runtime.transcriptionDownload == nil)
+    }
+
+    @Test("a download from the live list switches live text and leaves the saved transcript's model")
+    func aLiveDownloadSwitchesOnlyLiveText() async throws {
+        let gate = Gate()
+        gate.opened.withLock { $0 = true }
+        let (runtime, _) = try await Self.runtime(choosing: .apple, gate: gate)
+        runtime.applyLiveEngine(.apple)
+        await runtime.downloadTranscriptionModel(.cohere2Nano, for: .liveText)
+        #expect(runtime.settings.live.engine == .cohere2Nano)
+        #expect(runtime.settings.live.enginePickedInSettings)
+        #expect(runtime.settings.processing.localTranscriptionModel == .apple)
+        // One copy on disk: the saved transcript's list offers it as a
+        // choice without a second download.
+        guard case .ready = ProcessingSettingsPane.availability(of: .cohere2Nano, for: .savedTranscript, in: runtime)
+        else {
+            Issue.record("the model downloaded for live text still asks to be downloaded for transcripts")
+            return
+        }
     }
 
     @Test("a download keeps a choice the person made while it ran")

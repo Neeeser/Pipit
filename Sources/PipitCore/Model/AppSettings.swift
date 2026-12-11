@@ -783,19 +783,24 @@ public struct LiveTranscriptSettings: Codable, Sendable, Equatable {
     public var hiddenFromScreenSharing: Bool
     /// Keep the live window above other windows, the meeting's included.
     public var keepsWindowOnTop: Bool
+    /// The person picked `engine` in Settings. Until they do, the engine
+    /// follows `automaticEngine` as models come and go.
+    public var enginePickedInSettings: Bool
 
     public init(
         isEnabled: Bool = true,
         engine: LocalTranscriptionModel = LiveTranscriptSettings.preferredEngine,
         opensWithRecording: Bool = false,
         hiddenFromScreenSharing: Bool = true,
-        keepsWindowOnTop: Bool = false
+        keepsWindowOnTop: Bool = false,
+        enginePickedInSettings: Bool = false
     ) {
         self.isEnabled = isEnabled
         self.engine = engine
         self.opensWithRecording = opensWithRecording
         self.hiddenFromScreenSharing = hiddenFromScreenSharing
         self.keepsWindowOnTop = keepsWindowOnTop
+        self.enginePickedInSettings = enginePickedInSettings
     }
 
     /// Every field decodes with its default when absent, like the settings
@@ -813,6 +818,9 @@ public struct LiveTranscriptSettings: Codable, Sendable, Equatable {
             ?? defaults.hiddenFromScreenSharing
         keepsWindowOnTop =
             try container.decodeIfPresent(Bool.self, forKey: .keepsWindowOnTop) ?? defaults.keepsWindowOnTop
+        enginePickedInSettings =
+            try container.decodeIfPresent(Bool.self, forKey: .enginePickedInSettings)
+            ?? defaults.enginePickedInSettings
     }
 
     /// The engines that can write live text on this Mac, in the order they
@@ -825,5 +833,22 @@ public struct LiveTranscriptSettings: Codable, Sendable, Equatable {
     /// nothing to download, so live text works on a fresh install.
     public static var preferredEngine: LocalTranscriptionModel {
         engines.first ?? .parakeet
+    }
+
+    /// The live engine Settings marks as recommended: Cohere Transcribe 2
+    /// Nano. Replayed at real speed it keeps up as Apple's engine does, gets
+    /// far fewer words wrong, and uses a fraction of the full Cohere model's
+    /// memory for nearly its accuracy.
+    public static let recommendedEngine = LocalTranscriptionModel.cohere2Nano
+
+    /// The engine for a person who has not picked one: the recommended engine
+    /// when its model is on this Mac, the preferred one otherwise.
+    public static func automaticEngine(
+        installed: Set<LocalModelUnit>, offered: [LocalTranscriptionModel] = engines
+    ) -> LocalTranscriptionModel {
+        if offered.contains(recommendedEngine), recommendedEngine.downloadUnits.isSubset(of: installed) {
+            return recommendedEngine
+        }
+        return offered.first ?? .parakeet
     }
 }

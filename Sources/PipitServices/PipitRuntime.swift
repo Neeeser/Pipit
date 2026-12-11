@@ -646,7 +646,10 @@ public final class PipitRuntime {
             await refreshLocalModelState()
             // Not during setup: picking an engine there is the consent for its
             // download, and a relaunch before it finishes must keep the pick.
-            if settings.hasCompletedOnboarding { fallBackFromMissingTranscriptionModel() }
+            if settings.hasCompletedOnboarding {
+                fallBackFromMissingTranscriptionModel()
+                fallBackFromMissingLiveEngine()
+            }
             Task {
                 await installSpeakerSeparationAfterUpdate()
                 await updateOutdatedModels()

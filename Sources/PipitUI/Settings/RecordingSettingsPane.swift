@@ -28,8 +28,12 @@ struct RecordingSettingsPane: View {
                         ForEach(LiveTranscriptSettings.engines, id: \.self) { engine in
                             ChoiceRow(
                                 title: engine.title, caption: engine.summary,
-                                isSelected: runtime.settings.live.engine == engine, availability: .ready(),
-                                select: { liveBinding(\.engine).wrappedValue = engine })
+                                isSelected: runtime.settings.live.engine == engine,
+                                availability: ProcessingSettingsPane.availability(
+                                    of: engine, for: .liveText, in: runtime),
+                                problem: runtime.transcriptionDownloadFailed == engine ? "Download failed" : nil,
+                                badge: engine == LiveTranscriptSettings.recommendedEngine ? "Recommended" : nil,
+                                select: { runtime.pickLiveEngine(engine) })
                         }
                     }
                     .disabled(!runtime.settings.live.isEnabled)
@@ -72,6 +76,7 @@ struct RecordingSettingsPane: View {
             }
         }
         .formStyle(.grouped)
+        .task { await runtime.refreshLocalModelState() }
     }
 
     private func liveBinding<Value>(_ keyPath: WritableKeyPath<LiveTranscriptSettings, Value>) -> Binding<Value> {

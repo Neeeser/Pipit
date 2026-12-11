@@ -304,9 +304,9 @@ public actor LiveTranscriptSession {
     private static func reason(for engine: LocalTranscriptionModel) -> String {
         switch engine {
         case .apple: "Live text needs macOS 26 or later."
-        case .parakeet: "Live text needs the Parakeet model. Install it in Settings."
-        case .cohere2Nano: "Live text needs the Cohere Transcribe 2 Nano model. Install it in Settings."
-        case .cohere2: "Live text needs the Cohere Transcribe 2 model. Install it in Settings."
+        case .parakeet: "Live text needs the Parakeet model. Download it in Recording settings."
+        case .cohere2Nano: "Live text needs the Cohere Transcribe 2 Nano model. Download it in Recording settings."
+        case .cohere2: "Live text needs the Cohere Transcribe 2 model. Download it in Recording settings."
         default: "Live text is not available for this engine."
         }
     }

@@ -528,7 +528,10 @@ phrases at pauses with the voice detector, reads an open phrase every two
 seconds for provisional text, and settles it when the phrase closes. Cohere
 writes the wording chosen for the saved transcript, so clean wording applies to
 the live text too. The engine is chosen in Settings, separately from the one
-that writes the saved transcript.
+that writes the saved transcript, from the same downloaded models. Until the
+person picks one, `LiveTranscriptSettings.automaticEngine` uses Cohere
+Transcribe 2 Nano whenever its model is on the Mac and Apple's engine
+otherwise; Settings marks Nano as recommended.
 
 Remote speakers are labelled by running the offline diarizer over a scratch
 file of the call audio so far. The first pass runs once 20 seconds of call audio are
