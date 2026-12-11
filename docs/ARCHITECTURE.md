@@ -539,11 +539,14 @@ the person has named without writing to the voice store. The scratch file lives
 under the processing scratch directory in Caches and is deleted when the
 recording ends.
 
-`LiveTranscriptPanel` is a borderless, non-activating panel. It opens from the
-menu or, when the setting is on, with each recording. Typed notes go to
-`notes.md` through the same path as Add Note. The panel sets
-`NSWindow.sharingType` to `.none` while the setting to hide it from screen
-sharing is on.
+`LiveTranscriptWindow` builds a standard titled window that shows the lines as
+a chat, newest at the bottom, with search in the toolbar. It opens from the
+menu or, when the setting is on, with each recording, without taking focus from
+the call. Its pin sets `LiveTranscriptSettings.keepsWindowOnTop`, which puts the
+window at the floating level and into every space, a full-screen meeting's
+included. Typed notes go to `notes.md` through the same path as Add Note. The
+window sets `NSWindow.sharingType` to `.none` while the setting to hide it from
+screen sharing is on.
 
 `pipit-eval bench --live-engine` scores the live engines against reference
 transcripts, and `pipit-eval live-session` replays a recorded meeting through

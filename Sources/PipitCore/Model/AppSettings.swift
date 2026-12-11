@@ -781,17 +781,21 @@ public struct LiveTranscriptSettings: Codable, Sendable, Equatable {
     public var opensWithRecording: Bool
     /// Keep the live window out of screen shares and screenshots.
     public var hiddenFromScreenSharing: Bool
+    /// Keep the live window above other windows, the meeting's included.
+    public var keepsWindowOnTop: Bool
 
     public init(
         isEnabled: Bool = true,
         engine: LocalTranscriptionModel = LiveTranscriptSettings.preferredEngine,
         opensWithRecording: Bool = false,
-        hiddenFromScreenSharing: Bool = true
+        hiddenFromScreenSharing: Bool = true,
+        keepsWindowOnTop: Bool = false
     ) {
         self.isEnabled = isEnabled
         self.engine = engine
         self.opensWithRecording = opensWithRecording
         self.hiddenFromScreenSharing = hiddenFromScreenSharing
+        self.keepsWindowOnTop = keepsWindowOnTop
     }
 
     /// Every field decodes with its default when absent, like the settings
@@ -807,6 +811,8 @@ public struct LiveTranscriptSettings: Codable, Sendable, Equatable {
         hiddenFromScreenSharing =
             try container.decodeIfPresent(Bool.self, forKey: .hiddenFromScreenSharing)
             ?? defaults.hiddenFromScreenSharing
+        keepsWindowOnTop =
+            try container.decodeIfPresent(Bool.self, forKey: .keepsWindowOnTop) ?? defaults.keepsWindowOnTop
     }
 
     /// The engines that can write live text on this Mac, in the order they

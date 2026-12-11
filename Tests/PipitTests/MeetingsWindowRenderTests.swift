@@ -125,6 +125,13 @@ enum WindowRender {
         window.setContentSize(size)
         // Ordered in but out of sight: a split view built by SwiftUI lays out
         // and draws its columns only once its window is ordered in.
+        return try await capture(window, name: name, folder: folder)
+    }
+
+    /// Draws a window the app built, out of sight, and writes it as
+    /// `render` does. Closes the window.
+    @discardableResult
+    static func capture(_ window: NSWindow, name: String, folder: URL? = nil) async throws -> URL? {
         window.hasShadow = false
         orderInOutOfSight(window)
         defer { window.close() }
