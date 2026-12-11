@@ -6,22 +6,22 @@ import Testing
 @testable import PipitServices
 @testable import PipitUI
 
+/// A settled line heard on a track.
+private struct Said {
+    let text: String
+    let start: Double
+    let end: Double
+    let track: CaptureTrack
+
+    init(_ text: String, _ start: Double, _ end: Double, _ track: CaptureTrack) {
+        (self.text, self.start, self.end, self.track) = (text, start, end, track)
+    }
+}
+
 /// The live window's chat rows, the speaker circles, and the window itself.
 @MainActor
 @Suite("Live transcript window")
 struct LiveTranscriptWindowTests {
-    /// A settled line heard on a track.
-    private struct Said {
-        let text: String
-        let start: Double
-        let end: Double
-        let track: CaptureTrack
-
-        init(_ text: String, _ start: Double, _ end: Double, _ track: CaptureTrack) {
-            (self.text, self.start, self.end, self.track) = (text, start, end, track)
-        }
-    }
-
     private func model(_ lines: [Said]) -> LiveTranscriptModel {
         let model = LiveTranscriptModel()
         for line in lines { say(line, to: model) }
@@ -155,9 +155,15 @@ struct LiveTranscriptWindowTests {
         #expect(host.layouts - settled < 3)
     }
 
+}
+
+/// The live window drawn during a call, for a person to look at.
+@MainActor
+@Suite("Live transcript window drawing", .tags(.slow))
+struct LiveTranscriptWindowRenderTests {
     /// A call in progress, drawn in both appearances for a person to look at
     /// with `PIPIT_RENDER_DIR` set. Synthetic lines only.
-    @Test("the window lays out during a call", .tags(.slow))
+    @Test("the window lays out during a call")
     func drawsDuringACall() async throws {
         NSApplication.shared.setActivationPolicy(.prohibited)
         let model = LiveTranscriptModel()
@@ -171,7 +177,9 @@ struct LiveTranscriptWindowTests {
             Said("Friday at the latest. I'll chase them tomorrow morning.", 14, 18, .remote),
             Said("The beta group sent forty-two bug reports last week, most of them about sync.", 19, 25, .remote),
         ]
-        for line in said { say(line, to: model) }
+        for line in said {
+            model.apply(.init(text: line.text, isFinal: true, start: line.start, end: line.end), track: line.track)
+        }
         model.label(
             turns: [.init(start: 4.5, end: 18.5, speaker: "live-1"), .init(start: 18.5, end: 26, speaker: "live-2")],
             names: ["live-1": "Ada Park"]
