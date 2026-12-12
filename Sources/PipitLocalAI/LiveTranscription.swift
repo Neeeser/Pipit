@@ -371,7 +371,7 @@ public struct ParakeetUnifiedTranscriptionBackend: TranscriptionBackend {
         self.models = models
     }
 
-    public var identifier: String { "parakeet-unified-en-streaming-0.18.2" }
+    public var identifier: String { "parakeet-unified-en-streaming-0.18.7" }
     public var isLocal: Bool { true }
     public var limits: BackendAudioLimits { .none }
     public var timing: TranscriptTiming { .words }

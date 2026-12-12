@@ -345,7 +345,7 @@ Built by `DiagnosticSnapshot` (PipitCore) from values `DiagnosticReportCollector
   wrote for the same files stays `installed`. Whisper and the diarizer are
   judged by the whole revision.
   `revision` is the receipt's with ` @ ` written `_` and any other space `-`
-  (`parakeet-tdt-0.6b-v3-int8_FluidAudio-0.18.2`), and for whisper without
+  (`parakeet-tdt-0.6b-v3-int8_FluidAudio-0.18.7`), and for whisper without
   WhisperKit's `openai_whisper-` prefix
   (`large-v3-v20240930_turbo_632MB_argmax-oss-swift-1.1.0`), or `invalid` when
   that still breaks the token rule. `bytes` is the receipt's. A receipt's

@@ -76,8 +76,8 @@ struct LocalConfigurationTests {
         let manager = LocalModelManager(applicationSupport: URL(fileURLWithPath: "/nonexistent"))
         let offline = Nemotron3DiarizationBackend(models: manager)
         let fast = Nemotron3DiarizationBackend(models: manager, preset: .fast128)
-        #expect(offline.identifier == "fluidaudio-nemotron3-offline-0.18.2")
-        #expect(fast.identifier == "fluidaudio-nemotron3-fast128-0.18.2")
+        #expect(offline.identifier == "fluidaudio-nemotron3-offline-0.18.7")
+        #expect(fast.identifier == "fluidaudio-nemotron3-fast128-0.18.7")
         #expect(!offline.producesEmbeddings)
     }
 
@@ -136,7 +136,7 @@ struct LocalConfigurationTests {
             "a row recorded for Ultra must not read as v3"
         )
         #expect(
-            LocalSpeechStack.revision(for: .parakeetUltra) == "parakeet-ultra-int8 @ FluidAudio 0.18.2"
+            LocalSpeechStack.revision(for: .parakeetUltra) == "parakeet-ultra-int8 @ FluidAudio 0.18.7"
         )
         let manager = LocalModelManager(applicationSupport: URL(fileURLWithPath: "/nonexistent"))
         let backend = ParakeetUltraTranscriptionBackend(models: manager)
@@ -342,7 +342,7 @@ struct LocalConfigurationTests {
     func thePinnedModelIdentifiersAreTheOnesThatWereMeasured() async throws {
         #expect(LocalSpeechStack.whisperModel == "openai_whisper-large-v3-v20240930_turbo_632MB")
         #expect(LocalSpeechStack.whisperPackage == "argmax-oss-swift 1.1.0")
-        #expect(LocalSpeechStack.diarizerPackage == "FluidAudio 0.18.2")
+        #expect(LocalSpeechStack.diarizerPackage == "FluidAudio 0.18.7")
     }
 }
 
@@ -413,10 +413,10 @@ struct LocalModelStorageTests {
     @Test("a different model or a diarizer from another package still reads as out of date")
     func aDifferentModelStillReadsAsOutOfDate() {
         let stale: [(LocalModelUnit, String)] = [
-            (.parakeet, "parakeet-tdt-0.6b-v3-int8-v2 @ FluidAudio 0.18.2"),
+            (.parakeet, "parakeet-tdt-0.6b-v3-int8-v2 @ FluidAudio 0.18.7"),
             (.parakeet, "parakeet-tdt-0.6b-v2 @ FluidAudio 0.15.6"),
             (.voiceActivity, "silero-vad-unified-256ms-v6.0.0 @ FluidAudio 0.15.6"),
-            (.nemotronDiarizer, "nemotron-3-diarization-offline ga-2026-06-01 @ FluidAudio 0.18.2"),
+            (.nemotronDiarizer, "nemotron-3-diarization-offline ga-2026-06-01 @ FluidAudio 0.18.7"),
             (.diarizer, "FluidAudio 0.15.6"),
             (.whisper, "\(LocalSpeechStack.whisperModel) @ argmax-oss-swift 0.9.0"),
         ]
@@ -608,13 +608,13 @@ struct LocalModelStorageTests {
         )
         #expect(LocalSpeechStack.alignerIdentifier == "fluidaudio-parakeet-ctc-0.6b")
         #expect(
-            LocalSpeechStack.revision(for: .cohere) == "cohere-transcribe-03-2026-q8 @ FluidAudio 0.18.2"
+            LocalSpeechStack.revision(for: .cohere) == "cohere-transcribe-03-2026-q8 @ FluidAudio 0.18.7"
         )
         #expect(
-            LocalSpeechStack.revision(for: .parakeet) == "parakeet-tdt-0.6b-v3-int8 @ FluidAudio 0.18.2"
+            LocalSpeechStack.revision(for: .parakeet) == "parakeet-tdt-0.6b-v3-int8 @ FluidAudio 0.18.7"
         )
         #expect(
-            LocalSpeechStack.revision(for: .ctcAligner) == "parakeet-ctc-0.6b @ FluidAudio 0.18.2"
+            LocalSpeechStack.revision(for: .ctcAligner) == "parakeet-ctc-0.6b @ FluidAudio 0.18.7"
         )
 
         // Alignment tuning: the aligner's segments feed duplicate
