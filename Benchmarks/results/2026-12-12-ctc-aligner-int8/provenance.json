@@ -1,0 +1,59 @@
+{
+ "recordedAt": "2026-12-13T05:06:41+00:00",
+ "commit": "522bb9c87a84a7dce458ee32a1d21df416cc7861",
+ "uncommittedChanges": [
+  "?? Benchmarks/engines/align_tracks.py",
+  "?? Benchmarks/results/2026-12-12-ctc-aligner-int8/"
+ ],
+ "uncommittedDiff": "",
+ "untrackedFiles": {
+  "Benchmarks/engines/align_tracks.py": "832e0da74773809fa6e56579674f1e137d96c8ee89d695e66293295c4d0c992c",
+  "Benchmarks/results/2026-12-12-ctc-aligner-int8/README.md": "aea81967e4098d7c02c81f5fc26411fa85af6315483f8fa0d053639b01be7a06",
+  "Benchmarks/results/2026-12-12-ctc-aligner-int8/aligner-runs.json": "370eab0ea8a339cb8ebe378fc638f5cc391a0d8d59e4bb14f2988cb308bd4104",
+  "Benchmarks/results/2026-12-12-ctc-aligner-int8/aligner-timing.json": "c9d36e3bef3488a7a050edc59bed4e5a1391a5ac3cd0cdff42f997086d7eab0a",
+  "Benchmarks/results/2026-12-12-ctc-aligner-int8/aligner-words.json.gz": "dd9874b606bab18fd69afdb5a9ec94985ddb75d051dda116b37dcea98649ec54",
+  "Benchmarks/results/2026-12-12-ctc-aligner-int8/load-runs.txt": "94dda919213c9095de3295cc01466cb37af4b886cdbdc47175eff4d38160eb2f",
+  "Benchmarks/results/2026-12-12-ctc-aligner-int8/pipeline-deciding-full-rerun.json": "13c84079f715f4cded9b259ce481517bf7e24bf74b42331e05725bf69facd14f",
+  "Benchmarks/results/2026-12-12-ctc-aligner-int8/pipeline-deciding-full.json": "d796521d47dee154515d7fdde2b0b853740b6e75f4a472b6d79e925d7437a5e5",
+  "Benchmarks/results/2026-12-12-ctc-aligner-int8/pipeline-deciding-int8.json": "ac2ffa2adbee34341dd5babc4482170c067b6e9543057cb02f05696dbf19e787"
+ },
+ "codeFiles": {},
+ "machine": {
+  "chip": "Apple M5 Max",
+  "memoryGB": 48,
+  "macOS": "27.2"
+ },
+ "swiftPackages": {
+  "argmax-oss-swift": "1.1.0",
+  "fluidaudio": "0.18.7",
+  "sparkle": "2.9.6",
+  "swift-argument-parser": "1.8.2"
+ },
+ "huggingFaceModels": {},
+ "pythonPackages": {},
+ "inputs": {
+  "~/Library/Caches/pipit-bench/calls/EN2002a-laptop/remote.wav": "8b42ec2793ce88d633cee9aa8f90aa52a500a93a1a69d4fd40be29c5fdd118b4",
+  "~/Library/Caches/pipit-bench/calls/EN2002a-headphones/mic.wav": "f32f54a1fe29f89d1bef04b5147194903bcd0feaed00bd3b7276394a0474d6e1",
+  "~/Library/Caches/pipit-bench/calls/EN2002b-laptop/remote.wav": "ee9a0052a56b70f62b63754cda89fe759c40967bca4254df63828534e24b7bbe",
+  "~/Library/Caches/pipit-bench/calls/EN2002b-headphones/mic.wav": "bf8e4ba51058d019b2c99ecc16a93088cb8a9fdb4f97f954ef39ed34cd06e490",
+  "~/Library/Caches/pipit-bench/calls/EN2002d-laptop/remote.wav": "f3fe76c1266eb1278701460ab9c3c633a6de1df9de0c474528d5d68a17619632",
+  "~/Library/Caches/pipit-bench/calls/EN2002d-headphones/mic.wav": "1f7220fb43629f3ca980834d43d3070984e83034e2a02f5698bbcd9f490e9e5f",
+  "~/Library/Caches/pipit-bench/calls/IS1009a-laptop/remote.wav": "5964c1c4e45877616cf7055510d644856a6a602ca399820290054974bf4a3cee",
+  "~/Library/Caches/pipit-bench/calls/IS1009a-headphones/mic.wav": "9516a6af886ddefa11e9741539fb4a19c79120c629580790fb3d53bb1fe14e5c",
+  "~/Library/Caches/pipit-bench/synthetic/bench/calls/SYN001-laptop/remote.wav": "69c41a2ef46a5a2f76dc4766bf3df9902108840e39c731af3bd81b4291c5daa7",
+  "~/Library/Caches/pipit-bench/synthetic/bench/calls/SYN001-headphones/mic.wav": "cceb674416688f0be96bb761b972bf8123888dcfdb3b5cbcedcceb9984cf07f9",
+  "~/Library/Caches/pipit-bench/synthetic/bench/ground-truth/SYN001.mix.wav": "7f9e5f246e7e86c8100a474aad15d531019a1d894b5a172f46ccdd938839e638",
+  "~/Library/Caches/pipit-bench/aligner-int8/download/AudioEncoder.mlmodelc/weights/weight.bin": "d30cf59ad460c7fc2fb4bfc952b52f77e4fbbda1a9b913bd0fbcb0634eba09ac",
+  "~/Library/Caches/pipit-bench/aligner-int8/download/AudioEncoder_int8.mlmodelc/weights/weight.bin": "6144e9aaf94e5de3b48903fd57498b72d9edeccac7ebe96bab024bcd78c710e6",
+  "~/Library/Caches/pipit-bench/aligner-int8/download/AudioEncoder.mlmodelc/model.mil": "33b1b09c77435ccc01b62aadd5eb5b1fcf1dcb68d14be49100028ab7ce68032f",
+  "~/Library/Caches/pipit-bench/aligner-int8/download/AudioEncoder_int8.mlmodelc/model.mil": "1566b7b34d2c6ad7877b63ba9504435c9a64c31e30f419f971559396cbed94a2",
+  "~/Library/Caches/pipit-bench/aligner-int8/download/MelSpectrogram.mlmodelc/model.mil": "9d24d322991a315e3ec45ad8545f03555d82ed93c56baeb31eecf2dc0c405029",
+  "~/Library/Caches/pipit-bench/aligner-int8/download/MelSpectrogram_int8.mlmodelc/model.mil": "9d24d322991a315e3ec45ad8545f03555d82ed93c56baeb31eecf2dc0c405029",
+  "~/Library/Caches/pipit-bench/aligner-int8/download/tokenizer.json": "9f7c517c0bf644b1b690ab037bab4d4c53aecd38e047e7154d011013ab9160db"
+ },
+ "models": {
+  "pipit-ai/parakeet-ctc-0.6b-coreml": "a0095bb42dfe718795679f85fbbdd4dbdcaa5c57",
+  "canary": "canary-1b-v2-int4 @ FluidAudio 0.18.7 (FluidAudio ModelHub, main branch)",
+  "pipelineDiarizer": "fluidaudio-nemotron3-offline-0.18.7"
+ }
+}

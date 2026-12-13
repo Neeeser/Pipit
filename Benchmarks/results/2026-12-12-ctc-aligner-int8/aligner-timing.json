@@ -1,0 +1,541 @@
+[
+ {
+  "engine": "aligner-full-parakeet-text",
+  "id": "EN2002a-far-end",
+  "paired": 671,
+  "referenceWords": 991,
+  "medianOffset": 1.1500000000000057
+ },
+ {
+  "engine": "aligner-full-parakeet-text",
+  "id": "EN2002a-mic",
+  "paired": 289,
+  "referenceWords": 312,
+  "medianOffset": 0.9299999999999997
+ },
+ {
+  "engine": "aligner-full-parakeet-text",
+  "id": "EN2002b-far-end",
+  "paired": 719,
+  "referenceWords": 1013,
+  "medianOffset": 1.1899999999999977
+ },
+ {
+  "engine": "aligner-full-parakeet-text",
+  "id": "EN2002b-mic",
+  "paired": 207,
+  "referenceWords": 246,
+  "medianOffset": 1.5500000000000043
+ },
+ {
+  "engine": "aligner-full-parakeet-text",
+  "id": "EN2002d-far-end",
+  "paired": 635,
+  "referenceWords": 865,
+  "medianOffset": 1.259999999999991
+ },
+ {
+  "engine": "aligner-full-parakeet-text",
+  "id": "EN2002d-mic",
+  "paired": 495,
+  "referenceWords": 584,
+  "medianOffset": 6.090000000000003
+ },
+ {
+  "engine": "aligner-full-parakeet-text",
+  "id": "IS1009a-far-end",
+  "paired": 403,
+  "referenceWords": 524,
+  "medianOffset": 16.419999999999987
+ },
+ {
+  "engine": "aligner-full-parakeet-text",
+  "id": "IS1009a-mic",
+  "paired": 647,
+  "referenceWords": 699,
+  "medianOffset": 1.1800000000000068
+ },
+ {
+  "engine": "aligner-full-parakeet-text",
+  "id": "SYN001-far-end",
+  "paired": 2371,
+  "referenceWords": 2758,
+  "medianOffset": 0.9329999999999927
+ },
+ {
+  "engine": "aligner-full-parakeet-text",
+  "id": "SYN001-mic",
+  "paired": 856,
+  "referenceWords": 928,
+  "medianOffset": 1.341499999999959
+ },
+ {
+  "engine": "aligner-full-parakeet-text",
+  "id": "SYN001-room",
+  "paired": 3178,
+  "referenceWords": 3686,
+  "medianOffset": 0.7332500000000408
+ },
+ {
+  "engine": "aligner-full-reference-13s",
+  "id": "EN2002a-far-end",
+  "paired": 990,
+  "referenceWords": 991,
+  "medianOffset": 0.38999999999998636
+ },
+ {
+  "engine": "aligner-full-reference-13s",
+  "id": "EN2002a-mic",
+  "paired": 312,
+  "referenceWords": 312,
+  "medianOffset": 0.2774999999999821
+ },
+ {
+  "engine": "aligner-full-reference-13s",
+  "id": "EN2002b-far-end",
+  "paired": 1013,
+  "referenceWords": 1013,
+  "medianOffset": 0.4299999999999926
+ },
+ {
+  "engine": "aligner-full-reference-13s",
+  "id": "EN2002b-mic",
+  "paired": 246,
+  "referenceWords": 246,
+  "medianOffset": 0.4399999999999977
+ },
+ {
+  "engine": "aligner-full-reference-13s",
+  "id": "EN2002d-far-end",
+  "paired": 864,
+  "referenceWords": 865,
+  "medianOffset": 0.4800000000000182
+ },
+ {
+  "engine": "aligner-full-reference-13s",
+  "id": "EN2002d-mic",
+  "paired": 584,
+  "referenceWords": 584,
+  "medianOffset": 0.38999999999998636
+ },
+ {
+  "engine": "aligner-full-reference-13s",
+  "id": "IS1009a-far-end",
+  "paired": 523,
+  "referenceWords": 524,
+  "medianOffset": 0.3999999999999986
+ },
+ {
+  "engine": "aligner-full-reference-13s",
+  "id": "IS1009a-mic",
+  "paired": 699,
+  "referenceWords": 699,
+  "medianOffset": 0.28000000000002956
+ },
+ {
+  "engine": "aligner-full-reference-13s",
+  "id": "SYN001-far-end",
+  "paired": 2758,
+  "referenceWords": 2758,
+  "medianOffset": 0.4165000000000134
+ },
+ {
+  "engine": "aligner-full-reference-13s",
+  "id": "SYN001-mic",
+  "paired": 928,
+  "referenceWords": 928,
+  "medianOffset": 0.37450000000002426
+ },
+ {
+  "engine": "aligner-full-reference-13s",
+  "id": "SYN001-room",
+  "paired": 3684,
+  "referenceWords": 3686,
+  "medianOffset": 0.39125000000004206
+ },
+ {
+  "engine": "aligner-full-reference",
+  "id": "EN2002a-far-end",
+  "paired": 991,
+  "referenceWords": 991,
+  "medianOffset": 2.1500000000000057
+ },
+ {
+  "engine": "aligner-full-reference",
+  "id": "EN2002a-mic",
+  "paired": 312,
+  "referenceWords": 312,
+  "medianOffset": 0.6099999999999728
+ },
+ {
+  "engine": "aligner-full-reference",
+  "id": "EN2002b-far-end",
+  "paired": 1013,
+  "referenceWords": 1013,
+  "medianOffset": 2.730000000000018
+ },
+ {
+  "engine": "aligner-full-reference",
+  "id": "EN2002b-mic",
+  "paired": 246,
+  "referenceWords": 246,
+  "medianOffset": 1.0099999999999945
+ },
+ {
+  "engine": "aligner-full-reference",
+  "id": "EN2002d-far-end",
+  "paired": 865,
+  "referenceWords": 865,
+  "medianOffset": 11.180000000000007
+ },
+ {
+  "engine": "aligner-full-reference",
+  "id": "EN2002d-mic",
+  "paired": 584,
+  "referenceWords": 584,
+  "medianOffset": 1.1449999999999925
+ },
+ {
+  "engine": "aligner-full-reference",
+  "id": "IS1009a-far-end",
+  "paired": 524,
+  "referenceWords": 524,
+  "medianOffset": 14.89
+ },
+ {
+  "engine": "aligner-full-reference",
+  "id": "IS1009a-mic",
+  "paired": 699,
+  "referenceWords": 699,
+  "medianOffset": 0.6499999999999773
+ },
+ {
+  "engine": "aligner-full-reference",
+  "id": "SYN001-far-end",
+  "paired": 2758,
+  "referenceWords": 2758,
+  "medianOffset": 0.7564999999999742
+ },
+ {
+  "engine": "aligner-full-reference",
+  "id": "SYN001-mic",
+  "paired": 928,
+  "referenceWords": 928,
+  "medianOffset": 1.0540000000000154
+ },
+ {
+  "engine": "aligner-full-reference",
+  "id": "SYN001-room",
+  "paired": 3686,
+  "referenceWords": 3686,
+  "medianOffset": 0.7515000000000001
+ },
+ {
+  "engine": "aligner-int8-parakeet-text",
+  "id": "EN2002a-far-end",
+  "paired": 671,
+  "referenceWords": 991,
+  "medianOffset": 1.1500000000000057
+ },
+ {
+  "engine": "aligner-int8-parakeet-text",
+  "id": "EN2002a-mic",
+  "paired": 289,
+  "referenceWords": 312,
+  "medianOffset": 1.2500000000000568
+ },
+ {
+  "engine": "aligner-int8-parakeet-text",
+  "id": "EN2002b-far-end",
+  "paired": 719,
+  "referenceWords": 1013,
+  "medianOffset": 1.1499999999999773
+ },
+ {
+  "engine": "aligner-int8-parakeet-text",
+  "id": "EN2002b-mic",
+  "paired": 207,
+  "referenceWords": 246,
+  "medianOffset": 1.5500000000000043
+ },
+ {
+  "engine": "aligner-int8-parakeet-text",
+  "id": "EN2002d-far-end",
+  "paired": 635,
+  "referenceWords": 865,
+  "medianOffset": 0.9800000000000182
+ },
+ {
+  "engine": "aligner-int8-parakeet-text",
+  "id": "EN2002d-mic",
+  "paired": 495,
+  "referenceWords": 584,
+  "medianOffset": 6.079999999999984
+ },
+ {
+  "engine": "aligner-int8-parakeet-text",
+  "id": "IS1009a-far-end",
+  "paired": 403,
+  "referenceWords": 524,
+  "medianOffset": 16.47
+ },
+ {
+  "engine": "aligner-int8-parakeet-text",
+  "id": "IS1009a-mic",
+  "paired": 647,
+  "referenceWords": 699,
+  "medianOffset": 1.1800000000000068
+ },
+ {
+  "engine": "aligner-int8-parakeet-text",
+  "id": "SYN001-far-end",
+  "paired": 2371,
+  "referenceWords": 2758,
+  "medianOffset": 0.9460000000000264
+ },
+ {
+  "engine": "aligner-int8-parakeet-text",
+  "id": "SYN001-mic",
+  "paired": 856,
+  "referenceWords": 928,
+  "medianOffset": 1.3680000000001087
+ },
+ {
+  "engine": "aligner-int8-parakeet-text",
+  "id": "SYN001-room",
+  "paired": 3178,
+  "referenceWords": 3686,
+  "medianOffset": 0.7542500000000061
+ },
+ {
+  "engine": "aligner-int8-reference-13s",
+  "id": "EN2002a-far-end",
+  "paired": 990,
+  "referenceWords": 991,
+  "medianOffset": 0.37999999999999545
+ },
+ {
+  "engine": "aligner-int8-reference-13s",
+  "id": "EN2002a-mic",
+  "paired": 312,
+  "referenceWords": 312,
+  "medianOffset": 0.27000000000001023
+ },
+ {
+  "engine": "aligner-int8-reference-13s",
+  "id": "EN2002b-far-end",
+  "paired": 1013,
+  "referenceWords": 1013,
+  "medianOffset": 0.4399999999999977
+ },
+ {
+  "engine": "aligner-int8-reference-13s",
+  "id": "EN2002b-mic",
+  "paired": 246,
+  "referenceWords": 246,
+  "medianOffset": 0.4499999999999993
+ },
+ {
+  "engine": "aligner-int8-reference-13s",
+  "id": "EN2002d-far-end",
+  "paired": 864,
+  "referenceWords": 865,
+  "medianOffset": 0.4800000000000182
+ },
+ {
+  "engine": "aligner-int8-reference-13s",
+  "id": "EN2002d-mic",
+  "paired": 584,
+  "referenceWords": 584,
+  "medianOffset": 0.3400000000000176
+ },
+ {
+  "engine": "aligner-int8-reference-13s",
+  "id": "IS1009a-far-end",
+  "paired": 523,
+  "referenceWords": 524,
+  "medianOffset": 0.39000000000000057
+ },
+ {
+  "engine": "aligner-int8-reference-13s",
+  "id": "IS1009a-mic",
+  "paired": 699,
+  "referenceWords": 699,
+  "medianOffset": 0.28000000000002956
+ },
+ {
+  "engine": "aligner-int8-reference-13s",
+  "id": "SYN001-far-end",
+  "paired": 2758,
+  "referenceWords": 2758,
+  "medianOffset": 0.42550000000002797
+ },
+ {
+  "engine": "aligner-int8-reference-13s",
+  "id": "SYN001-mic",
+  "paired": 928,
+  "referenceWords": 928,
+  "medianOffset": 0.37450000000002426
+ },
+ {
+  "engine": "aligner-int8-reference-13s",
+  "id": "SYN001-room",
+  "paired": 3684,
+  "referenceWords": 3686,
+  "medianOffset": 0.3849999999999909
+ },
+ {
+  "engine": "aligner-int8-reference",
+  "id": "EN2002a-far-end",
+  "paired": 991,
+  "referenceWords": 991,
+  "medianOffset": 1.759999999999991
+ },
+ {
+  "engine": "aligner-int8-reference",
+  "id": "EN2002a-mic",
+  "paired": 312,
+  "referenceWords": 312,
+  "medianOffset": 0.6250000000000009
+ },
+ {
+  "engine": "aligner-int8-reference",
+  "id": "EN2002b-far-end",
+  "paired": 1013,
+  "referenceWords": 1013,
+  "medianOffset": 2.7199999999999704
+ },
+ {
+  "engine": "aligner-int8-reference",
+  "id": "EN2002b-mic",
+  "paired": 246,
+  "referenceWords": 246,
+  "medianOffset": 1.0099999999999945
+ },
+ {
+  "engine": "aligner-int8-reference",
+  "id": "EN2002d-far-end",
+  "paired": 865,
+  "referenceWords": 865,
+  "medianOffset": 11.180000000000007
+ },
+ {
+  "engine": "aligner-int8-reference",
+  "id": "EN2002d-mic",
+  "paired": 584,
+  "referenceWords": 584,
+  "medianOffset": 1.125
+ },
+ {
+  "engine": "aligner-int8-reference",
+  "id": "IS1009a-far-end",
+  "paired": 524,
+  "referenceWords": 524,
+  "medianOffset": 14.985000000000014
+ },
+ {
+  "engine": "aligner-int8-reference",
+  "id": "IS1009a-mic",
+  "paired": 699,
+  "referenceWords": 699,
+  "medianOffset": 0.6499999999999773
+ },
+ {
+  "engine": "aligner-int8-reference",
+  "id": "SYN001-far-end",
+  "paired": 2758,
+  "referenceWords": 2758,
+  "medianOffset": 0.7564999999999742
+ },
+ {
+  "engine": "aligner-int8-reference",
+  "id": "SYN001-mic",
+  "paired": 928,
+  "referenceWords": 928,
+  "medianOffset": 1.060499999999962
+ },
+ {
+  "engine": "aligner-int8-reference",
+  "id": "SYN001-room",
+  "paired": 3686,
+  "referenceWords": 3686,
+  "medianOffset": 0.7207500000000095
+ },
+ {
+  "engine": "pipit-parakeet",
+  "id": "EN2002a-far-end",
+  "paired": 671,
+  "referenceWords": 991,
+  "medianOffset": 0.0800000000000125
+ },
+ {
+  "engine": "pipit-parakeet",
+  "id": "EN2002a-mic",
+  "paired": 289,
+  "referenceWords": 312,
+  "medianOffset": 0.09000000000000341
+ },
+ {
+  "engine": "pipit-parakeet",
+  "id": "EN2002b-far-end",
+  "paired": 719,
+  "referenceWords": 1013,
+  "medianOffset": 0.07999999999998408
+ },
+ {
+  "engine": "pipit-parakeet",
+  "id": "EN2002b-mic",
+  "paired": 207,
+  "referenceWords": 246,
+  "medianOffset": 0.08999999999997499
+ },
+ {
+  "engine": "pipit-parakeet",
+  "id": "EN2002d-far-end",
+  "paired": 635,
+  "referenceWords": 865,
+  "medianOffset": 0.09000000000000341
+ },
+ {
+  "engine": "pipit-parakeet",
+  "id": "EN2002d-mic",
+  "paired": 495,
+  "referenceWords": 584,
+  "medianOffset": 0.0799999999999983
+ },
+ {
+  "engine": "pipit-parakeet",
+  "id": "IS1009a-far-end",
+  "paired": 403,
+  "referenceWords": 524,
+  "medianOffset": 0.0799999999999983
+ },
+ {
+  "engine": "pipit-parakeet",
+  "id": "IS1009a-mic",
+  "paired": 647,
+  "referenceWords": 699,
+  "medianOffset": 0.06999999999999318
+ },
+ {
+  "engine": "pipit-parakeet",
+  "id": "SYN001-far-end",
+  "paired": 2371,
+  "referenceWords": 2758,
+  "medianOffset": 0.29099999999994
+ },
+ {
+  "engine": "pipit-parakeet",
+  "id": "SYN001-mic",
+  "paired": 856,
+  "referenceWords": 928,
+  "medianOffset": 0.3009999999999309
+ },
+ {
+  "engine": "pipit-parakeet",
+  "id": "SYN001-room",
+  "paired": 3178,
+  "referenceWords": 3686,
+  "medianOffset": 0.3360000000000056
+ }
+]
