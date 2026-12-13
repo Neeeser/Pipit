@@ -140,9 +140,9 @@ struct Arguments {
     }
 
     /// Resolves `--engine` for the commands that run one local engine. False
-    /// when the name is no engine: a misspelling is refused rather than
-    /// dropped or defaulted, since it would run another engine and be written
-    /// down as the one asked for.
+    /// when the name is no engine, or `live` and `live-session` are given none:
+    /// a misspelling is refused rather than dropped or defaulted, since it
+    /// would run another engine and be written down as the one asked for.
     private mutating func readEngine(command: String, named: String?) -> Bool {
         switch command {
         case "reprocess":
@@ -150,7 +150,9 @@ struct Arguments {
             guard let model = LocalTranscriptionModel(rawValue: named) else { return false }
             reprocessEngine = model
         case "live", "live-session":
-            guard let resolved = Self.localEngine(engine) else { return false }
+            // Required: the default engine is not one anybody chose, and a run
+            // would be written down as measuring it.
+            guard let named, let resolved = Self.localEngine(named) else { return false }
             (liveSessionEngine, liveSessionWording) = resolved
         default:
             break

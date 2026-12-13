@@ -63,6 +63,17 @@ struct EvalReprocessEngineTests {
         }
     }
 
+    @Test("live and live-session refuse a run that names no engine")
+    func liveCommandsRefuseAMissingEngine() {
+        for command in ["live", "live-session"] {
+            #expect(
+                Arguments([command, "--meeting", "/tmp/meeting"]) == nil,
+                "\(command) must not pick an engine nobody asked for")
+        }
+        // Commands that read an engine from elsewhere keep working without the flag.
+        #expect(Arguments(["reprocess", "--meeting", "/tmp/meeting"]) != nil)
+    }
+
     @Test("live and live-session refuse an engine name they do not know")
     func liveCommandsRefuseAnUnknownEngine() {
         for command in ["live", "live-session"] {
