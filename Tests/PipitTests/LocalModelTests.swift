@@ -2,9 +2,10 @@ import AVFoundation
 import Foundation
 import PipitAudio
 import PipitCore
-import PipitLocalAI
 import PipitSpeakers
 import Testing
+
+@testable import PipitLocalAI
 
 private func localModelsEnabled() -> Bool {
     ProcessInfo.processInfo.environment["PIPIT_LOCAL_MODELS"] == "1"
@@ -279,6 +280,38 @@ struct LocalModelTests {
             survived.count >= 2,
             "expected the fixture's terms to survive, got: \(output.text.prefix(120))"
         )
+    }
+
+    /// Core ML hands back prediction outputs as autoreleased objects. Without
+    /// a pool around each prediction they stayed alive until the transcription
+    /// returned, so memory grew with every window: a saved recording grew by
+    /// about 50 MB a minute, and the live transcript, which calls the engine
+    /// every few seconds, kept growing for the whole meeting.
+    @Test("Cohere Transcribe 2 Nano keeps a flat footprint over repeated transcriptions")
+    func cohere2NanoKeepsAFlatFootprintOverRepeatedTranscriptions() throws {
+        let (support, audio) = try Self.requireModels()
+        let directory = LocalModelLocations(applicationSupport: support).cohere2NanoDirectory
+        try #require(
+            CohereTranscribe2Engine.filesPresent(in: directory),
+            "install Cohere Transcribe 2 Nano from Pipit's settings first")
+        let engine = try CohereTranscribe2Engine(directory: directory)
+        let samples = try MonoAudioDecoder.loadMono16k(audio)
+        for _ in 0..<3 { _ = try engine.transcribe(samples, mode: .verbatim) }
+        let before = Self.physicalFootprint()
+        for _ in 0..<15 { _ = try engine.transcribe(samples, mode: .verbatim) }
+        let growth = Self.physicalFootprint() - before
+        #expect(growth < 100_000_000, "footprint grew \(growth / 1_000_000) MB over 15 transcriptions")
+    }
+
+    private static func physicalFootprint() -> Int64 {
+        var info = task_vm_info_data_t()
+        var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<natural_t>.size)
+        let status = withUnsafeMutablePointer(to: &info) {
+            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
+                task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count)
+            }
+        }
+        return status == KERN_SUCCESS ? Int64(info.phys_footprint) : 0
     }
 
     @Test("the archive bitrate preserves the voices the identity models read")
