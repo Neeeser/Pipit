@@ -45,7 +45,7 @@ enum ReprocessCommand {
 
     static func run(
         meeting: URL, applicationSupport: URL, backups: URL, recognize: Bool,
-        attribution: SensorAttributionMode = .current
+        attribution: SensorAttributionMode = .current, engine: LocalTranscriptionModel? = nil
     ) async -> Int32 {
         let store = MeetingStore(layout: MeetingLayout(root: meeting))
         let original: MeetingMetadata
@@ -90,6 +90,8 @@ enum ReprocessCommand {
             generateSummary: false, suggestSpeakers: false
         )
         configuration.processing.transcription = .local
+        if let engine { configuration.processing.localTranscriptionModel = engine }
+        note("engine         \(configuration.processing.localTranscriptionModel.rawValue)")
         configuration.processing.diarization = .local
         configuration.processing.speakers = SpeakerRecognitionSettings(
             recognizeKnownVoices: recognize, rememberRecurringVoices: false,

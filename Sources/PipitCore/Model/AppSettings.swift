@@ -380,13 +380,15 @@ public struct ProcessingSettings: Codable, Sendable, Equatable {
         diarization =
             try container.decodeIfPresent(ProcessingBackendChoice.self, forKey: .diarization)
             ?? defaults.diarization
-        // The key's absence means the file predates the model choice, which is
-        // an install with Whisper on disk. The fresh default is Apple on
-        // macOS 26+ and Parakeet before it, but no stored value is migrated:
-        // a download must follow a person picking a model, not an upgrade.
-        localTranscriptionModel =
+        // The key's absence means the file predates the model choice, when
+        // Whisper was the only engine. A stored engine is otherwise kept, so
+        // an upgrade does not change the transcript or the models on disk,
+        // unless the application retired it and can no longer run it.
+        let storedModel =
             try container.decodeIfPresent(LocalTranscriptionModel.self, forKey: .localTranscriptionModel)
             ?? .whisper
+        localTranscriptionModel =
+            LocalTranscriptionModel.retired.contains(storedModel) ? .preferred : storedModel
         // An unknown value, from a later build, falls back to the default
         // rather than failing the whole settings file.
         localTranscriptWording =

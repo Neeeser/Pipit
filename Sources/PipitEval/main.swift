@@ -16,7 +16,7 @@ import PipitSpeakers
 //   pipit-eval voices
 //   pipit-eval gate      --meeting DIR
 //   pipit-eval echo      --meeting DIR [--json OUT] [--offset SECONDS] [--full-id]
-//   pipit-eval reprocess --meeting DIR [--recognize] [--support DIR] [--backups DIR]
+//   pipit-eval reprocess --meeting DIR [--recognize] [--support DIR] [--backups DIR] [--engine ENGINE]
 //                        [--attribution current|diarizer-names|sensor-first|strict-names]
 //   pipit-eval bench     [--suite ami-core|calls] [--engine parakeet ...] [--diarizer local]
 //   pipit-eval summaries --model ollama:qwen3.5:4b [--model openai:gpt-6-luna ...]
@@ -52,6 +52,10 @@ struct Arguments {
     var attribution = SensorAttributionMode.current
     /// `reprocess` only: where the derived files go before they are removed.
     var backups: URL?
+    /// `reprocess` only: the local engine to run in place of the one the
+    /// support folder's settings name. Settings never decode to a retired
+    /// engine, so this is how a reprocess runs one.
+    var reprocessEngine: LocalTranscriptionModel?
     var applicationSupport: URL
     var bench: BenchCommand.Options
     var summaries = SummaryEvalCommand.Options()
@@ -211,6 +215,12 @@ struct Arguments {
         showText = switchedOn.contains("--show-text")
         cleanedMic = switchedOn.contains("--cleaned-mic")
         embedVectors = switchedOn.contains("--embed")
+        if command == "reprocess", let named = engines.last {
+            // Refused rather than dropped: a misspelled engine would run the
+            // settings' engine and be written down as the one asked for.
+            guard let model = LocalTranscriptionModel(rawValue: named) else { return nil }
+            reprocessEngine = model
+        }
         Self.refuseMisplacedEmbed(embedVectors, command: command, diarizer: benchOptions.diarizer)
         // `bench` takes engines repeatably; the single-engine commands read the
         // last one, which is what `--engine` meant before.
@@ -265,6 +275,7 @@ func usage() -> Never {
                                  # reads that folder's settings and voice memory and
                                  # writes to them, so point it at a copy
           pipit-eval reprocess --meeting MEETING_FOLDER [--recognize] [--backups DIR]
+                                 [--engine parakeet|cohere-2|whisper|...]
                                  [--attribution current|diarizer-names|sensor-first|strict-names]
                                  [--support DIR]   # a copy of the meeting keeps its
                                  # identifier, so point this away from the app's own
@@ -584,7 +595,8 @@ case "reprocess":
         backups: arguments.backups
             ?? arguments.applicationSupport
             .appendingPathComponent("Backups", isDirectory: true),
-        recognize: arguments.recognize, attribution: arguments.attribution
+        recognize: arguments.recognize, attribution: arguments.attribution,
+        engine: arguments.reprocessEngine
     )
     if code != 0 { exit(code) }
 

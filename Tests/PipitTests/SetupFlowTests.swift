@@ -388,10 +388,12 @@ struct SetupFlowTests {
                 "and the fresh-install default is offered first"
             )
             // A stored choice that left the offered list keeps its
-            // row: hiding it would show a picker with nothing
-            // selected, one click from a download nobody asked for.
+            // row unless it is retired: hiding it would show a picker
+            // with nothing selected, one click from a download nobody
+            // asked for. Canary stands in for such a choice; only a
+            // settings file edited by hand can select it today.
             #expect(
-                LocalTranscriptionModel.pickerRows(selected: .cohere).last == LocalTranscriptionModel.cohere,
+                LocalTranscriptionModel.pickerRows(selected: .canary).last == LocalTranscriptionModel.canary,
                 "an unoffered selection still has its row"
             )
             #expect(
@@ -407,8 +409,8 @@ struct SetupFlowTests {
         }
     }
 
-    @Test("choosing Cohere in setup downloads Cohere and keeps the choice")
-    func choosingCohereInSetupDownloadsCohereAndKeepsTheChoice() async throws {
+    @Test("choosing an engine in setup downloads it and keeps the choice")
+    func choosingAnEngineInSetupDownloadsItAndKeepsTheChoice() async throws {
         // Picking a model is the consent for its download. The wizard
         // wrote the setting and started the install as two unordered
         // tasks, so the install could fetch the engine the user had
@@ -418,18 +420,18 @@ struct SetupFlowTests {
 
         let requested = RequestedUnits()
         let model = await MainActor.run { makeSetupModel(root: root, requested: requested) }
-        await model.chooseLocalModel(.cohere)
+        await model.chooseLocalModel(.canary)
 
         #expect(
-            await requested.all == [[.cohere, .ctcAligner, .diarizer, .nemotronDiarizer, .voiceActivity]],
+            await requested.all == [[.canary, .ctcAligner, .diarizer, .nemotronDiarizer, .voiceActivity]],
             "the download is for the chosen engine, with the aligner it needs and the speaker models"
         )
         await MainActor.run {
-            #expect(model.localModel == .cohere, "and the step shows what was picked")
+            #expect(model.localModel == .canary, "and the step shows what was picked")
             model.finish()
         }
         #expect(
-            SettingsStore(directory: root).load().processing.localTranscriptionModel == .cohere,
+            SettingsStore(directory: root).load().processing.localTranscriptionModel == .canary,
             "finishing setup leaves the engine the user saw selected"
         )
     }

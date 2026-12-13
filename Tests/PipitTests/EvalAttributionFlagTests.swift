@@ -32,3 +32,22 @@ struct EvalAttributionFlagTests {
             ReprocessCommand.refusal(attribution: .sensorFirst, archive: copy, appArchive: app) == nil)
     }
 }
+
+/// `pipit-eval reprocess` reads its engine from the support folder's settings,
+/// which no longer decode to a retired engine, so `--engine` names one directly.
+@Suite("Eval reprocess engine")
+struct EvalReprocessEngineTests {
+    @Test("reprocess takes any local engine, retired ones included")
+    func reprocessTakesAnyLocalEngine() {
+        for engine in ["whisper", "cohere", "parakeet"] {
+            let arguments = Arguments(["reprocess", "--meeting", "/tmp/meeting", "--engine", engine])
+            #expect(arguments?.reprocessEngine?.rawValue == engine)
+        }
+        #expect(Arguments(["reprocess", "--meeting", "/tmp/meeting"])?.reprocessEngine == nil)
+    }
+
+    @Test("reprocess refuses an engine name it does not know")
+    func reprocessRefusesAnUnknownEngine() {
+        #expect(Arguments(["reprocess", "--meeting", "/tmp/meeting", "--engine", "parkeet"]) == nil)
+    }
+}
