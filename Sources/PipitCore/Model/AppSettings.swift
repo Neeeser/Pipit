@@ -10,7 +10,9 @@ public struct AIModelSettings: Codable, Sendable, Equatable {
     public var diarization: String
     /// Names and jargon the transcription should expect, comma or newline
     /// separated. Sent as keyword hints to models that take them, and only to
-    /// them. Empty means nothing extra is sent anywhere.
+    /// them. Empty means nothing extra is sent anywhere. Only the text-only
+    /// `gpt-transcribe` takes them, which the app no longer runs, so Settings
+    /// has no field for them and the app sends none.
     public var vocabularyHints: String
     /// Who writes speaker suggestions, titles, summaries and notes.
     public var metadataProvider: LanguageModelProvider
@@ -82,7 +84,8 @@ public struct AIModelSettings: Codable, Sendable, Equatable {
     /// times and runs for anyone who types it under Custom. gpt-transcribe
     /// left the list too: it returned empty output on the five hardest bench
     /// meetings, and its text-only output made a 2 GB local aligner part of
-    /// the app. A stored choice of it decodes as the default.
+    /// the app. A stored choice of it decodes as the default, including one
+    /// typed under Custom, since a settings file cannot tell the two apart.
     public static let transcriptionChoices = ["gpt-4o-transcribe-diarize"]
 
     /// The cloud transcription model the app no longer runs.
@@ -93,7 +96,8 @@ public struct AIModelSettings: Codable, Sendable, Equatable {
     /// What timing structure each cloud transcription model returns.
     ///
     /// `whisper-1` is the only OpenAI model with word timings; the diarize
-    /// model returns speaker segments; `gpt-transcribe` returns text alone. An
+    /// model returns speaker segments; `gpt-transcribe`, which only
+    /// `pipit-eval` runs now, returns text alone. An
     /// unknown identifier is requested as `verbose_json`, which yields
     /// segments when the model honours it at all.
     public static func transcriptionTiming(for model: String) -> TranscriptTiming {
