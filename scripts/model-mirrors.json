@@ -1,0 +1,47 @@
+{
+  "models": [
+    {
+      "upstream": "FluidInference/parakeet-tdt-0.6b-v3-coreml",
+      "upstreamCommit": "7dd20fe6b1797d35f5e3307e8b1732d9a178edfe",
+      "copy": "pipit-ai/parakeet-tdt-0.6b-v3-coreml",
+      "copyCommit": "bc6893c30c016d63717f601c19a9536bbaf67597"
+    },
+    {
+      "upstream": "FluidInference/parakeet-ctc-0.6b-coreml",
+      "upstreamCommit": "c5e129ca09f50759e3025eca7609f68485fa09a7",
+      "copy": "pipit-ai/parakeet-ctc-0.6b-coreml",
+      "copyCommit": "a0095bb42dfe718795679f85fbbdd4dbdcaa5c57"
+    },
+    {
+      "upstream": "FluidInference/nemotron-3-diarization-coreml",
+      "upstreamCommit": "25a90f97f254428d4b30374b76af9c74fdee8327",
+      "copy": "pipit-ai/nemotron-3-diarization-coreml",
+      "copyCommit": "1bd3a848eaa0df10a889e18c59a6848ce08c1e68"
+    },
+    {
+      "upstream": "FluidInference/silero-vad-coreml",
+      "upstreamCommit": "b419383c55c110e2c9271fa6ee0ea83d03c70d96",
+      "copy": "pipit-ai/silero-vad-coreml",
+      "copyCommit": "84bcea8eecb1db13054151afa8106d328885d5d4"
+    },
+    {
+      "upstream": "FluidInference/speaker-diarization-coreml",
+      "upstreamCommit": "7eab74f3463c736418d0eb10296261ae581146c9",
+      "copy": "pipit-ai/speaker-diarization-coreml",
+      "copyCommit": "41f119c928383c0ee057151f28374bef6eec6b3f",
+      "note": "A standby copy. FluidAudio pins this repository to upstream commit df2625ac, whose model files match this commit's, so Pipit still downloads from upstream."
+    },
+    {
+      "upstream": "FluidVoice-Labs/cohere-transcribe-2.0-nano-coreml-8bit",
+      "upstreamCommit": "50e66994fb31ee6d32d3945ccde0690ecbdcb14f",
+      "copy": "pipit-ai/cohere-transcribe-2.0-nano-coreml-8bit",
+      "copyCommit": "4a91eb814153320b5b35fc364cf41a549afcfafb"
+    },
+    {
+      "upstream": "FluidVoice-Labs/cohere-transcribe-2.0-coreml-8bit",
+      "upstreamCommit": "59bc2dd5f886afe08c6554777625effbc7124f9e",
+      "copy": "pipit-ai/cohere-transcribe-2.0-coreml-8bit",
+      "copyCommit": "a835adff290e041fcd41d5841a80f88c75d77e6c"
+    }
+  ]
+}

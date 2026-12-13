@@ -94,6 +94,7 @@ public actor LocalModelManager {
         nemotron: any Nemotron3ModelSource = FluidAudioNemotron3Source(),
         onStateChange: @escaping @Sendable (LocalModelState) -> Void = { _ in }
     ) {
+        _ = Self.useModelMirrors
         self.useTracker = useTracker
         self.nemotron = nemotron
         let locations = LocalModelLocations(applicationSupport: applicationSupport)
@@ -108,6 +109,13 @@ public actor LocalModelManager {
         )
         useTracker.setRelease { [weak self] in await self?.releaseLoadedModels() }
     }
+
+    /// Points FluidAudio at Pipit's copies of its default models. A static
+    /// `let` runs once, before any manager can start a download, and every
+    /// download goes through a manager.
+    private static let useModelMirrors: Void = {
+        ModelRegistry.repoOverrides.merge(LocalSpeechStack.modelMirrors) { _, copy in copy }
+    }()
 
     /// Takes a claim on the loaded models for as long as the caller holds it.
     /// Every job that uses them holds one, so they are never released under

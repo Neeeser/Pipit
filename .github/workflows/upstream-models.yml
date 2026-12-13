@@ -1,0 +1,38 @@
+name: Upstream models
+
+# Pipit pins its speech models (scripts/model-mirrors.json) and packages
+# (Package.swift) to the revisions its benchmarks measured. This finds newer
+# upstream revisions and keeps one open issue listing them, so each can be
+# evaluated before it is adopted. Nothing here changes a pin.
+on:
+  schedule:
+    - cron: "17 14 * * 1"
+  workflow_dispatch:
+
+jobs:
+  check:
+    name: Check upstream revisions
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Compare pins with upstream
+        id: check
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 -I scripts/check-upstream-models.py --report upstream-report.md
+      - name: Open or update the issue
+        if: steps.check.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TITLE: Upstream speech models or packages have new revisions
+        run: |
+          number=$(gh issue list --state open --search "in:title \"$TITLE\"" --json number,title \
+            --jq "map(select(.title == env.TITLE)) | .[0].number // empty")
+          if [ -n "$number" ]; then
+            gh issue edit "$number" --body-file upstream-report.md
+          else
+            gh issue create --title "$TITLE" --body-file upstream-report.md
+          fi

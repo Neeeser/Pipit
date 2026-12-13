@@ -83,18 +83,17 @@ public enum LocalSpeechStack {
     /// calls, and put about 97% of call words under the right person against
     /// Parakeet's 88% (`Benchmarks/results/2026-12-07-cohere-transcribe-2-native`).
     ///
-    /// Pipit downloads them from copies of FluidVoice's repositories
-    /// (`FluidVoice-Labs/cohere-transcribe-2.0-nano-coreml-8bit` at
-    /// `50e66994`, `FluidVoice-Labs/cohere-transcribe-2.0-coreml-8bit` at
-    /// `59bc2dd5`), byte for byte but the model card, so the files it was
-    /// measured with stay fixed. The revisions are pinned: the files at
-    /// another revision are a different measurement.
-    public static let cohere2NanoRepository = "neeeeser/cohere-transcribe-2.0-nano-coreml-8bit"
+    /// Pipit downloads them from its copies of FluidVoice's repositories,
+    /// byte for byte but the model card, so the files it was measured with
+    /// stay fixed. `scripts/model-mirrors.json` records the upstream commit
+    /// each copy came from. The revisions are pinned: the files at another
+    /// revision are a different measurement.
+    public static let cohere2NanoRepository = "pipit-ai/cohere-transcribe-2.0-nano-coreml-8bit"
     public static let cohere2NanoRevision = "4a91eb814153320b5b35fc364cf41a549afcfafb"
     public static let cohere2NanoBackendIdentifier = "fluidvoice-cohere-transcribe-2-nano-coreml-8bit"
     /// 532,462,618 bytes on the model hub.
     public static let approximateCohere2NanoBytes: Int64 = 508 * 1_024 * 1_024
-    public static let cohere2Repository = "neeeeser/cohere-transcribe-2.0-coreml-8bit"
+    public static let cohere2Repository = "pipit-ai/cohere-transcribe-2.0-coreml-8bit"
     public static let cohere2Revision = "a835adff290e041fcd41d5841a80f88c75d77e6c"
     public static let cohere2BackendIdentifier = "fluidvoice-cohere-transcribe-2-coreml-8bit"
     /// 2,279,677,827 bytes on the model hub.
@@ -128,6 +127,29 @@ public enum LocalSpeechStack {
     public static let voiceActivityIdentifier = "silero-vad-unified-256ms-v6.2.1"
     /// Rounded up from the 1.1 MB the install leaves on disk.
     public static let approximateVoiceActivityBytes: Int64 = 2 * 1_024 * 1_024
+
+    /// Pipit's copies of the FluidAudio repositories it installs by default,
+    /// keyed by the upstream repository FluidAudio names.
+    ///
+    /// FluidAudio fetches these at `main` whatever its own version, so the
+    /// upstream owner could change the files a released Pipit installs. The
+    /// copies hold the upstream files byte for byte and change only when
+    /// Pipit changes them; `scripts/model-mirrors.json` records the upstream
+    /// commit each one came from, and a weekly workflow reports upstream
+    /// changes for evaluation. Downloads still ask for `main`, because
+    /// FluidAudio tags an install with the revision it asked for and loads
+    /// offline only from a folder whose tag matches: asking for a copy's
+    /// commit would make every existing install read as missing.
+    ///
+    /// The offline diarizer has a copy too but is not listed here: FluidAudio
+    /// pins it to an upstream commit the copy does not carry, so pointing it
+    /// at the copy would break the same tag check.
+    public static let modelMirrors: [String: String] = [
+        "FluidInference/parakeet-tdt-0.6b-v3-coreml": "pipit-ai/parakeet-tdt-0.6b-v3-coreml",
+        "FluidInference/parakeet-ctc-0.6b-coreml": "pipit-ai/parakeet-ctc-0.6b-coreml",
+        "FluidInference/nemotron-3-diarization-coreml": "pipit-ai/nemotron-3-diarization-coreml",
+        "FluidInference/silero-vad-coreml": "pipit-ai/silero-vad-coreml",
+    ]
 
     /// What each unit's files came from, written into its receipt so a
     /// dependency or variant bump reads as a stale install rather than as
