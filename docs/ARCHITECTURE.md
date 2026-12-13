@@ -437,6 +437,14 @@ FluidVoice's 8-bit Core ML builds, run by `CohereTranscribe2Engine` in
 `PipitLocalAI`. Pipit downloads copies of those builds from the project's
 Hugging Face repositories at pinned revisions and checks each file against the
 repository's `SHA256SUMS` (`HuggingFaceSnapshot`).
+FluidAudio's default models (Parakeet, the CTC aligner, Nemotron 3 speaker
+separation and the voice detector) also come from the project's copies on the
+`pipit-ai` organization, through FluidAudio's repository overrides
+(`LocalSpeechStack.modelMirrors`), so an upstream change cannot alter what a
+released Pipit installs. `scripts/model-mirrors.json` records the upstream
+commit each copy holds, and the weekly `Upstream models` workflow opens an
+issue when an upstream model or pinned package has a newer revision to
+evaluate.
 Cohere built Cohere Transcribe 2 and released it under the Apache License 2.0,
 and the downloaded copies carry that license and its notice.
 The Cohere engine cuts its own windows, times words with the model's own heads,

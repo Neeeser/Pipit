@@ -9,8 +9,8 @@ Core ML builds, `FluidVoice-Labs/cohere-transcribe-2.0-nano-coreml-8bit` at
 as the app runs them (engines `cohere-2-nano` and `cohere-2` in the pipeline
 rows, `native-cohere-2-nano` and `native-cohere-2` in the engine files). The app
 now downloads byte-for-byte copies of these builds, model card aside, from
-`neeeeser/cohere-transcribe-2.0-nano-coreml-8bit` and
-`neeeeser/cohere-transcribe-2.0-coreml-8bit`.
+`pipit-ai/cohere-transcribe-2.0-nano-coreml-8bit` and
+`pipit-ai/cohere-transcribe-2.0-coreml-8bit`.
 
 ## Question
 
