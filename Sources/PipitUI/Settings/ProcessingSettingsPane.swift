@@ -117,7 +117,7 @@ struct ProcessingSettingsPane: View {
         ForEach(AIModelSettings.transcriptionChoices, id: \.self) { choice in
             ChoiceRow(
                 title: choice, caption: Self.cloudCaption(choice), isSelected: current == choice,
-                availability: .ready(detail: cloudDownload(choice)), select: { chooseCloudModel(choice) })
+                availability: .ready(), select: { chooseCloudModel(choice) })
         }
         ChoiceRow(
             title: "Custom", isSelected: !isPreset, availability: .ready(),
@@ -135,45 +135,21 @@ struct ProcessingSettingsPane: View {
                 )
             )
         }
-        if AIModelSettings.transcriptionTiming(for: current) == .text, isPreset {
-            TextField(
-                "Vocabulary hints, comma separated",
-                text: Binding(
-                    get: { runtime.settings.models.vocabularyHints },
-                    set: { newValue in
-                        var settings = runtime.settings
-                        settings.models.vocabularyHints = newValue
-                        runtime.update(settings: settings)
-                    }
-                )
-            )
-        }
     }
 
     private func chooseCloudModel(_ identifier: String) {
         var settings = runtime.settings
         settings.models.transcription = identifier
         runtime.update(settings: settings)
-        // gpt-transcribe returns no timings; the aligner that supplies them
-        // is a local download.
+        // A custom model that returns no timings needs the local aligner.
         Task { await runtime.installLocalModels() }
     }
 
     private static func cloudCaption(_ identifier: String) -> String? {
         switch identifier {
         case "gpt-4o-transcribe-diarize": "Includes speakers"
-        case "gpt-transcribe": "Takes vocabulary hints"
         default: nil
         }
-    }
-
-    /// What choosing a cloud model downloads to this Mac, if anything: a model
-    /// that returns text alone needs the timing aligner.
-    private func cloudDownload(_ identifier: String) -> String? {
-        guard AIModelSettings.transcriptionTiming(for: identifier) == .text,
-            runtime.localModelState.present.bytes(for: .ctcAligner) == nil
-        else { return nil }
-        return "Downloads \(Self.megabytes(LocalModelUnit.ctcAligner.approximateBytes))"
     }
 
     /// The share of an install's progress that is the download; see

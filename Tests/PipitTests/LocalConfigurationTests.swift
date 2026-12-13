@@ -195,7 +195,7 @@ struct LocalConfigurationTests {
         // timings come from the local aligner now. It still parses
         // and times for anyone who types it under Custom.
         #expect(
-            AIModelSettings.transcriptionChoices == ["gpt-4o-transcribe-diarize", "gpt-transcribe"]
+            AIModelSettings.transcriptionChoices == ["gpt-4o-transcribe-diarize"]
         )
         #expect(
             AIModelSettings().transcription == "gpt-4o-transcribe-diarize",
