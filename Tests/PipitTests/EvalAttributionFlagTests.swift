@@ -50,4 +50,38 @@ struct EvalReprocessEngineTests {
     func reprocessRefusesAnUnknownEngine() {
         #expect(Arguments(["reprocess", "--meeting", "/tmp/meeting", "--engine", "parkeet"]) == nil)
     }
+
+    @Test("live and live-session read the engine and the -clean wording")
+    func liveCommandsReadTheEngineAndWording() {
+        for command in ["live", "live-session"] {
+            let plain = Arguments([command, "--meeting", "/tmp/meeting", "--engine", "parakeet"])
+            #expect(plain?.liveSessionEngine == .parakeet)
+            #expect(plain?.liveSessionWording == .verbatim)
+            let clean = Arguments([command, "--meeting", "/tmp/meeting", "--engine", "cohere-2-clean"])
+            #expect(clean?.liveSessionEngine == .cohere2)
+            #expect(clean?.liveSessionWording == .clean)
+        }
+    }
+
+    @Test("live and live-session refuse a run that names no engine")
+    func liveCommandsRefuseAMissingEngine() {
+        for command in ["live", "live-session"] {
+            #expect(
+                Arguments([command, "--meeting", "/tmp/meeting"]) == nil,
+                "\(command) must not pick an engine nobody asked for")
+        }
+        // Commands that read an engine from elsewhere keep working without the flag.
+        #expect(Arguments(["reprocess", "--meeting", "/tmp/meeting"]) != nil)
+    }
+
+    @Test("live and live-session refuse an engine name they do not know")
+    func liveCommandsRefuseAnUnknownEngine() {
+        for command in ["live", "live-session"] {
+            for engine in ["parkeet", "parkeet-clean", "-clean", ""] {
+                #expect(
+                    Arguments([command, "--meeting", "/tmp/meeting", "--engine", engine]) == nil,
+                    "\(command) must not run another engine for \"\(engine)\"")
+            }
+        }
+    }
 }
