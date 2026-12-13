@@ -1,0 +1,51 @@
+{
+ "recordedAt": "2026-12-13T17:04:18+00:00",
+ "commit": "912b4fd5e3526a45de6dde3307fd31f11cf5d524",
+ "uncommittedChanges": [
+  "?? Benchmarks/results/2026-12-13-ctc-aligner-tokenizer/"
+ ],
+ "uncommittedDiff": "",
+ "untrackedFiles": {
+  "Benchmarks/results/2026-12-13-ctc-aligner-tokenizer/README.md": "2d3158ae7fdbf9c841dea3d0521e6024bf273b60f18495e9c849cebea5d0bc84",
+  "Benchmarks/results/2026-12-13-ctc-aligner-tokenizer/aligner-timing.json": "01ce76d013ce0ff5206a311df7c5cd81e5bbbea8085ce04bd6fb5f07210c37b1",
+  "Benchmarks/results/2026-12-13-ctc-aligner-tokenizer/aligner-words.json.gz": "0666a79af821c7159d6db6d4cc066b33917c2dcdd979e7f9d20e084807c26284",
+  "Benchmarks/results/2026-12-13-ctc-aligner-tokenizer/pipeline-deciding-full.json": "7af4ec560c8009211d8e8e56f85f47fd51ecb81387ff420e4ac279a552cf8d0c",
+  "Benchmarks/results/2026-12-13-ctc-aligner-tokenizer/pipeline-deciding-int8.json": "fee0c4c6f32f6be7cd37c9355f7cff68cc67cd7d9141669e7a5c12860d125a57"
+ },
+ "codeFiles": {},
+ "machine": {
+  "chip": "Apple M5 Max",
+  "memoryGB": 48,
+  "macOS": "27.2"
+ },
+ "swiftPackages": {
+  "argmax-oss-swift": "1.1.0",
+  "fluidaudio": "0.18.7",
+  "sparkle": "2.9.6",
+  "swift-argument-parser": "1.8.2"
+ },
+ "huggingFaceModels": {},
+ "pythonPackages": {},
+ "inputs": {
+  "~/Library/Caches/pipit-bench/calls/EN2002a-laptop/remote.wav": "8b42ec2793ce88d633cee9aa8f90aa52a500a93a1a69d4fd40be29c5fdd118b4",
+  "~/Library/Caches/pipit-bench/calls/EN2002a-headphones/mic.wav": "f32f54a1fe29f89d1bef04b5147194903bcd0feaed00bd3b7276394a0474d6e1",
+  "~/Library/Caches/pipit-bench/calls/EN2002b-laptop/remote.wav": "ee9a0052a56b70f62b63754cda89fe759c40967bca4254df63828534e24b7bbe",
+  "~/Library/Caches/pipit-bench/calls/EN2002b-headphones/mic.wav": "bf8e4ba51058d019b2c99ecc16a93088cb8a9fdb4f97f954ef39ed34cd06e490",
+  "~/Library/Caches/pipit-bench/calls/EN2002d-laptop/remote.wav": "f3fe76c1266eb1278701460ab9c3c633a6de1df9de0c474528d5d68a17619632",
+  "~/Library/Caches/pipit-bench/calls/EN2002d-headphones/mic.wav": "1f7220fb43629f3ca980834d43d3070984e83034e2a02f5698bbcd9f490e9e5f",
+  "~/Library/Caches/pipit-bench/calls/IS1009a-laptop/remote.wav": "5964c1c4e45877616cf7055510d644856a6a602ca399820290054974bf4a3cee",
+  "~/Library/Caches/pipit-bench/calls/IS1009a-headphones/mic.wav": "9516a6af886ddefa11e9741539fb4a19c79120c629580790fb3d53bb1fe14e5c",
+  "~/Library/Caches/pipit-bench/synthetic/bench/calls/SYN001-laptop/remote.wav": "69c41a2ef46a5a2f76dc4766bf3df9902108840e39c731af3bd81b4291c5daa7",
+  "~/Library/Caches/pipit-bench/synthetic/bench/calls/SYN001-headphones/mic.wav": "cceb674416688f0be96bb761b972bf8123888dcfdb3b5cbcedcceb9984cf07f9",
+  "~/Library/Caches/pipit-bench/synthetic/bench/ground-truth/SYN001.mix.wav": "7f9e5f246e7e86c8100a474aad15d531019a1d894b5a172f46ccdd938839e638",
+  "~/Library/Caches/pipit-bench/aligner-int8/download/AudioEncoder.mlmodelc/weights/weight.bin": "d30cf59ad460c7fc2fb4bfc952b52f77e4fbbda1a9b913bd0fbcb0634eba09ac",
+  "~/Library/Caches/pipit-bench/aligner-int8/download/AudioEncoder_int8.mlmodelc/weights/weight.bin": "6144e9aaf94e5de3b48903fd57498b72d9edeccac7ebe96bab024bcd78c710e6",
+  "~/Library/Caches/pipit-bench/aligner-int8/nvidia-tokenizer/tokenizer.json": "f3f1dd45c3889ed2b5bf67180caf05f51d7d7e4948c20e5f24d8c24df9cc47aa"
+ },
+ "models": {
+  "pipit-ai/parakeet-ctc-0.6b-coreml": "a0095bb42dfe718795679f85fbbdd4dbdcaa5c57",
+  "nvidia/parakeet-ctc-0.6b tokenizer.json": "ad09ba1cc62743fbc9814de5d2016fca9096485a",
+  "canary": "canary-1b-v2-int4 @ FluidAudio 0.18.7",
+  "pipelineDiarizer": "fluidaudio-nemotron3-offline-0.18.7"
+ }
+}
