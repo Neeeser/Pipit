@@ -1,0 +1,22 @@
+quiet at 4:54 PM, load { 2.87 3.53 4.00 }
+round1 GPU clip-5s.wav 9.11 s peak 4.00 GB load 3.72
+round1 GPU meeting-24min.wav 26.24 s peak 4.21 GB load 3.56
+round1 GPU meeting-44min.wav 49.12 s peak 4.29 GB load 4.23
+round1 ANE clip-5s.wav 1.01 s peak 0.08 GB load 4.23
+round1 ANE meeting-24min.wav 23.76 s peak 0.24 GB load 4.31
+round1 ANE meeting-44min.wav 44.86 s peak 0.32 GB load 3.55
+round2 GPU clip-5s.wav 6.77 s peak 4.01 GB load 3.35
+round2 GPU meeting-24min.wav 23.79 s peak 4.16 GB load 3.99
+round2 GPU meeting-44min.wav 43.19 s peak 4.25 GB load 4.98
+round2 ANE clip-5s.wav 0.92 s peak 0.08 GB load 4.82
+round2 ANE meeting-24min.wav 25.05 s peak 0.23 GB load 5.58
+round2 ANE meeting-44min.wav 45.25 s peak 0.32 GB load 4.08
+round3 GPU clip-5s.wav 6.33 s peak 4.01 GB load 3.99
+round3 GPU meeting-24min.wav 24.10 s peak 4.16 GB load 4.14
+round3 GPU meeting-44min.wav 45.77 s peak 4.28 GB load 3.68
+round3 ANE clip-5s.wav 0.95 s peak 0.08 GB load 3.68
+round3 ANE meeting-24min.wav 24.32 s peak 0.24 GB load 4.23
+round3 ANE meeting-44min.wav 42.44 s peak 0.33 GB load 3.70
+nano meeting-24min.wav 13.19 s
+nano meeting-44min.wav 23.77 s
+done at 5:02 PM

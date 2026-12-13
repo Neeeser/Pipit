@@ -62,11 +62,14 @@ final class CohereTranscribe2Engine {
             return try MLModel(contentsOf: directory.appendingPathComponent(file), configuration: configuration)
         }
         let units = contract.computeUnits
-        // The 2B build names no units. Its encoder runs on the GPU, as its
-        // author measured it. Its decoder gave the same word error on the
-        // Neural Engine as on the GPU over the 11 engine benchmark tracks, and
-        // the whole run went from 51x to 107x realtime, so it goes there.
-        encoders = try contract.files.encoderFiles.map { try load($0, units?.encoder, fallback: .cpuAndGPU) }
+        // The 2B build names no units, so its encoder and decoder both go to
+        // the Neural Engine. On the GPU, Core ML expands the 8-bit palettized
+        // encoder weights to 16-bit, which holds about 4 GB for as long as the
+        // model is loaded; on the Neural Engine the peak stays near 0.3 GB.
+        // Wall time on 24- and 44-minute meetings matched the GPU. The
+        // decoder, measured on its own earlier, gave the same word error on
+        // both and ran twice as fast on the Neural Engine.
+        encoders = try contract.files.encoderFiles.map { try load($0, units?.encoder, fallback: .cpuAndNeuralEngine) }
         guard !encoders.isEmpty else { throw CohereTranscribe2Error.badFile("no encoder") }
         timingHeads = try load(contract.files.timingHeads.file, units?.timingHeads, fallback: .cpuOnly)
         crossKV = try load(contract.files.crossKV.file, units?.decoder, fallback: .cpuAndNeuralEngine)
@@ -131,7 +134,18 @@ final class CohereTranscribe2Engine {
     }
 
     /// One window: features, encoder, decoder, word timings.
+    ///
+    /// Core ML returns prediction outputs as autoreleased objects backed by
+    /// IOSurface buffers. The callers run on an actor with no run loop to drain
+    /// them, so without this pool every window's buffers stayed alive until the
+    /// whole transcription returned, about 50 MB a minute of audio.
     func transcribeWindow(_ samples: [Float], span: Range<Int>, mode: TranscriptWording) throws -> (
+        text: String, words: [CtcForcedAlignment.AlignedWord]
+    ) {
+        try autoreleasepool { try transcribeWindowInPool(samples, span: span, mode: mode) }
+    }
+
+    private func transcribeWindowInPool(_ samples: [Float], span: Range<Int>, mode: TranscriptWording) throws -> (
         text: String, words: [CtcForcedAlignment.AlignedWord]
     ) {
         let window = contract.window(forSamples: span.count)
@@ -259,17 +273,22 @@ final class CohereTranscribe2Engine {
         for step in 0..<d.cacheLength {
             token[0] = NSNumber(value: sequence[step])
             position[0] = NSNumber(value: step)
-            let output = try decoderStep.prediction(from: provider)
-            guard let newKeys = output.featureValue(for: "new_keys")?.multiArrayValue,
-                let newValues = output.featureValue(for: "new_values")?.multiArrayValue
-            else { throw CohereTranscribe2Error.missingOutput("new_keys") }
-            Self.writeCacheRow(newKeys, into: selfKeys, at: step)
-            Self.writeCacheRow(newValues, into: selfValues, at: step)
-            if step + 1 < prompt.count { continue }
-            guard let logits = output.featureValue(for: "logits")?.multiArrayValue else {
-                throw CohereTranscribe2Error.missingOutput("logits")
+            // A pool per step, with every output read inside it, so a long
+            // window's steps do not pile up until the window's own pool drains.
+            let next: Int? = try autoreleasepool {
+                let output = try decoderStep.prediction(from: provider)
+                guard let newKeys = output.featureValue(for: "new_keys")?.multiArrayValue,
+                    let newValues = output.featureValue(for: "new_values")?.multiArrayValue
+                else { throw CohereTranscribe2Error.missingOutput("new_keys") }
+                Self.writeCacheRow(newKeys, into: selfKeys, at: step)
+                Self.writeCacheRow(newValues, into: selfValues, at: step)
+                if step + 1 < prompt.count { return nil }
+                guard let logits = output.featureValue(for: "logits")?.multiArrayValue else {
+                    throw CohereTranscribe2Error.missingOutput("logits")
+                }
+                return Self.argmax(logits, count: d.vocabSize)
             }
-            let next = Self.argmax(logits, count: d.vocabSize)
+            guard let next else { continue }
             if next == contract.tokens.eos { break }
             sequence.append(next)
             written.append(next)
