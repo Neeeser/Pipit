@@ -119,7 +119,9 @@ let package = Package(
                 "PipitAudio",
                 .product(name: "WhisperKit", package: "argmax-oss-swift"),
                 .product(name: "FluidAudio", package: "FluidAudio"),
-            ]
+            ],
+            // The forced aligner's tokenizer. See `AlignerTokenizer`.
+            resources: [.copy("Resources/AlignerTokenizer")]
         ),
 
         // Wiring: session controller runtime, capture engine, processing pipeline,

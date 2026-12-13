@@ -606,7 +606,7 @@ struct LocalModelStorageTests {
         #expect(
             LocalSpeechStack.cohereBackendIdentifier == "fluidaudio-cohere-transcribe-03-2026-q8"
         )
-        #expect(LocalSpeechStack.alignerIdentifier == "fluidaudio-parakeet-ctc-0.6b")
+        #expect(LocalSpeechStack.alignerIdentifier == "fluidaudio-parakeet-ctc-0.6b-nvidia-tokenizer")
         #expect(
             LocalSpeechStack.revision(for: .cohere) == "cohere-transcribe-03-2026-q8 @ FluidAudio 0.18.7"
         )
