@@ -66,8 +66,9 @@ final class CohereTranscribe2Engine {
         // the Neural Engine. On the GPU, Core ML expands the 8-bit palettized
         // encoder weights to 16-bit, which holds about 4 GB for as long as the
         // model is loaded; on the Neural Engine the peak stays near 0.3 GB.
-        // Wall time on 24- and 44-minute meetings matched the GPU, and the
-        // decoder gave the same word error on both while running twice as fast.
+        // Wall time on 24- and 44-minute meetings matched the GPU. The
+        // decoder, measured on its own earlier, gave the same word error on
+        // both and ran twice as fast on the Neural Engine.
         encoders = try contract.files.encoderFiles.map { try load($0, units?.encoder, fallback: .cpuAndNeuralEngine) }
         guard !encoders.isEmpty else { throw CohereTranscribe2Error.badFile("no encoder") }
         timingHeads = try load(contract.files.timingHeads.file, units?.timingHeads, fallback: .cpuOnly)

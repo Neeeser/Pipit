@@ -288,22 +288,22 @@ struct LocalModelTests {
     /// about 50 MB a minute, and the live transcript, which calls the engine
     /// every few seconds, kept growing for the whole meeting.
     @Test("Cohere Transcribe 2 Nano keeps a flat footprint over repeated transcriptions")
-    func cohere2NanoKeepsAFlatFootprintOverRepeatedTranscriptions() throws {
+    func cohere2NanoKeepsAFlatFootprintOverRepeatedTranscriptions() async throws {
         let (support, audio) = try Self.requireModels()
+        let manager = LocalModelManager(applicationSupport: support)
+        _ = try await manager.install(units: [.cohere2Nano])
         let directory = LocalModelLocations(applicationSupport: support).cohere2NanoDirectory
-        try #require(
-            CohereTranscribe2Engine.filesPresent(in: directory),
-            "install Cohere Transcribe 2 Nano from Pipit's settings first")
         let engine = try CohereTranscribe2Engine(directory: directory)
         let samples = try MonoAudioDecoder.loadMono16k(audio)
         for _ in 0..<3 { _ = try engine.transcribe(samples, mode: .verbatim) }
-        let before = Self.physicalFootprint()
+        // A failed reading would make any growth look like none.
+        let before = try #require(Self.physicalFootprint())
         for _ in 0..<15 { _ = try engine.transcribe(samples, mode: .verbatim) }
-        let growth = Self.physicalFootprint() - before
+        let growth = try #require(Self.physicalFootprint()) - before
         #expect(growth < 100_000_000, "footprint grew \(growth / 1_000_000) MB over 15 transcriptions")
     }
 
-    private static func physicalFootprint() -> Int64 {
+    private static func physicalFootprint() -> Int64? {
         var info = task_vm_info_data_t()
         var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<natural_t>.size)
         let status = withUnsafeMutablePointer(to: &info) {
@@ -311,7 +311,7 @@ struct LocalModelTests {
                 task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count)
             }
         }
-        return status == KERN_SUCCESS ? Int64(info.phys_footprint) : 0
+        return status == KERN_SUCCESS ? Int64(info.phys_footprint) : nil
     }
 
     @Test("the archive bitrate preserves the voices the identity models read")
