@@ -388,8 +388,10 @@ struct SetupFlowTests {
                 "and the fresh-install default is offered first"
             )
             // A stored choice that left the offered list keeps its
-            // row: hiding it would show a picker with nothing
-            // selected, one click from a download nobody asked for.
+            // row unless it is retired: hiding it would show a picker
+            // with nothing selected, one click from a download nobody
+            // asked for. Canary stands in for such a choice; only a
+            // settings file edited by hand can select it today.
             #expect(
                 LocalTranscriptionModel.pickerRows(selected: .canary).last == LocalTranscriptionModel.canary,
                 "an unoffered selection still has its row"

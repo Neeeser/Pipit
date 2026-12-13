@@ -271,6 +271,7 @@ public enum LocalTranscriptionModel: String, Codable, CaseIterable, Sendable {
     /// The strongest raw model on the meeting-audio leaderboard, and behind
     /// Parakeet through this pipeline: 36.0% median filler-stripped WER over
     /// 14 AMI cases against Parakeet's 20.2%. Text only, aligned locally.
+    /// Retired from the application; `pipit-eval` still runs it.
     case cohere
     /// Cohere Transcribe 2 Nano: word timings of its own, 14 languages, a
     /// transcript as spoken or without hesitations and repeats.
@@ -285,7 +286,8 @@ public enum LocalTranscriptionModel: String, Codable, CaseIterable, Sendable {
     /// parakeet-ultra` alone: it is not in `offered`, so no settings surface
     /// can select it.
     case parakeetUltra = "parakeet-ultra"
-    /// The original local engine, kept for installs that already have it.
+    /// The original local engine. Retired from the application;
+    /// `pipit-eval` still runs it.
     case whisper
     /// Benchmark candidate, beta in the pinned FluidAudio. Text only, aligned
     /// locally, and reachable through `pipit-eval bench --engine canary`
