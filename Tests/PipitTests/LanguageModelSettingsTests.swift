@@ -14,14 +14,24 @@ struct LanguageModelSettingsTests {
     func aSettingsFileFromBeforeProvidersKeepsItsModelAndItsProvider() throws {
         let settings = try decode(
             """
-            {"transcription":"gpt-transcribe","diarization":"gpt-4o-transcribe-diarize",
+            {"transcription":"my-finetune","diarization":"gpt-4o-transcribe-diarize",
              "metadata":"gpt-5.1","vocabularyHints":"Pipit"}
             """
         )
         #expect(settings.metadataProvider == .openAI)
         #expect(settings.metadata == "gpt-5.1")
-        #expect(settings.transcription == "gpt-transcribe")
+        #expect(settings.transcription == "my-finetune")
         #expect(settings.vocabularyHints == "Pipit")
+    }
+
+    @Test("a stored gpt-transcribe choice becomes the default cloud model")
+    func aStoredGptTranscribeChoiceBecomesTheDefaultCloudModel() throws {
+        // gpt-transcribe left the app: it returns text alone, which needs a
+        // 2 GB local aligner, and it returned nothing on the hardest bench
+        // meetings.
+        let settings = try decode(#"{"transcription":"gpt-transcribe","vocabularyHints":"Pipit"}"#)
+        #expect(settings.transcription == AIModelSettings().transcription)
+        #expect(settings.vocabularyHints == "Pipit", "the rest is kept")
     }
 
     @Test("each provider keeps its own model")
@@ -80,11 +90,11 @@ struct LanguageModelSettingsTests {
     func aProviderThisBuildDoesNotKnowFallsBackWithoutLosingTheRest() throws {
         let settings = try decode(
             """
-            {"transcription":"gpt-transcribe","metadata":"gpt-4.1","metadataProvider":"somethingNew"}
+            {"transcription":"my-finetune","metadata":"gpt-4.1","metadataProvider":"somethingNew"}
             """
         )
         #expect(settings.metadataProvider == .openAI)
-        #expect(settings.transcription == "gpt-transcribe")
+        #expect(settings.transcription == "my-finetune")
         #expect(settings.metadata == "gpt-4.1")
     }
 
@@ -92,11 +102,11 @@ struct LanguageModelSettingsTests {
     func aDamagedChoiceDoesNotResetTheOtherModelIdentifiers() throws {
         let settings = try decode(
             """
-            {"transcription":"gpt-transcribe","metadata":"gpt-4.1",
+            {"transcription":"my-finetune","metadata":"gpt-4.1",
              "metadataSelections":{"ollama":"not an object"}}
             """
         )
-        #expect(settings.transcription == "gpt-transcribe")
+        #expect(settings.transcription == "my-finetune")
         #expect(settings.metadata == "gpt-4.1")
     }
 

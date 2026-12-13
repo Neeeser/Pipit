@@ -3,9 +3,8 @@ import Foundation
 /// Model identifiers, held as configuration rather than scattered through the
 /// code so a newer model is a settings change, not a rewrite.
 public struct AIModelSettings: Codable, Sendable, Equatable {
-    /// Plain transcription. `gpt-transcribe` returns the best words and no
-    /// timings; the local alignment stage supplies those, which is what lets
-    /// the timing-free models be chosen at all.
+    /// The cloud transcription model. One that returns text with no timings
+    /// gets them from the local alignment stage.
     public var transcription: String
     /// Speaker-attributed transcription for the remote track.
     public var diarization: String
@@ -81,13 +80,13 @@ public struct AIModelSettings: Codable, Sendable, Equatable {
     /// wins against the free local default, and the word timings that were
     /// its reason to exist come from the local aligner now. It still parses,
     /// times and runs for anyone who types it under Custom. gpt-transcribe
-    /// stays despite failing the five hardest bench meetings with empty
-    /// output (a documented behaviour of the model family on long, hard
-    /// audio): on ordinary recordings it is the strongest text model, and the
-    /// pipeline fails a meeting loudly rather than filing a hole.
-    public static let transcriptionChoices = [
-        "gpt-4o-transcribe-diarize", "gpt-transcribe",
-    ]
+    /// left the list too: it returned empty output on the five hardest bench
+    /// meetings, and its text-only output made a 2 GB local aligner part of
+    /// the app. A stored choice of it decodes as the default.
+    public static let transcriptionChoices = ["gpt-4o-transcribe-diarize"]
+
+    /// The cloud transcription model the app no longer runs.
+    static let retiredTranscription = "gpt-transcribe"
     public static let diarizationChoices = ["gpt-4o-transcribe-diarize"]
     public static let metadataChoices = ["gpt-6-luna", "gpt-5.6-luna", "gpt-5.1", "gpt-5.1-mini", "gpt-4.1"]
 
@@ -131,8 +130,10 @@ public struct AIModelSettings: Codable, Sendable, Equatable {
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         let defaults = AIModelSettings()
-        transcription =
+        let storedTranscription =
             try container.decodeIfPresent(String.self, forKey: .transcription) ?? defaults.transcription
+        transcription =
+            storedTranscription == Self.retiredTranscription ? defaults.transcription : storedTranscription
         diarization =
             try container.decodeIfPresent(String.self, forKey: .diarization) ?? defaults.diarization
         vocabularyHints =
@@ -577,12 +578,12 @@ public struct AppSettings: Codable, Sendable, Equatable {
         receivesBetaUpdates =
             try container.decodeIfPresent(Bool.self, forKey: .receivesBetaUpdates)
             ?? defaults.receivesBetaUpdates
-        // Deliberately not migrated to the newer default. `gpt-transcribe`
-        // returns no timings, so choosing it commits the machine to a 600 MB
-        // aligner download, and an upgrade that starts one mid-meeting is the
-        // thing the processing block below refuses to do for local models.
-        // An existing installation keeps the model it was configured with and
-        // is offered the newer one in Settings, where the size is on the row.
+        // Deliberately not migrated to the newer default. A cloud model that
+        // returns no timings commits the machine to an aligner download, and
+        // an upgrade that starts one mid-meeting is the thing the processing
+        // block below refuses to do for local models. An existing
+        // installation keeps the model it was configured with, unless it is
+        // the retired gpt-transcribe (see `AIModelSettings.init(from:)`).
         models = try container.decodeIfPresent(AIModelSettings.self, forKey: .models) ?? defaults.models
         // An existing installation keeps the backend it was configured with. A
         // settings file written before local processing existed described a

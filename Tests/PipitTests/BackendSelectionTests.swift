@@ -188,10 +188,11 @@ struct BackendSettingsTests {
 
     @Test("an upgrade never moves a cloud model, only a fresh install picks one")
     func anUpgradeNeverMovesACloudModelOnlyAFreshInstallPicksOne() async throws {
-        // gpt-transcribe returns no timings, so choosing it commits the
-        // machine to a 600 MB aligner download. An upgrade that starts
-        // one is exactly what the processing block refuses to do for
-        // local models, and the cloud model is no different.
+        // A cloud model that returns text alone commits the machine to an
+        // aligner download. An upgrade that starts one is exactly what the
+        // processing block refuses to do for local models, and the cloud
+        // model is no different. gpt-transcribe, which the app no longer
+        // offers, is the one exception: it becomes the default.
         for stored in ["whisper-1", "gpt-4o-transcribe-diarize", "my-finetune"] {
             let file = #"{"version": 2, "models": {"transcription": "\#(stored)"}}"#
             let settings = try JSONDecoder().decode(AppSettings.self, from: Data(file.utf8))
