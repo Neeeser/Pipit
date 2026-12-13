@@ -15,9 +15,10 @@ diarizer's clustering (the AHC dendrogram cut per subtree, PR 1224; the VBx
 PLDA scale applied once, PR 1251; clusters trained only on embeddings with
 20% clean speech, PR 1252). Does the bump change Pipit's accuracy or speed?
 
-In short: through the pipeline, accuracy is the same or slightly better on
-both suites, and the offline diarizer alone scores about 2 points of tcpWER
-better. Parakeet alone is 48% slower, all of it from PR 1256; through the
+In short: through the pipeline, mean tcpWER is about a quarter of a point
+better on both suites, and the offline diarizer alone scores about 2 points of
+tcpWER better. On `calls`, speaker timing (DER and attribution) is slightly
+worse, concentrated in six cases. Parakeet alone is 48% slower, all of it from PR 1256; through the
 whole pipeline that is 1% to 5% more processing time.
 
 ## How it ran
@@ -68,6 +69,16 @@ attribution is higher-better. "Cases better / worse" counts the cases where
   largest loss was on `MTG_32093` (72.0% to 75.5%).
 - With `vbx`, tcpWER fell while DER rose slightly: the clusters cover about the
   same speech, and the gain is in which words go to which speaker.
+- Six `calls` cases with `local` move past the baseline gate's limits (DER up
+  more than 2 points or attribution down more than 1), while their tcpWER
+  stays the same or improves. The largest is `IS1009c-laptop-far-end-late`:
+  DER 20.9% to 30.1%, almost all of it false alarm (18.0% to 27.4%), and
+  attribution 89.3% to 82.5%. The `EN2002d` cases lose up to 6 points of
+  attribution (`EN2002d-headphones` 76.4% to 70.4%, `EN2002d-laptop-strong`
+  89.9% to 84.6%). The same cases move the same way with `vbx`. FluidAudio's
+  Nemotron code did not change, so the likely cause is the words PR 1256
+  recovers (4 to 14 more per case here) stretching speaker turns over
+  silences; that was not tested.
 
 ## Parakeet alone
 
@@ -116,17 +127,18 @@ other.
 
 Parakeet is a small part of the pipeline's time. The 30-minute
 `IS1009c-laptop-meet` call took 139.0 s and 143.8 s on 0.18.2 against 140.9 s
-and 145.8 s on 0.18.7, with the same tcpWER. All of `deciding` took 95 s on
+and 145.8 s on 0.18.7, with tcpWER 15.89% and 15.76%. All of `deciding` took 95 s on
 0.18.2 and 100 s on 0.18.7. The `calls` suite run took 1,691 s against
 2,041 s, but two of its 30-minute cases took 2.3 times as long there and not
 when rerun alone, so most of that difference was other load on the Mac.
 
 ## What it decided
 
-Bump to 0.18.7. Through the pipeline it is as accurate or slightly more
-accurate on both suites. The offline diarizer, which handles typed speaker
-counts and Nemotron failures, scores about 2 points better. Transcription
-takes about 1.6 s more per six minutes of track.
+Bump to 0.18.7. Through the pipeline, mean tcpWER improves slightly on both
+suites. The offline diarizer, which handles typed speaker counts and Nemotron
+failures, scores about 2 points better. Against that, speaker timing is worse
+on six `calls` cases, and transcription takes about 1.6 s more per six minutes
+of track.
 
 ## Limits
 
@@ -134,16 +146,20 @@ takes about 1.6 s more per six minutes of track.
   measured. The tcpWER changes in the `local` rows, about a quarter of a
   point, are inside the 3.5-point single-case noise the pilot measured. Their
   direction is the same on both suites; their size is not established.
-- The live transcript's Parakeet Unified engine (PR 1226) was not measured.
+- The live transcript was not measured. The app's live engine runs Parakeet
+  on short phrases, which take the single-window path that PR 1256 does not
+  touch. Parakeet Unified (PR 1226) is a `pipit-eval` candidate only and was
+  not measured either.
 - The commit-by-commit timing covers the 0.18.7 commits up to PR 1256 that
   touch Parakeet's batch path. `d2d7800b` has one run because the second was
   stopped early.
 - Existing installs: the offline diarizer's receipt is judged by the whole
   revision, so a receipt written under 0.18.2 goes through the one-time
-  adoption check on first load, which needs the network. FluidAudio pins the
-  same diarizer repository revision in both versions (`ModelNames.swift` is
-  identical), so the check should keep every file and download nothing; that
-was read from the code, not run against an old install. The
+  adoption check on first load, which allows the network. FluidAudio pins the
+  same diarizer repository revision in both versions, and 0.18.2 already
+  tagged the folder with it, so the check should find every file in place and
+  load without downloading; that was read from the code, not run against an
+  old install. The
   voice-profile embedding identifier stays
   `fluidaudio-offline-diarizer-0.15.6-256`.
 
