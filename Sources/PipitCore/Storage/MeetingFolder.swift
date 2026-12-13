@@ -109,8 +109,10 @@ public struct FolderRule: Codable, Sendable, Equatable {
         if let startsAfterMinute { guard meeting.startMinute >= startsAfterMinute else { return false } }
         if let startsBeforeMinute { guard meeting.startMinute <= startsBeforeMinute else { return false } }
         if !participants.isEmpty {
-            let roster = Set(meeting.participantNames.map { $0.lowercased() })
-            let wanted = participants.map { $0.lowercased() }
+            // Compared as one person's names, so a rule written from a
+            // directory-style invitation (`Ashby, Rowan`) still finds them.
+            let roster = Set(meeting.participantNames.map(ParticipantNames.matchKey))
+            let wanted = participants.map(ParticipantNames.matchKey)
             guard wanted.allSatisfy(roster.contains) else { return false }
         }
         return true

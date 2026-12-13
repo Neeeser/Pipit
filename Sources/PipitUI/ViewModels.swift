@@ -730,8 +730,15 @@ public final class MeetingReviewModel {
         generatedNotes = document.generatedNotes
         generatedSummary = found.store.readGeneratedSummary()
         transcript = primaryTranscript
-        expectedParticipants = found.metadata.participants
-            .filter { $0.origin == .human }
+        expectedParticipants = Self.expectedNames(found.metadata.participants)
+    }
+
+    /// The names the people picker puts first: those a person typed, the
+    /// calendar invite's, and the meeting client's roster. A name the
+    /// recognizer wrote is left out, because that voice is already on a chip.
+    nonisolated static func expectedNames(_ participants: [Participant]) -> [String] {
+        participants
+            .filter { [.human, .calendar, .browser].contains($0.origin) }
             .map(\.displayName)
     }
 

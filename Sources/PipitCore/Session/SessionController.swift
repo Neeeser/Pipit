@@ -761,7 +761,7 @@ public struct SessionController: Sendable {
         )
         titles.applyProvider(title: best.title, origin: best.titleOrigin)
         if best.title == nil, let meetingID = best.meetingID {
-            titles.provider = "\(best.provider.displayName) \(meetingID)"
+            titles.meetingCode = "\(best.provider.displayName) \(meetingID)"
         }
 
         var actions: [SessionAction] = [

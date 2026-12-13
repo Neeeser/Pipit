@@ -2197,6 +2197,50 @@ struct LocalPipelineTests {
         )
     }
 
+    @Test("the people a Zoom roster listed become the meeting's participants")
+    func thePeopleAZoomRosterListedBecomeTheMeetingsParticipants() async throws {
+        // Zoom's web client lists who is in the call but never marks who is
+        // talking, so no turn carries a roster name onto a voice. The names
+        // were recorded and then went nowhere, which left nothing to offer
+        // when naming the speakers by hand.
+        let root = try TestPaths.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let meeting = try PipelineFixtures.makeRecordedMeeting(root: root, source: .zoom, seconds: 6)
+        try meeting.store.writeRawSensors(
+            RawSensors(
+                source: "zoom-dom",
+                participants: [
+                    SensorParticipant(id: "zoom-name:marlow fenn", displayName: "Marlow Fenn", isSelf: true),
+                    SensorParticipant(id: "zoom-name:bryn talbot", displayName: "Bryn Talbot"),
+                    SensorParticipant(id: "zoom-name:ada quill", displayName: "Ada Quill"),
+                ]
+            ))
+        let words = (0..<5).map {
+            RawTranscriptWord(start: Double($0), end: Double($0) + 0.5, text: " word")
+        }
+        var settings = AppSettings()
+        settings.enrichment = EnrichmentSettings(
+            generateTitle: false, generateDescription: false, generateNotes: false,
+            generateSummary: false, suggestSpeakers: false
+        )
+        let pipeline = PipelineFixtures.makePipeline(
+            repository: meeting.repository, backend: FakeAIBackend(),
+            transcriber: StubLocalTranscriber(segments: [
+                RawTranscriptSegment(
+                    start: 0, end: 5, text: words.map(\.text).joined(), speaker: nil, words: words
+                )
+            ]),
+            diarizer: StubLocalDiarizer(
+                intervals: [DiarizationInterval(start: 0, end: 5, clusterID: "S1")], chunkEmbeddings: []
+            ),
+            speakers: nil, settings: settings, scratchRoot: root.appendingPathComponent("scratch")
+        )
+        await pipeline.process(meetingID: meeting.metadata.id)
+
+        let participants = try meeting.store.readMetadata().participants
+        #expect(participants.filter { $0.origin == .browser }.map(\.displayName) == ["Bryn Talbot", "Ada Quill"])
+    }
+
     @Test("correcting a second person keeps the first person's voice")
     func correctingASecondPersonKeepsTheFirstPersonSVoice() async throws {
         // Two people can each hold a legitimate enrolment from one

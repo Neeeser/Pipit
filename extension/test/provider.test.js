@@ -350,6 +350,15 @@ test('a zoom label without an audio clause still names the person', () => {
   );
 });
 
+test('a zoom row with no audio connected names the person without the status', () => {
+  // Measured on Zoom's web client, 10 December 2026: a participant who joined
+  // without audio has a row labelled this way, beside their own named row.
+  assert.deepEqual(
+    zoomParticipantFromLabel('Teo Park ,no audio connected,video off'),
+    { name: 'Teo Park', isSelf: false, muted: undefined }
+  );
+});
+
 test('a zoom name containing parentheses keeps them', () => {
   // Only a trailing role list is stripped, and only a role reading exactly
   // "me" marks the local user: a person named Me Someone does not.

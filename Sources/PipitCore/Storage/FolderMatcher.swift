@@ -208,8 +208,8 @@ public enum FolderMatcher {
             abs(median - meeting.startMinute) <= slotToleranceMinutes
         else { return nil }
 
-        let mine = Set(meeting.participantNames.map(normalized))
-        let theirs = Set(onProvider.flatMap { $0.participantNames.map(normalized) })
+        let mine = Set(meeting.participantNames.map(ParticipantNames.matchKey))
+        let theirs = Set(onProvider.flatMap { $0.participantNames.map(ParticipantNames.matchKey) })
         guard mine.intersection(theirs).count >= 2 else { return nil }
 
         let meets = Set(onProvider.map(\.weekday))

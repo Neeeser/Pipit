@@ -51,6 +51,14 @@ public struct TitleCandidates: Codable, Sendable, Equatable {
     /// other origin, and for metadata saved before this existed.
     public var providerIsProvisional: Bool?
     public var calendar: String?
+    /// The provider and the call's number or code (`Zoom 91234567890`), kept
+    /// when the meeting client gives the call no name.
+    ///
+    /// Below `calendar`, because nobody calls a meeting by its number and the
+    /// invitation's title is the one people use. Above the generated title,
+    /// because a call with no calendar event keeps one name across every
+    /// instance only if the number wins.
+    public var meetingCode: String?
     /// What an imported recording's file was called, without its extension.
     ///
     /// Ranked above the generated title and apart from `window`, because the two
@@ -97,7 +105,7 @@ public struct TitleCandidates: Codable, Sendable, Equatable {
     /// what the meeting is called by the people in it, and a recurring meeting
     /// keeps one name across every instance only if they win.
     public var resolved: String {
-        for candidate in [human, provider, calendar, filename, ai, window] {
+        for candidate in [human, provider, calendar, meetingCode, filename, ai, window] {
             if let candidate, !candidate.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 return candidate
             }

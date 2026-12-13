@@ -478,7 +478,10 @@ export function zoomParticipantFromLabel(label) {
   const text = String(label || '').trim();
   if (!text) return null;
   const audio = text.match(/computer audio (muted|unmuted)/i);
-  let namePart = audio ? text.slice(0, text.search(/,\s*computer audio/i)) : text;
+  // Someone who joined without audio has "no audio connected" where the
+  // computer-audio clause would be, and nothing to say about muting.
+  const status = text.search(/\s*,\s*(computer audio|no audio connected)/i);
+  let namePart = status >= 0 ? text.slice(0, status) : text;
   namePart = namePart.trim();
   if (!namePart) return null;
   let isSelf = false;
