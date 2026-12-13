@@ -230,8 +230,9 @@ public actor LocalModelManager {
         case .canary:
             return CanaryModels.modelsExist(at: directory, precision: .int4)
         case .ctcAligner:
+            // The tokenizer that downloads with the model is never read; see
+            // `AlignerTokenizer`.
             return CtcModels.modelsExist(at: directory)
-                && manager.fileExists(atPath: directory.appendingPathComponent("tokenizer.json").path)
         case .voiceActivity:
             return ModelNames.VAD.requiredModels.allSatisfy {
                 manager.fileExists(atPath: directory.appendingPathComponent($0).path)
@@ -501,11 +502,10 @@ public actor LocalModelManager {
             canaryModels = try CanaryModels.load(from: directory, precision: .int4)
 
         case .ctcAligner:
-            // tokenizer.json arrives with the repository's root files.
             _ = try await CtcModels.download(to: directory, variant: .ctc06b)
             progress(0.9, "Preparing the aligner")
             let models = try await CtcModels.load(from: directory, variant: .ctc06b)
-            let tokenizer = try await CtcTokenizer.load(from: directory)
+            let tokenizer = try await AlignerTokenizer.load()
             alignerModels = (models, tokenizer)
 
         case .diarizer:
@@ -786,7 +786,7 @@ public actor LocalModelManager {
         guard Self.filesPresent(.ctcAligner, locations: locations, receipt: receipts[.ctcAligner])
         else { throw LocalModelError.notInstalled }
         let models = try await CtcModels.loadDirect(from: locations.alignerDirectory, variant: .ctc06b)
-        let tokenizer = try await CtcTokenizer.load(from: locations.alignerDirectory)
+        let tokenizer = try await AlignerTokenizer.load()
         alignerModels = (models, tokenizer)
         return alignerModels!
     }

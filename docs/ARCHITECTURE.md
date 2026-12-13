@@ -444,7 +444,9 @@ separation and the voice detector) also come from the project's copies on the
 released Pipit installs. `scripts/model-mirrors.json` records the upstream
 commit each copy holds, and the weekly `Upstream models` workflow opens an
 issue when an upstream model or pinned package has a newer revision to
-evaluate.
+evaluate. The CTC aligner's copy carries a tokenizer from another model, so
+Pipit spells transcripts for it with NVIDIA's tokenizer for Parakeet CTC 0.6B,
+which ships inside the app (`AlignerTokenizer`).
 Cohere built Cohere Transcribe 2 and released it under the Apache License 2.0,
 and the downloaded copies carry that license and its notice.
 The Cohere engine cuts its own windows, times words with the model's own heads,

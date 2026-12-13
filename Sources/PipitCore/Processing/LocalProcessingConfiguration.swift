@@ -115,8 +115,10 @@ public enum LocalSpeechStack {
     /// provenance on every aligned chunk. The 110M variant was measured first
     /// and warped badly where a voice gave it weak posteriors, stacking whole
     /// turns onto single frames; the 0.6B held the same audio to about a
-    /// second.
-    public static let alignerIdentifier = "fluidaudio-parakeet-ctc-0.6b"
+    /// second. Both measurements spelled transcripts with the wrong
+    /// tokenizer; the suffix marks chunks aligned with the right one (see
+    /// `AlignerTokenizer`).
+    public static let alignerIdentifier = "fluidaudio-parakeet-ctc-0.6b-nvidia-tokenizer"
     public static let approximateAlignerBytes: Int64 = 600 * 1_024 * 1_024
 
     /// Silero VAD v6.2.1 through FluidAudio, the unified 256 ms Core ML build.

@@ -8,14 +8,14 @@ struct BundleResourceTests {
         var output: String
     }
 
-    private func locate(in bundle: URL) throws -> Result {
+    private func locate(_ folder: String, in bundle: URL) throws -> Result {
         let script = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("scripts/echo-models-path.sh")
+            .appendingPathComponent("scripts/bundle-resource-path.sh")
         let process = Process()
         let output = Pipe()
         process.executableURL = URL(fileURLWithPath: "/bin/bash")
-        process.arguments = [script.path, bundle.path]
+        process.arguments = [script.path, bundle.path, folder]
         process.standardOutput = output
         process.standardError = FileHandle.nullDevice
         try process.run()
@@ -27,23 +27,23 @@ struct BundleResourceTests {
     }
 
     @Test(
-        "the bundler finds models in either SwiftPM resource layout",
-        arguments: ["EchoModels", "Contents/Resources/EchoModels"])
-    func findsModels(_ relativePath: String) throws {
+        "the bundler finds a resource folder in either SwiftPM resource layout",
+        arguments: ["EchoModels", "AlignerTokenizer"], ["", "Contents/Resources/"])
+    func findsResources(_ folder: String, _ prefix: String) throws {
         let root = try TestPaths.makeTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
-        let models = root.appendingPathComponent(relativePath, isDirectory: true)
+        let models = root.appendingPathComponent(prefix + folder, isDirectory: true)
         try FileManager.default.createDirectory(at: models, withIntermediateDirectories: true)
-        let result = try locate(in: root)
+        let result = try locate(folder, in: root)
         #expect(result.status == 0)
         #expect(result.output == models.path + "\n")
     }
 
-    @Test("missing models stop packaging")
-    func missingModelsFail() throws {
+    @Test("a missing resource folder stops packaging")
+    func missingResourcesFail() throws {
         let root = try TestPaths.makeTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
-        let result = try locate(in: root)
+        let result = try locate("EchoModels", in: root)
         #expect(result.status == 1)
         #expect(result.output.isEmpty)
     }

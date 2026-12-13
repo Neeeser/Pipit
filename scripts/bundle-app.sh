@@ -80,10 +80,13 @@ cp "$REPO_ROOT/App/SafariExtension/Info.plist" "$APPEX/Contents/Info.plist"
 mkdir -p "$APP_DIR/Contents/Frameworks"
 [ -d "$BIN_DIR/Sparkle.framework" ] || { echo "no framework at $BIN_DIR/Sparkle.framework. Build first." >&2; exit 1; }
 cp -R "$BIN_DIR/Sparkle.framework" "$APP_DIR/Contents/Frameworks/Sparkle.framework"
-# The echo canceller's models. SwiftPM builds them into the audio module's
-# resource bundle; the app reads them from its own Resources.
-MODELS="$("$REPO_ROOT/scripts/echo-models-path.sh" "$BIN_DIR/Pipit_PipitAudio.bundle")"
+# The echo canceller's models and the forced aligner's tokenizer. SwiftPM
+# builds them into their modules' resource bundles; the app reads them from
+# its own Resources.
+MODELS="$("$REPO_ROOT/scripts/bundle-resource-path.sh" "$BIN_DIR/Pipit_PipitAudio.bundle" EchoModels)"
 cp -R "$MODELS" "$APP_DIR/Contents/Resources/EchoModels"
+TOKENIZER="$("$REPO_ROOT/scripts/bundle-resource-path.sh" "$BIN_DIR/Pipit_PipitLocalAI.bundle" AlignerTokenizer)"
+cp -R "$TOKENIZER" "$APP_DIR/Contents/Resources/AlignerTokenizer"
 cp "$REPO_ROOT/Assets/Pipit/AppIcons/Pipit.icns" "$APP_DIR/Contents/Resources/Pipit.icns"
 for state in idle recording paused warning; do
     cp "$REPO_ROOT/Assets/Pipit/MenuBar/pipit-$state.png" "$APP_DIR/Contents/Resources/"
