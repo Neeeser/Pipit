@@ -760,8 +760,11 @@ public struct SessionController: Sendable {
             timestampFallback: MeetingRepository.timestampTitle(startedAt: wallClock, source: source)
         )
         titles.applyProvider(title: best.title, origin: best.titleOrigin)
+        // A meeting number names the call while nothing better is known, but
+        // nobody calls a meeting by it. Filed with scraped window titles, below
+        // the calendar event and the generated title, so either replaces it.
         if best.title == nil, let meetingID = best.meetingID {
-            titles.provider = "\(best.provider.displayName) \(meetingID)"
+            titles.window = "\(best.provider.displayName) \(meetingID)"
         }
 
         var actions: [SessionAction] = [

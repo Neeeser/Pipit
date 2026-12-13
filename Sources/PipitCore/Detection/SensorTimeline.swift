@@ -83,9 +83,15 @@ public struct SensorParticipant: Codable, Sendable, Equatable, Identifiable {
 
     /// The first is the string measured. The second is its paired control and
     /// has not been seen here. A pattern that never matches costs nothing.
+    ///
+    /// The third is Zoom's web participant row for someone who joined without
+    /// audio, measured on a call of 10 December 2026: its label reads
+    /// `<name> ,no audio connected,video off`, which the add-on did not
+    /// recognise as status and sent whole, beside the same person's own row.
     private static let controlLabels = [
         "^(?i)Pin .+ to your main screen$",
         "^(?i)Unpin .+ from your main screen$",
+        "(?i),\\s*no audio connected",
     ]
 
     /// The icon names that carry no underscore, so the shape test below cannot

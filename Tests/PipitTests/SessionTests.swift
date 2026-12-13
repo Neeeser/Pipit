@@ -175,6 +175,35 @@ struct SessionControllerTests {
         #expect(!commit.isProvisional)
     }
 
+    @Test("a call named only by its meeting number takes the calendar's title")
+    func aCallNamedOnlyByItsMeetingNumberTakesTheCalendarsTitle() async throws {
+        // Zoom's web client titles its tab "Zoom Meeting on Web", so the only
+        // thing to name the call by at join is the number in its address.
+        func zoom(_ confidence: MeetingConfidence) -> ProviderEvidence {
+            ProviderEvidence(
+                provider: .zoom, confidence: confidence, source: .browserSensor,
+                meetingID: "91234567890", url: "https://app.zoom.us/wc/91234567890/join",
+                title: nil, browser: .firefox, applicationBundleID: "org.mozilla.firefox",
+                audioBundlePrefixes: ["org.mozilla.firefox"]
+            )
+        }
+        var controller = SessionController()
+        let wall = Date(timeIntervalSince1970: 1_787_070_000)
+        _ = controller.update(evidence: [zoom(.candidate)], now: 100, wallClock: wall)
+        let commit = controller.update(evidence: [zoom(.confirmed)], now: 101, wallClock: wall)
+            .compactMap { action -> CommitRequest? in
+                if case .commitRecording(let request) = action { return request }
+                return nil
+            }.first
+        var titles = try #require(commit?.titles)
+        #expect(titles.resolved == "Zoom 91234567890")
+
+        titles.ai = "Quarterly planning"
+        #expect(titles.resolved == "Quarterly planning")
+        titles.calendar = "Planning sync"
+        #expect(titles.resolved == "Planning sync")
+    }
+
     @Test("an abandoned prejoin discards its buffered audio")
     func anAbandonedPrejoinDiscardsItsBufferedAudio() async throws {
         var controller = SessionController()
