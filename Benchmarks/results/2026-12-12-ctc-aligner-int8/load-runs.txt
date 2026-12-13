@@ -1,0 +1,6 @@
+full rep1 cold processing      7.2s peak 4808261632 | warm processing      0.7s peak 2504802304
+int8 rep1 cold processing      2.8s peak 3110256640 | warm processing      0.7s peak 2506096640
+full rep2 cold processing      7.4s peak 4808212480 | warm processing      0.7s peak 2504884224
+int8 rep2 cold processing      3.3s peak 3110453248 | warm processing      0.7s peak 2506129408
+full rep3 cold processing      7.7s peak 4776919040 | warm processing      0.7s peak 2504933376
+int8 rep3 cold processing      3.3s peak 3110436864 | warm processing      0.8s peak 2506063872
