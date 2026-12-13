@@ -14,7 +14,8 @@ import Foundation
 ///
 /// The file is `tokenizer.json` from `nvidia/parakeet-ctc-0.6b` (CC BY 4.0),
 /// with its merges rewritten from pairs to the `"a b"` strings FluidAudio's
-/// parser reads. `scripts/make-aligner-tokenizer.py` makes it.
+/// parser reads. `scripts/make-aligner-tokenizer.py` makes it, and the
+/// folder's `NOTICE.md` carries the attribution the license asks for.
 public enum AlignerTokenizer {
     static let directory = "AlignerTokenizer"
 

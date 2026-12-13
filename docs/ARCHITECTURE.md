@@ -446,7 +446,8 @@ commit each copy holds, and the weekly `Upstream models` workflow opens an
 issue when an upstream model or pinned package has a newer revision to
 evaluate. The CTC aligner's copy carries a tokenizer from another model, so
 Pipit spells transcripts for it with NVIDIA's tokenizer for Parakeet CTC 0.6B,
-which ships inside the app (`AlignerTokenizer`).
+which ships inside the app (`AlignerTokenizer`) under the Creative Commons
+Attribution 4.0 license, with a notice that names its source and Pipit's change.
 Cohere built Cohere Transcribe 2 and released it under the Apache License 2.0,
 and the downloaded copies carry that license and its notice.
 The Cohere engine cuts its own windows, times words with the model's own heads,
