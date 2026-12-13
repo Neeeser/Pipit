@@ -46,7 +46,7 @@ public struct Nemotron3DiarizationBackend: DiarizationBackend {
     public var producesTranscript: Bool { false }
 
     static func identifier(for preset: Preset) -> String {
-        "\(LocalSpeechStack.nemotron3BackendIdentifierPrefix)\(preset.rawValue)-0.18.2"
+        "\(LocalSpeechStack.nemotron3BackendIdentifierPrefix)\(preset.rawValue)-0.18.7"
     }
 
     public func diarize(

@@ -1,0 +1,197 @@
+{
+ "note": "Apple M5 Max, 48 GB, 2026-12-12, builds run back to back. Seconds are the whole pipit-eval process, model load included. engineTracks: `pipit-eval asr --engine parakeet` over all 11 engine tracks (6,317 s of audio) in one process. perBuild: the same, built in a second worktree against each FluidAudio release or commit; `resolved` is the pin Package.resolved recorded for the build. oneTrack: the EN2002a local microphone track (360 s) alone. pipelineCase: `pipit-eval bench --suite calls --case IS1009c-laptop-meet --engine parakeet --diarizer local` (1,790 s of audio).",
+ "engineTracks": [
+  {
+   "build": "FluidAudio 0.18.2",
+   "round": 1,
+   "seconds": 31.0
+  },
+  {
+   "build": "FluidAudio 0.18.7",
+   "round": 1,
+   "seconds": 45.1
+  },
+  {
+   "build": "FluidAudio 0.18.2",
+   "round": 2,
+   "seconds": 30.5
+  },
+  {
+   "build": "FluidAudio 0.18.7",
+   "round": 2,
+   "seconds": 44.2
+  },
+  {
+   "build": "FluidAudio 0.18.2",
+   "round": 3,
+   "seconds": 30.0
+  },
+  {
+   "build": "FluidAudio 0.18.7",
+   "round": 3,
+   "seconds": 44.0
+  }
+ ],
+ "perBuild": [
+  {
+   "build": "0.18.3",
+   "round": 1,
+   "seconds": 29.8,
+   "resolved": null
+  },
+  {
+   "build": "0.18.3",
+   "round": 2,
+   "seconds": 29.7,
+   "resolved": null
+  },
+  {
+   "build": "0.18.4",
+   "round": 1,
+   "seconds": 29.6,
+   "resolved": null
+  },
+  {
+   "build": "0.18.4",
+   "round": 2,
+   "seconds": 29.5,
+   "resolved": null
+  },
+  {
+   "build": "0.18.5",
+   "round": 1,
+   "seconds": 29.0,
+   "resolved": null
+  },
+  {
+   "build": "0.18.5",
+   "round": 2,
+   "seconds": 29.1,
+   "resolved": null
+  },
+  {
+   "build": "0.18.6",
+   "round": 1,
+   "seconds": 29.1,
+   "resolved": null
+  },
+  {
+   "build": "0.18.6",
+   "round": 2,
+   "seconds": 29.1,
+   "resolved": null
+  },
+  {
+   "build": "0.18.2",
+   "round": 1,
+   "seconds": 29.8,
+   "resolved": null
+  },
+  {
+   "build": "0.18.2",
+   "round": 2,
+   "seconds": 29.9,
+   "resolved": null
+  },
+  {
+   "build": "0.18.7",
+   "round": 1,
+   "seconds": 44.0,
+   "resolved": "\"revision\" : \"a4a2679591e9c9c2fa73c417f60c5cdc1930bdfb\" \"version\" : \"0.18.7\""
+  },
+  {
+   "build": "0.18.7",
+   "round": 2,
+   "seconds": 44.2,
+   "resolved": "\"revision\" : \"a4a2679591e9c9c2fa73c417f60c5cdc1930bdfb\" \"version\" : \"0.18.7\""
+  },
+  {
+   "build": "f3a23317a30b1c4fa98788ae99391c308d46944e",
+   "round": 1,
+   "seconds": 29.7,
+   "resolved": "\"revision\" : \"f3a23317a30b1c4fa98788ae99391c308d46944e\""
+  },
+  {
+   "build": "f3a23317a30b1c4fa98788ae99391c308d46944e",
+   "round": 2,
+   "seconds": 30.0,
+   "resolved": "\"revision\" : \"f3a23317a30b1c4fa98788ae99391c308d46944e\""
+  },
+  {
+   "build": "d2d7800b752c2a28d0c539c21b3586bf22ea699d",
+   "round": 1,
+   "seconds": 44.3,
+   "resolved": "\"revision\" : \"d2d7800b752c2a28d0c539c21b3586bf22ea699d\""
+  },
+  {
+   "build": "d7074337dfe469f0689c54d0f09fef99d47ad166",
+   "round": 1,
+   "seconds": 29.9,
+   "resolved": "\"revision\" : \"d7074337dfe469f0689c54d0f09fef99d47ad166\""
+  },
+  {
+   "build": "d7074337dfe469f0689c54d0f09fef99d47ad166",
+   "round": 2,
+   "seconds": 29.7,
+   "resolved": "\"revision\" : \"d7074337dfe469f0689c54d0f09fef99d47ad166\""
+  }
+ ],
+ "oneTrack": [
+  {
+   "build": "FluidAudio 0.18.2",
+   "round": 1,
+   "seconds": 2.4
+  },
+  {
+   "build": "FluidAudio 0.18.7 (this branch)",
+   "round": 1,
+   "seconds": 4.2
+  },
+  {
+   "build": "FluidAudio 0.18.2",
+   "round": 2,
+   "seconds": 2.4
+  },
+  {
+   "build": "FluidAudio 0.18.7 (this branch)",
+   "round": 2,
+   "seconds": 4.0
+  },
+  {
+   "build": "FluidAudio 0.18.2",
+   "round": 3,
+   "seconds": 2.4
+  },
+  {
+   "build": "FluidAudio 0.18.7 (this branch)",
+   "round": 3,
+   "seconds": 4.0
+  }
+ ],
+ "pipelineCase": [
+  {
+   "build": "FluidAudio 0.18.2",
+   "round": 1,
+   "processingSeconds": 143.8,
+   "tcpWer": 0.1589
+  },
+  {
+   "build": "FluidAudio 0.18.7",
+   "round": 1,
+   "processingSeconds": 145.8,
+   "tcpWer": 0.1576
+  },
+  {
+   "build": "FluidAudio 0.18.2",
+   "round": 2,
+   "processingSeconds": 139.0,
+   "tcpWer": 0.1589
+  },
+  {
+   "build": "FluidAudio 0.18.7",
+   "round": 2,
+   "processingSeconds": 140.9,
+   "tcpWer": 0.1576
+  }
+ ]
+}

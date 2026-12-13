@@ -590,7 +590,7 @@ def main() -> None:
     sub.add_parser("score", help="compare Pipit with every reference")
     sub.add_parser("report", help="summarise scored meetings")
     d = sub.add_parser("diarizers", help="relabel Pipit's call words with other diarizers")
-    d.add_argument("--fluidaudio-cli", required=True, help="a built fluidaudiocli from FluidAudio 0.18.2")
+    d.add_argument("--fluidaudio-cli", required=True, help="a built fluidaudiocli from FluidAudio 0.18.7")
     args = parser.parse_args()
     repository = enclosing_repository(args.work)
     if repository:

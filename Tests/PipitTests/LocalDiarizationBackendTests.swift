@@ -503,7 +503,7 @@ struct LocalDiarizationBackendTests {
             chunkEmbeddings: []
         )
         diarizer.producesEmbeddings = false
-        diarizer.identifier = "fluidaudio-nemotron3-offline-0.18.2"
+        diarizer.identifier = "fluidaudio-nemotron3-offline-0.18.7"
         let stub = diarizer
 
         let extractor = RecordingExtractor()
@@ -595,7 +595,7 @@ struct LocalDiarizationBackendTests {
     /// names, as `LocalDiarizationBackend`'s does.
     private struct StaticDiarizer: DiarizationBackend {
         var output: DiarizationOutput
-        var identifier: String { "fluidaudio-nemotron3-offline-0.18.2" }
+        var identifier: String { "fluidaudio-nemotron3-offline-0.18.7" }
         var isLocal: Bool { true }
         var limits: BackendAudioLimits { .none }
         var producesEmbeddings: Bool { false }

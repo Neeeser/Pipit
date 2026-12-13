@@ -183,9 +183,8 @@ extension LocalModelManager {
     /// Re-clusters a meeting already prepared in this session.
     ///
     /// Returns nil when nothing is cached, which happens after a relaunch:
-    /// `PreparedDiarization` holds decoded audio and has no public initializer,
-    /// so it cannot be written to disk and re-read. The caller falls back to a
-    /// full re-diarization.
+    /// `PreparedDiarization` holds decoded audio, so it is kept in memory and
+    /// not written to disk. The caller falls back to a full re-diarization.
     func recluster(cacheKey: String, speakerCount: Int?) async throws -> DiarizationOutput? {
         guard let cached = preparedDiarization(for: cacheKey) else { return nil }
         let modelLease = lease()

@@ -43,10 +43,9 @@ public actor LocalModelManager {
     /// Segmentation and embeddings for the meeting most recently diarized, so
     /// "re-analyze speakers" re-clusters instead of starting again.
     ///
-    /// One entry, and in memory only. `PreparedDiarization` holds decoded audio
-    /// and has no public initializer, so it cannot be written to disk; after a
-    /// relaunch a re-analysis pays the full pass, which is about 15 seconds for
-    /// a 60-minute meeting.
+    /// One entry, and in memory only, since `PreparedDiarization` holds decoded
+    /// audio; after a relaunch a re-analysis pays the full pass, which is about
+    /// 15 seconds for a 60-minute meeting.
     private var prepared: (key: String, value: PreparedDiarization, source: DiskBackedAudioSampleSource)?
     private let onStateChange: @Sendable (LocalModelState) -> Void
     let nemotron: any Nemotron3ModelSource
