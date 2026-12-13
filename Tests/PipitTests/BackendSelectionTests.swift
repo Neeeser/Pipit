@@ -204,15 +204,14 @@ struct BackendSettingsTests {
         )
     }
 
-    @Test("an existing local install keeps Whisper; a fresh one gets the preferred engine")
-    func anExistingLocalInstallKeepsWhisperAFreshOneGetsThePreferredEngine() async throws {
-        // The key's absence means the file predates the model choice,
-        // which is an install that has Whisper on disk. A new download
-        // must come from a person picking the new model, not from an
-        // upgrade.
+    @Test("a settings file from before the model choice gets the preferred engine")
+    func aSettingsFileFromBeforeTheModelChoiceGetsThePreferredEngine() async throws {
+        // The key's absence means the file predates the model choice, when
+        // Whisper was the only engine. Whisper is retired, so the file
+        // decodes to the engine a fresh install gets.
         let existing = #"{"version": 2, "processing": {"transcription": "local"}}"#
         let migrated = try JSONDecoder().decode(AppSettings.self, from: Data(existing.utf8))
-        #expect(migrated.processing.localTranscriptionModel == .whisper)
+        #expect(migrated.processing.localTranscriptionModel == LocalTranscriptionModel.preferred)
 
         #expect(
             AppSettings().processing.localTranscriptionModel == LocalTranscriptionModel.preferred,
@@ -220,22 +219,24 @@ struct BackendSettingsTests {
         )
     }
 
-    @Test("a stored local engine is never migrated to another one")
-    func aStoredLocalEngineIsNeverMigratedToAnotherOne() async throws {
-        // Every value round-trips, including the two the default has
-        // moved away from. A machine that has Cohere on disk keeps
-        // decoding to Cohere, or an upgrade silently changes both the
-        // transcript and the 2.1 GB of models on the machine.
-        for stored in ["cohere", "whisper", "parakeet"] {
-            let file = #"""
-                {"processing":{"transcription":"local","localTranscriptionModel":"\#(stored)"}}
-                """#
-            let settings = try JSONDecoder().decode(AppSettings.self, from: Data(file.utf8))
-            #expect(
-                settings.processing.localTranscriptionModel.rawValue == stored,
-                "kept the engine the file names"
-            )
+    @Test("a stored engine is kept unless the app retired it")
+    func aStoredEngineIsKeptUnlessTheAppRetiredIt() async throws {
+        // An offered engine round-trips, so an upgrade never changes the
+        // transcript or the models on the machine. A retired one no longer
+        // runs in the app and moves to the preferred engine.
+        for stored in ["parakeet", "cohere-2-nano", "cohere-2"] {
+            #expect(try Self.decodedEngine(stored).rawValue == stored, "kept the engine the file names")
         }
+        for stored in ["cohere", "whisper"] {
+            #expect(try Self.decodedEngine(stored) == LocalTranscriptionModel.preferred, "\(stored) is retired")
+        }
+    }
+
+    private static func decodedEngine(_ stored: String) throws -> LocalTranscriptionModel {
+        let file = #"""
+            {"processing":{"transcription":"local","localTranscriptionModel":"\#(stored)"}}
+            """#
+        return try JSONDecoder().decode(AppSettings.self, from: Data(file.utf8)).processing.localTranscriptionModel
     }
 
     @Test("the units a configuration needs follow the models it chose")

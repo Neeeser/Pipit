@@ -50,12 +50,21 @@ struct TranscriptionModelChoiceTests {
     func anInstalledEngineKeepsItsRowAfterItLeavesTheOfferedList() {
         let offered: [LocalTranscriptionModel] = [.apple, .parakeet, .cohere2Nano, .cohere2]
         #expect(
-            LocalTranscriptionModel.settingsRows(selected: .apple, installed: [.whisper], offered: offered)
-                == offered + [.whisper])
+            LocalTranscriptionModel.settingsRows(selected: .apple, installed: [.canary], offered: offered)
+                == offered + [.canary])
         #expect(LocalTranscriptionModel.settingsRows(selected: .apple, installed: [], offered: offered) == offered)
         #expect(
-            LocalTranscriptionModel.settingsRows(selected: .cohere, installed: [], offered: offered)
-                == offered + [.cohere], "the selected engine always has a row")
+            LocalTranscriptionModel.settingsRows(selected: .canary, installed: [], offered: offered)
+                == offered + [.canary], "the selected engine always has a row")
+    }
+
+    @Test("a retired engine has no row, even with its model on disk")
+    func aRetiredEngineHasNoRow() {
+        let offered: [LocalTranscriptionModel] = [.apple, .parakeet, .cohere2Nano, .cohere2]
+        #expect(
+            LocalTranscriptionModel.settingsRows(
+                selected: .whisper, installed: [.whisper, .cohere, .ctcAligner], offered: offered) == offered)
+        #expect(LocalTranscriptionModel.pickerRows(selected: .cohere) == LocalTranscriptionModel.offered)
     }
 
     @Test("each engine's download is what the configuration requires for it")

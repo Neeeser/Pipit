@@ -305,8 +305,8 @@ public enum LocalTranscriptionModel: String, Codable, CaseIterable, Sendable {
     /// Parakeet at the same speed; Parakeet is the only choice with nothing
     /// extra to download before macOS 26. Cohere Transcribe 03-2026 (lost all
     /// 14 clean cases, 178 repeated 8-grams, 4.6 GB) and Whisper (0 case wins
-    /// over Parakeet) left the list on the same data; installs that have them
-    /// keep them, and the cases remain selectable by the bench. The two
+    /// over Parakeet) left the list on the same data and are now `retired`;
+    /// the bench still runs them. The two
     /// Cohere Transcribe 2 models follow, the most accurate on the 2026-12-07
     /// runs, for whoever chooses the larger download.
     public static var offered: [LocalTranscriptionModel] {
@@ -322,6 +322,12 @@ public enum LocalTranscriptionModel: String, Codable, CaseIterable, Sendable {
         return [.parakeet, .cohere2Nano, .cohere2]
     }
 
+    /// Engines the application no longer runs. A saved choice of one decodes
+    /// as `preferred` and no list shows it, so nothing downloads it again;
+    /// `pipit-eval` still runs them, and their models stay where an earlier
+    /// version put them until deleted by hand.
+    public static let retired: Set<LocalTranscriptionModel> = [.cohere, .whisper]
+
     /// What a fresh install gets: the first offered engine on this OS.
     public static var preferred: LocalTranscriptionModel {
         #if compiler(>=6.2)
@@ -331,24 +337,25 @@ public enum LocalTranscriptionModel: String, Codable, CaseIterable, Sendable {
     }
 
     /// What an engine picker shows: the offered engines, plus whatever this
-    /// install already has selected. A stored choice is never migrated, so a
-    /// model that left the offered list keeps its row on the machines that
-    /// chose it; hiding it would show a picker with nothing selected and one
+    /// install already has selected unless it is retired. A stored choice is
+    /// otherwise never migrated, so a model that left the offered list keeps
+    /// its row on the machines that chose it; hiding it would show a picker
+    /// with nothing selected and one
     /// click away from a download nobody asked for.
     public static func pickerRows(selected: LocalTranscriptionModel) -> [LocalTranscriptionModel] {
-        offered.contains(selected) ? offered : offered + [selected]
+        offered.contains(selected) || retired.contains(selected) ? offered : offered + [selected]
     }
 
     /// What the Settings list shows: the offered engines, then any other
     /// engine whose model is still on this Mac, then the selected one. An
     /// installed engine keeps its row after it leaves the offered list, so it
-    /// can still be chosen or deleted.
+    /// can still be chosen or deleted; a retired one does not.
     public static func settingsRows(
         selected: LocalTranscriptionModel, installed: Set<LocalModelUnit>,
         offered: [LocalTranscriptionModel] = offered
     ) -> [LocalTranscriptionModel] {
         var rows = offered
-        for model in allCases where !rows.contains(model) {
+        for model in allCases where !rows.contains(model) && !retired.contains(model) {
             if model == selected || model.modelUnit.map(installed.contains) == true { rows.append(model) }
         }
         return rows
