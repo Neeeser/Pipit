@@ -56,6 +56,10 @@ struct Arguments {
     /// support folder's settings name. Settings never decode to a retired
     /// engine, so this is how a reprocess runs one.
     var reprocessEngine: LocalTranscriptionModel?
+    /// `live` and `live-session` only: the engine `--engine` names, and whether
+    /// its `-clean` suffix asked for cleaned wording.
+    var liveSessionEngine = LocalTranscriptionModel.whisper
+    var liveSessionWording = TranscriptWording.verbatim
     var applicationSupport: URL
     var bench: BenchCommand.Options
     var summaries = SummaryEvalCommand.Options()
@@ -124,6 +128,34 @@ struct Arguments {
         }
         raw.removeSubrange(index...(index + 1))
         return mode
+    }
+
+    /// The engine an `--engine` value names, with the wording its `-clean`
+    /// suffix asks for; nil when no engine has that name.
+    static func localEngine(_ value: String) -> (LocalTranscriptionModel, TranscriptWording)? {
+        let clean = value.hasSuffix("-clean")
+        guard let model = LocalTranscriptionModel(rawValue: clean ? String(value.dropLast("-clean".count)) : value)
+        else { return nil }
+        return (model, clean ? .clean : .verbatim)
+    }
+
+    /// Resolves `--engine` for the commands that run one local engine. False
+    /// when the name is no engine: a misspelling is refused rather than
+    /// dropped or defaulted, since it would run another engine and be written
+    /// down as the one asked for.
+    private mutating func readEngine(command: String, named: String?) -> Bool {
+        switch command {
+        case "reprocess":
+            guard let named else { return true }
+            guard let model = LocalTranscriptionModel(rawValue: named) else { return false }
+            reprocessEngine = model
+        case "live", "live-session":
+            guard let resolved = Self.localEngine(engine) else { return false }
+            (liveSessionEngine, liveSessionWording) = resolved
+        default:
+            break
+        }
+        return true
     }
 
     init?(_ arguments: [String]) {
@@ -215,12 +247,6 @@ struct Arguments {
         showText = switchedOn.contains("--show-text")
         cleanedMic = switchedOn.contains("--cleaned-mic")
         embedVectors = switchedOn.contains("--embed")
-        if command == "reprocess", let named = engines.last {
-            // Refused rather than dropped: a misspelled engine would run the
-            // settings' engine and be written down as the one asked for.
-            guard let model = LocalTranscriptionModel(rawValue: named) else { return nil }
-            reprocessEngine = model
-        }
         Self.refuseMisplacedEmbed(embedVectors, command: command, diarizer: benchOptions.diarizer)
         // `bench` takes engines repeatably; the single-engine commands read the
         // last one, which is what `--engine` meant before.
@@ -230,6 +256,7 @@ struct Arguments {
         summaries.meetings = benchOptions.meetings
         summaries.out = benchOptions.out
         summaries.benchmarks = benchOptions.benchmarks.appendingPathComponent("summaries", isDirectory: true)
+        guard readEngine(command: command, named: engines.last) else { return nil }
     }
 }
 
@@ -615,11 +642,9 @@ case "live":
             meeting: folder, applicationSupport: arguments.applicationSupport,
             pace: arguments.pace, limitSeconds: arguments.limitSeconds,
             showText: arguments.showText, json: arguments.json, cleanedMic: arguments.cleanedMic,
-            engine: LocalTranscriptionModel(
-                rawValue: arguments.engine.hasSuffix("-clean")
-                    ? String(arguments.engine.dropLast("-clean".count)) : arguments.engine) ?? .whisper,
+            engine: arguments.liveSessionEngine,
             maximumPhraseSeconds: arguments.maximumPhraseSeconds,
-            wording: arguments.engine.hasSuffix("-clean") ? .clean : .verbatim
+            wording: arguments.liveSessionWording
         ))
     if code != 0 { exit(code) }
 
@@ -628,10 +653,8 @@ case "live-session":
     let code = await LiveSessionCommand.run(
         LiveSessionCommand.Options(
             meeting: folder, applicationSupport: arguments.applicationSupport,
-            engine: LocalTranscriptionModel(
-                rawValue: arguments.engine.hasSuffix("-clean")
-                    ? String(arguments.engine.dropLast("-clean".count)) : arguments.engine) ?? .apple,
-            wording: arguments.engine.hasSuffix("-clean") ? .clean : .verbatim,
+            engine: arguments.liveSessionEngine,
+            wording: arguments.liveSessionWording,
             pace: arguments.pace, limitSeconds: arguments.limitSeconds, recognize: arguments.recognize
         ))
     if code != 0 { exit(code) }
