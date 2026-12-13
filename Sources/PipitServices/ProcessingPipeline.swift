@@ -1402,7 +1402,9 @@ public actor ProcessingPipeline {
             current.descriptionText = current.descriptionText ?? metadata.descriptionText
             current.calendar = current.calendar ?? metadata.calendar
             for participant in metadata.participants
-            where !current.participants.contains(where: { $0.displayName == participant.displayName }) {
+            where !current.participants.contains(where: {
+                ParticipantNames.samePerson($0.displayName, participant.displayName)
+            }) {
                 current.participants.append(participant)
             }
         }
@@ -3156,7 +3158,9 @@ public actor ProcessingPipeline {
                 )
             }
             if identity.isNamed,
-                !metadata.participants.contains(where: { $0.displayName == identity.resolvedName })
+                !metadata.participants.contains(where: {
+                    ParticipantNames.samePerson($0.displayName, identity.resolvedName)
+                })
             {
                 metadata.participants.append(
                     Participant(
@@ -3636,7 +3640,7 @@ public actor ProcessingPipeline {
 
         // Both lists name people in this one meeting. Neither is a directory,
         // and the People directory is deliberately not sent.
-        var hints = metadata.calendar?.attendees ?? []
+        var hints = (metadata.calendar?.attendees ?? []).map(ParticipantNames.displayName(calendar:))
         hints.append(contentsOf: metadata.participants.map(\.displayName))
 
         let suggestions = try await reasoner.resolveSpeakers(

@@ -198,10 +198,16 @@ struct SessionControllerTests {
         var titles = try #require(commit?.titles)
         #expect(titles.resolved == "Zoom 91234567890")
 
+        // A generated title differs every week, and the number keeps a call
+        // with no calendar event under one name.
         titles.ai = "Quarterly planning"
-        #expect(titles.resolved == "Quarterly planning")
+        #expect(titles.resolved == "Zoom 91234567890")
         titles.calendar = "Planning sync"
         #expect(titles.resolved == "Planning sync")
+        // The slot a page title fills is still empty, so a name the call
+        // reports later is taken.
+        titles.applyProvider(title: "Design review", origin: .provider)
+        #expect(titles.resolved == "Design review")
     }
 
     @Test("an abandoned prejoin discards its buffered audio")

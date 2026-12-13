@@ -11,8 +11,9 @@ import Foundation
 public enum ParticipantNames {
     /// A calendar attendee's name as people say it: `Last, First` turned
     /// around, and the directory's note after it (` - Contractor`,
-    /// ` (External)`) taken off. Anything else, an email address included,
-    /// comes back trimmed and otherwise as it was.
+    /// ` (External)`) taken off. A name whose comma sets off a suffix
+    /// (`Teo Park, PhD`) is not a `Last, First` name and is left as it is, as
+    /// is anything else, an email address included, apart from trimming.
     public static func displayName(calendar raw: String) -> String {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.contains("@") else { return trimmed }
@@ -23,9 +24,20 @@ public enum ParticipantNames {
         if let note = first.range(of: #"\s+-\s+.*$|\s*\(.*\)$"#, options: .regularExpression) {
             first = String(first[..<note.lowerBound])
         }
-        guard !last.isEmpty, !first.isEmpty else { return trimmed }
+        guard !last.isEmpty, !first.isEmpty, !isSuffix(first) else { return trimmed }
         return "\(first) \(last)"
     }
+
+    /// Whether two names given for people in a meeting are the same person's,
+    /// whichever source each came from: `Ashby, Rowan - Contractor`,
+    /// `Rowan Ashby` and `rowan  ashby` are one person.
+    public static func samePerson(_ one: String, _ other: String) -> Bool {
+        key(one) == key(other)
+    }
+
+    /// A name reduced to the form `samePerson` compares, for callers that
+    /// compare whole sets of names.
+    public static func matchKey(_ name: String) -> String { key(name) }
 
     /// The people with the calendar's attendees added, each under
     /// `displayName(calendar:)`, leaving out anyone already listed. An
@@ -34,7 +46,7 @@ public enum ParticipantNames {
     public static func adding(calendarAttendees: [String], to participants: [Participant]) -> [Participant] {
         let names = calendarAttendees.map(displayName(calendar:))
         var merged = participants
-        for name in names where !name.contains("@") {
+        for name in names where !name.isEmpty && !name.contains("@") {
             if !merged.contains(where: { key($0.displayName) == key(name) }) {
                 merged.append(Participant(displayName: name, origin: .calendar))
             }
@@ -57,13 +69,19 @@ public enum ParticipantNames {
     /// The roster is the one source that lists everyone who was in the call
     /// under the name the call showed. On Zoom's web client it is also the
     /// only one, because Zoom draws who is talking as pixels and so no turns
-    /// tie a roster name to a voice. Listing the names lets a person pick
-    /// them when naming a speaker, and gives the name matcher its hints.
+    /// tie a roster name to a voice. Listing the names gives the name matcher
+    /// its hints and puts anyone already in the People directory first when
+    /// naming a speaker.
     public static func adding(roster sensors: RawSensors?, to participants: [Participant]) -> [Participant] {
         guard let sensors else { return participants }
         var merged = participants
         for person in sensors.participants where !person.isSelf {
-            guard let name = person.personName.map(displayName(calendar:)) else { continue }
+            // Kept in the form the call showed, which is also the form speaker
+            // chips take their names in. A row with no letters is a dial-in's
+            // phone number, not a name.
+            guard let name = person.personName?.trimmingCharacters(in: .whitespacesAndNewlines),
+                name.contains(where: \.isLetter)
+            else { continue }
             if !merged.contains(where: { key($0.displayName) == key(name) }) {
                 merged.append(Participant(displayName: name, origin: .browser))
             }
@@ -71,11 +89,25 @@ public enum ParticipantNames {
         return merged
     }
 
-    /// Compared without case, accents, or extra spaces, so `Inés  Calloway`
-    /// and `ines calloway` are one person.
+    /// Compared in the order people say the name, and without case, accents,
+    /// or extra spaces, so `Calloway, Inés` and `ines  calloway` are one person.
+    /// Both sides of every comparison go through this, so a name stored before
+    /// names were turned around still matches its new form.
     private static func key(_ name: String) -> String {
-        name.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+        displayName(calendar: name)
+            .folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
             .split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    }
+
+    /// Generational suffixes, degrees and credentials that follow a full name
+    /// after a comma.
+    private static let suffixes: Set<String> = [
+        "jr", "sr", "ii", "iii", "iv", "phd", "md", "dds", "jd", "esq", "mba", "cpa", "rn", "cfa", "pmp",
+    ]
+
+    private static func isSuffix(_ text: String) -> Bool {
+        let word = text.lowercased().filter(\.isLetter)
+        return suffixes.contains(word)
     }
 
     /// The words of a name, folded, in order.

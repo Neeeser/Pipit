@@ -55,6 +55,48 @@ struct ParticipantNamesTests {
         #expect(merged.map(\.displayName) == ["Rowan Ashby", "Ines Calloway", "Teo Park"])
         #expect(merged.last?.origin == .browser)
     }
+
+    @Test("a comma before a suffix is not a last name's comma")
+    func aCommaBeforeASuffixIsNotALastNamesComma() {
+        #expect(ParticipantNames.displayName(calendar: "Teo Park, PhD") == "Teo Park, PhD")
+        #expect(ParticipantNames.displayName(calendar: "Park, Jr.") == "Park, Jr.")
+        #expect(ParticipantNames.displayName(calendar: "Park, Teo") == "Teo Park")
+    }
+
+    @Test("a name already listed in directory form is the same person")
+    func aNameAlreadyListedInDirectoryFormIsTheSamePerson() {
+        let merged = ParticipantNames.adding(
+            calendarAttendees: ["Ashby, Rowan - Contractor", "  ", ""],
+            to: [Participant(displayName: "Ashby, Rowan", origin: .ai)]
+        )
+        #expect(merged.map(\.displayName) == ["Ashby, Rowan"])
+        #expect(ParticipantNames.samePerson("Inés  Calloway", "calloway, ines"))
+        #expect(!ParticipantNames.samePerson("Ines Calloway", "Ines Callow"))
+    }
+
+    @Test("roster names keep the call's form and phone numbers are left out")
+    func rosterNamesKeepTheCallsFormAndPhoneNumbersAreLeftOut() {
+        let sensors = RawSensors(
+            source: "teams-dom",
+            participants: [
+                SensorParticipant(id: "teams-name:park, teo", displayName: "Park, Teo"),
+                SensorParticipant(id: "zoom-name:+1 555 010 0199", displayName: "+1 555 010 0199"),
+            ],
+            turns: []
+        )
+        let merged = ParticipantNames.adding(roster: sensors, to: [])
+        #expect(merged.map(\.displayName) == ["Park, Teo"])
+    }
+
+    @Test("a folder rule written from a directory-style invite still finds the person")
+    func aFolderRuleWrittenFromADirectoryStyleInviteStillFindsThePerson() {
+        let rule = FolderRule(provider: .zoom, participants: ["Ashby, Rowan - Contractor", "Calloway, Ines"])
+        let meeting = MeetingFacts(
+            title: "Planning sync", provider: .zoom, startMinute: 600, weekday: 3,
+            participantNames: ["Rowan Ashby", "Ines Calloway", "Teo Park"]
+        )
+        #expect(rule.matches(meeting))
+    }
 }
 
 @Suite("Meeting review picker names")

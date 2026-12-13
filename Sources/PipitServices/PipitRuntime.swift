@@ -2112,7 +2112,7 @@ public final class PipitRuntime {
         let later = ReconnectMatcher.Candidate(
             meetingID: metadata.id, provider: metadata.provider,
             providerMeetingID: metadata.providerMeetingID, url: metadata.meetingURL,
-            title: metadata.titles.provider ?? metadata.titles.window,
+            title: metadata.titles.provider ?? metadata.titles.meetingCode ?? metadata.titles.window,
             calendarEventID: metadata.calendar?.eventIdentifier,
             applicationBundleID: metadata.applicationBundleID,
             startedAt: metadata.startedAt, endedAt: metadata.endedAt
@@ -2125,7 +2125,7 @@ public final class PipitRuntime {
             let candidate = ReconnectMatcher.Candidate(
                 meetingID: earlier.id, provider: earlier.provider,
                 providerMeetingID: earlier.providerMeetingID, url: earlier.meetingURL,
-                title: earlier.titles.provider ?? earlier.titles.window,
+                title: earlier.titles.provider ?? earlier.titles.meetingCode ?? earlier.titles.window,
                 calendarEventID: earlier.calendar?.eventIdentifier,
                 applicationBundleID: earlier.applicationBundleID,
                 startedAt: earlier.startedAt, endedAt: earlier.endedAt
