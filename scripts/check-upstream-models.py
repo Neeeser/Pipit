@@ -11,7 +11,8 @@ is waiting to be evaluated:
   with the files that changed;
 - a copy whose `main` is no longer the recorded commit, which means the files
   people download changed without a pin change;
-- a Swift package with a GitHub release newer than its exact pin.
+- a Swift package with a GitHub release newer than its exact pin;
+- a repository or recorded commit that no longer exists upstream or in a copy.
 
 It prints one line per item and writes a Markdown report. With --verify it
 instead checks that each copy holds its upstream commit's files byte for byte,
@@ -20,7 +21,8 @@ model cards and Git settings aside.
     python3 scripts/check-upstream-models.py --report upstream-report.md
     python3 scripts/check-upstream-models.py --verify
 
-Exits 0 whether or not anything changed; a network or API failure exits 1.
+The report run exits 0 whether or not anything changed. --verify exits 1 when
+a copy differs from its upstream commit. A network or API failure exits 1.
 """
 
 from __future__ import annotations
@@ -100,24 +102,44 @@ def file_changes(before: dict[str, str], after: dict[str, str]) -> list[str]:
 def check_models(models: list[dict[str, str]]) -> list[Finding]:
     findings = []
     for model in models:
-        upstream, copy = model["upstream"], model["copy"]
-        head = hub_head(upstream)
-        if head != model["upstreamCommit"]:
-            changes = file_changes(hub_files(upstream, model["upstreamCommit"]), hub_files(upstream, head))
+        try:
+            findings.extend(check_model(model))
+        except urllib.error.HTTPError as error:
+            # The Hub answers 401 for a repository that does not exist (or is
+            # private) and 404 for a commit it does not have. A deleted
+            # repository, or history rewritten past the recorded commit, is
+            # exactly what this check exists to report.
+            if error.code not in (401, 404):
+                raise
             findings.append(
                 Finding(
-                    f"`{upstream}` moved from `{model['upstreamCommit'][:12]}` to `{head[:12]}`",
-                    changes or ["no file content changed (history only)"],
+                    f"`{model['upstream']}` or its copy `{model['copy']}` could not be read",
+                    [f"The Hub answered {error.code} for {error.url}: the repository or the recorded commit is gone."],
                 )
             )
-        copy_head = hub_head(copy)
-        if copy_head != model["copyCommit"]:
-            findings.append(
-                Finding(
-                    f"Pipit's copy `{copy}` is at `{copy_head[:12]}`, not the recorded `{model['copyCommit'][:12]}`",
-                    ["The files people download changed without a change to scripts/model-mirrors.json."],
-                )
+    return findings
+
+
+def check_model(model: dict[str, str]) -> list[Finding]:
+    findings = []
+    upstream, copy = model["upstream"], model["copy"]
+    head = hub_head(upstream)
+    if head != model["upstreamCommit"]:
+        changes = file_changes(hub_files(upstream, model["upstreamCommit"]), hub_files(upstream, head))
+        findings.append(
+            Finding(
+                f"`{upstream}` moved from `{model['upstreamCommit'][:12]}` to `{head[:12]}`",
+                changes or ["no file content changed (history only)"],
             )
+        )
+    copy_head = hub_head(copy)
+    if copy_head != model["copyCommit"]:
+        findings.append(
+            Finding(
+                f"Pipit's copy `{copy}` is at `{copy_head[:12]}`, not the recorded `{model['copyCommit'][:12]}`",
+                ["The files people download changed without a change to scripts/model-mirrors.json."],
+            )
+        )
     return findings
 
 
@@ -127,7 +149,11 @@ def exact_pins(manifest: str) -> list[tuple[str, str]]:
 
 
 def version_key(version: str) -> tuple[int, ...]:
-    return tuple(int(part) for part in re.findall(r"\d+", version))
+    parts = [int(part) for part in re.findall(r"\d+", version)]
+    # 1.1 and 1.1.0 name the same release.
+    while parts and parts[-1] == 0:
+        parts.pop()
+    return tuple(parts)
 
 
 def check_packages(manifest: str) -> list[Finding]:
@@ -164,7 +190,7 @@ def verify(models: list[dict[str, str]]) -> int:
             upstream.pop(path, None)
             copy.pop(path, None)
         changes = file_changes(upstream, copy)
-        status = "matches" if not changes else f"{len(changes)} differences"
+        status = "model files match" if not changes else f"{len(changes)} differences"
         print(f"{model['copy']}: {len(copy)} files, {status}")
         for line in changes:
             print(f"  {line}")

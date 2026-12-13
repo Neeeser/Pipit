@@ -23,16 +23,29 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: python3 -I scripts/check-upstream-models.py --report upstream-report.md
-      - name: Open or update the issue
-        if: steps.check.outputs.changed == 'true'
+      - name: Open, update or close the issue
         env:
           GH_TOKEN: ${{ github.token }}
+          CHANGED: ${{ steps.check.outputs.changed }}
           TITLE: Upstream speech models or packages have new revisions
         run: |
           number=$(gh issue list --state open --search "in:title \"$TITLE\"" --json number,title \
             --jq "map(select(.title == env.TITLE)) | .[0].number // empty")
-          if [ -n "$number" ]; then
-            gh issue edit "$number" --body-file upstream-report.md
-          else
+          if [ "$CHANGED" != "true" ]; then
+            # Everything listed was adopted or declined, so the issue no longer applies.
+            if [ -n "$number" ]; then
+              gh issue close "$number" --comment "No upstream changes are waiting for evaluation."
+            fi
+            exit 0
+          fi
+          if [ -z "$number" ]; then
             gh issue create --title "$TITLE" --body-file upstream-report.md
+            exit 0
+          fi
+          # GitHub sends no notification for an edited description, so a
+          # change in the findings is also posted as a comment.
+          current=$(gh issue view "$number" --json body --jq .body)
+          if [ "$current" != "$(cat upstream-report.md)" ]; then
+            gh issue edit "$number" --body-file upstream-report.md
+            gh issue comment "$number" --body "The findings changed. The description lists what is waiting now."
           fi
