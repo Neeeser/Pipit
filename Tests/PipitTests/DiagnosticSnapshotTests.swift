@@ -118,10 +118,13 @@ struct DiagnosticSnapshotTests {
         #expect(model("gpt-5.1", .custom) == "custom")
 
         var settings = AppSettings()
-        settings.models.transcription = AIModelSettings.transcriptionChoices[1]
-        let values = DiagnosticSnapshot.settings(settings, context: Self.context())
-        #expect(values["cloudTranscriptionModel"] == .string(AIModelSettings.transcriptionChoices[1]))
+        settings.models.transcription = AIModelSettings.transcriptionChoices[0]
+        var values = DiagnosticSnapshot.settings(settings, context: Self.context())
+        #expect(values["cloudTranscriptionModel"] == .string(AIModelSettings.transcriptionChoices[0]))
         #expect(values["metadataModel"] == .string(AIModelSettings.defaultMetadataModel))
+        settings.models.transcription = "my-finetune"
+        values = DiagnosticSnapshot.settings(settings, context: Self.context())
+        #expect(values["cloudTranscriptionModel"] == .string("custom"))
     }
 
     @Test("the custom endpoint is its scheme and whether it is this Mac")
