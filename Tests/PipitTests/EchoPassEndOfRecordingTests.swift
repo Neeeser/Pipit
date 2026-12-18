@@ -8,11 +8,14 @@ import Testing
 /// nothing else, so what reaches the file can be compared with what went in.
 private final class DelayingCanceller: EchoCancelling {
     let blockFrames = 160
-    let latencyFrames = 400
+    let latencyFrames: Int
     var reportedRemovalDB: Double? { nil }
     private var held: [Float]
 
-    init() { held = [Float](repeating: 0, count: latencyFrames) }
+    init(latencyFrames: Int) {
+        self.latencyFrames = latencyFrames
+        held = [Float](repeating: 0, count: latencyFrames)
+    }
 
     func process(microphone: inout [Float], reference: [Float]) -> Bool {
         held += microphone
@@ -47,29 +50,57 @@ struct EchoPassEndOfRecordingTests {
         return samples
     }
 
-    @Test("the end of the recording comes out of the canceller instead of being replaced by silence")
-    func theEndOfTheRecordingIsNotSilence() throws {
+    /// Recording lengths and delays around the edges: no delay, a delay
+    /// longer than the recording, and lengths that end part-way through a
+    /// block.
+    static let shapes: [(frames: Int, latency: Int)] = [
+        (16_000, 400), (16_077, 400), (16_000, 0), (1_000, 2_000), (159, 400), (16_000, 49_152),
+    ]
+
+    @Test("the whole recording comes out of the canceller, the end included", arguments: shapes)
+    func theWholeRecordingComesOut(shape: (frames: Int, latency: Int)) throws {
         let root = try TestPaths.makeTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
         let microphone = root.appendingPathComponent("mic.wav")
         let reference = root.appendingPathComponent("remote.wav")
         let output = root.appendingPathComponent("cleaned.wav")
-        let frames = 16_000
-        try Self.writeTone(to: microphone, frames: frames, amplitude: 0.3)
-        try Self.writeTone(to: reference, frames: frames, amplitude: 0)
+        try Self.writeTone(to: microphone, frames: shape.frames, amplitude: 0.3)
+        try Self.writeTone(to: reference, frames: shape.frames, amplitude: 0)
 
         _ = try EchoCancellationPass.clean(
             microphoneFile: microphone, referenceFile: reference, referenceOffset: 0, to: output,
-            canceller: { DelayingCanceller() }
+            canceller: { DelayingCanceller(latencyFrames: shape.latency) }
         )
 
         let recorded = try Self.read(microphone)
         let cleaned = try Self.read(output)
         #expect(cleaned.count == recorded.count, "the cleaned file is the length of the recording")
-        let tail = 400
-        let recordedTail = recorded.suffix(tail)
-        let cleanedTail = cleaned.suffix(tail)
-        let largest = zip(recordedTail, cleanedTail).map { abs($0 - $1) }.max() ?? .infinity
-        #expect(largest < 1e-3, "the last stretch of the recording is the recording, not silence")
+        let largest = zip(recorded, cleaned).map { abs($0 - $1) }.max() ?? .infinity
+        #expect(largest < 1e-3, "every sample is the recording's, the last ones included")
+    }
+
+    @Test("the pass after a call matches the sequential pass to the last sample")
+    func wholeRecordingMatchesSequential() throws {
+        let root = try TestPaths.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let microphone = root.appendingPathComponent("mic.wav")
+        let reference = root.appendingPathComponent("remote.wav")
+        // Longer than the overlapped pass's three seconds of delay, and not a
+        // whole number of its groups.
+        try Self.writeTone(to: microphone, frames: 85_123, amplitude: 0.3)
+        try Self.writeTone(to: reference, frames: 85_123, amplitude: 0.2)
+        var outputs: [[Float]] = []
+        for wholeRecording in [false, true] {
+            let output = root.appendingPathComponent("cleaned-\(wholeRecording).wav")
+            _ = try EchoCancellationPass.clean(
+                microphoneFile: microphone, referenceFile: reference, referenceOffset: 0, to: output,
+                canceller: { try EchoModels.shippedCanceller(sampleRate: 16_000, wholeRecording: wholeRecording) }
+            )
+            outputs.append(try Self.read(output))
+        }
+        #expect(outputs[0].count == outputs[1].count)
+        let largest = zip(outputs[0], outputs[1]).map { abs($0 - $1) }.max() ?? .infinity
+        // The network sums its products in another order when batched.
+        #expect(largest < 1e-4, "largest difference \(largest)")
     }
 }

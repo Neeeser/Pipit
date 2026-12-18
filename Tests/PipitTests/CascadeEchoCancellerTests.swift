@@ -72,4 +72,11 @@ struct CascadeEchoCancellerTests {
             #expect(overlapped.output[block] == sequential.output[block - delay], "block \(block)")
         }
     }
+
+    @Test("one object cannot be both stages when they overlap")
+    func oneObjectCannotBeBothOverlappedStages() {
+        let stage = RunningStage(blockFrames: 256, share: 0.2)
+        #expect(CascadeEchoCanceller(first: stage, second: stage, overlapBlocks: 2) == nil)
+        #expect(CascadeEchoCanceller(first: stage, second: stage, overlapBlocks: 0) != nil)
+    }
 }

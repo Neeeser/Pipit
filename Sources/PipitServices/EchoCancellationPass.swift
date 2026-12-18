@@ -82,8 +82,8 @@ public struct EchoCancellationPass {
     ///
     /// `sink` receives the samples the microphone actually recorded, on the
     /// recording's own clock: the canceller's output delay is taken back off
-    /// the front and the tail padded with silence, so a position in the
-    /// cleaned file is the same position in the recording. A caller that only
+    /// the front and drained from the canceller at the end, so a position in
+    /// the cleaned file is the same position in the recording. A caller that only
     /// wants the levels passes a sink that does nothing, and nothing is
     /// written anywhere.
     ///
@@ -162,7 +162,7 @@ public struct EchoCancellationPass {
         var samplesInWindow = 0
         var reportedRemoval = 0.0
         // The canceller's output delay: this many cleaned samples are held
-        // back at the front, and the same number of zeros added at the end.
+        // back at the front, and drained out at the end by feeding silence.
         var toDrop = canceller.latencyFrames
         var recordedTotal: Int64 = 0
 

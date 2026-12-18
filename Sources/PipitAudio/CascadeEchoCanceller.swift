@@ -36,10 +36,12 @@ public final class CascadeEchoCanceller: EchoCancelling {
     private var handedOn: (microphone: [Float], reference: [Float])?
     /// Cleaned samples not yet handed back.
     private var ready: [Float] = []
-    /// One thread for the first stage for the life of the cascade. LocalVQE
-    /// keeps working buffers in `thread_local` storage, so a stage that moved
-    /// between threads, as blocks on a dispatch queue can, would read buffers
-    /// another thread left behind and clean differently.
+    /// One thread for the first stage for the life of the cascade. With the
+    /// filter on a serial dispatch queue, whose blocks can run on different
+    /// threads, a 35-minute recording came out slightly different from the
+    /// sequential pass; on one thread it matched it exactly. LocalVQE keeps
+    /// some working buffers in `thread_local` storage, which is the likely
+    /// reason, though which buffer carries over was not found.
     private var worker: StageThread?
 
     deinit { worker?.finish() }
@@ -49,6 +51,9 @@ public final class CascadeEchoCanceller: EchoCancelling {
         let a = first.blockFrames
         let b = second.blockFrames
         guard a > 0, b > 0, a % b == 0 || b % a == 0, overlapBlocks >= 0 else { return nil }
+        // Overlapped, the two stages run at the same time on two threads, so
+        // they must be two objects.
+        guard overlapBlocks == 0 || first !== second else { return nil }
         self.first = first
         self.second = second
         self.overlapBlocks = overlapBlocks
