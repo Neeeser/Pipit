@@ -89,4 +89,11 @@ struct MeetingsListLayoutTests {
         let first = try #require(ys.first)
         #expect(first <= top && first > top - 40)
     }
+
+    @Test("a window with no end returns every row and does not crash")
+    func aWindowWithNoEnd() {
+        let placed = layout([3, 2]).placements(from: 0, to: .infinity)
+        #expect(placed.count == 2 + 5)
+        #expect(layout([3, 2]).placements(from: -.infinity, to: 100).first?.y == 0)
+    }
 }

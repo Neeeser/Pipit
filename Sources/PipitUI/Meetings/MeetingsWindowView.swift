@@ -457,7 +457,9 @@ public struct MeetingsWindowView: View {
 
     @ViewBuilder private func list(_ sections: [MeetingsSection]) -> some View {
         if sections.isEmpty {
-            ScrollView { emptyList }
+            // Leading, as it was inside the lazy stack: a bare scroll view would
+            // center a message narrower than the sidebar.
+            ScrollView { emptyList.frame(maxWidth: .infinity, alignment: .leading) }
         } else {
             MeetingsSidebarList(model: model, sections: sections)
         }

@@ -139,10 +139,11 @@ struct MeetingsListScrollBarTests {
         // The test owns the window; closing it must not release it a second time.
         window.isReleasedWhenClosed = false
         window.contentView = host
-        window.orderFrontRegardless()
+        WindowRender.orderInOutOfSight(window)
         defer { window.close() }
         func settle() async { try? await Task.sleep(for: .milliseconds(150)) }
         await settle()
+        host.layoutSubtreeIfNeeded()
 
         let scroll = try #require(scrollView(in: host))
         var heights: [Double] = []

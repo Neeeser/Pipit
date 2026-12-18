@@ -34,6 +34,7 @@ public struct MeetingsListLayout: Sendable, Equatable {
     private let sectionStarts: [Double]
 
     public init(rowCounts: [Int], headingHeight: Double, rowHeight: Double, bottomInset: Double) {
+        precondition(headingHeight > 0 && rowHeight > 0, "a list cannot be laid out with no height")
         self.rowCounts = rowCounts
         self.headingHeight = headingHeight
         self.rowHeight = rowHeight
@@ -61,8 +62,9 @@ public struct MeetingsListLayout: Sendable, Equatable {
             }
             let rowsTop = start + headingHeight
             let count = rowCounts[section]
-            let first = max(0, Int(((top - rowsTop) / rowHeight).rounded(.down)))
-            let last = min(count, Int(((bottom - rowsTop) / rowHeight).rounded(.up)))
+            // Clamped as Doubles first: an infinite or NaN edge cannot become an Int.
+            let first = Int(min(max(0, ((top - rowsTop) / rowHeight).rounded(.down)), Double(count)))
+            let last = Int(min(max(0, ((bottom - rowsTop) / rowHeight).rounded(.up)), Double(count)))
             if first < last {
                 for row in first..<last {
                     placed.append(
