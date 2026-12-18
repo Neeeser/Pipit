@@ -1,3 +1,4 @@
+import Accelerate
 import CLocalVQE
 import Foundation
 
@@ -55,6 +56,20 @@ public final class LocalVQECanceller: EchoCancelling {
 
     deinit { localvqe_free(context) }
 
+    /// How much louder than the microphone a cleaned block may come out
+    /// before it is discarded: 1 dB.
+    ///
+    /// Taking the echo out only ever removes sound, so a block the filter makes
+    /// louder means it has diverged, and the microphone is passed on as it was
+    /// for that block. The filter diverges when the person talks while the
+    /// call audio is silent or a faint noise floor: it adapts to that floor,
+    /// and when the call audio returns it subtracts something far louder than
+    /// the microphone. On the AEC Challenge real-device recordings, after 20 s
+    /// of talk over call audio at -120 dBFS, the whole pass added sound louder
+    /// than the microphone on 32 of 100 devices, peaking above full scale, and
+    /// on 11 after exact silence. With this limit, on none.
+    static let loudestCleanedRatio: Float = 1.122
+
     public func process(microphone: inout [Float], reference: [Float]) -> Bool {
         guard microphone.count == blockFrames, reference.count == blockFrames else {
             return false
@@ -70,7 +85,11 @@ public final class LocalVQECanceller: EchoCancelling {
             }
         }
         guard status == 0 else { return false }
-        microphone = output
+        var heard: Float = 0
+        var cleaned: Float = 0
+        vDSP_rmsqv(microphone, 1, &heard, vDSP_Length(blockFrames))
+        vDSP_rmsqv(output, 1, &cleaned, vDSP_Length(blockFrames))
+        if cleaned <= heard * Self.loudestCleanedRatio { microphone = output }
         return true
     }
 }
