@@ -455,23 +455,11 @@ public struct MeetingsWindowView: View {
         .help("Show only \(source.displayName)")
     }
 
-    private func list(_ sections: [MeetingsSection]) -> some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 0) {
-                if sections.isEmpty { emptyList }
-                ForEach(sections) { section in
-                    Text(section.title)
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(.tertiary)
-                        .padding(.horizontal, 10)
-                        .padding(.top, 10)
-                        .padding(.bottom, 4)
-                    ForEach(section.rows) { row in
-                        MeetingRowView(model: model, row: row, rowDate: section.rowDate)
-                    }
-                }
-            }
-            .padding(.bottom, 8)
+    @ViewBuilder private func list(_ sections: [MeetingsSection]) -> some View {
+        if sections.isEmpty {
+            ScrollView { emptyList }
+        } else {
+            MeetingsSidebarList(model: model, sections: sections)
         }
     }
 
@@ -641,6 +629,79 @@ struct MeetingRowDetailLine<Trailing: View>: View {
     }
 }
 
+/// What a meeting row says: the badge, the title, and under it the date, the
+/// folder and the faces. Its own view so its natural height can be measured
+/// against the fixed height every row is given.
+struct MeetingRowLine: View {
+    let row: MeetingRow
+    let subtitle: String
+    let folder: FolderRow?
+
+    var body: some View {
+        // The title has the whole width of its line. The faces and the folder
+        // share the second line with the date, where losing a few characters
+        // costs nothing; beside the title they cut it off at a dozen letters.
+        HStack(spacing: 8) {
+            kindIcon
+            VStack(alignment: .leading, spacing: 2) {
+                Text(row.title).font(.callout).lineLimit(1)
+                MeetingRowDetailLine(subtitle: subtitle, folder: folder) { trailing }
+            }
+        }
+    }
+
+    /// The badge every row draws: the application's own mark where this Mac has
+    /// the application, and Pipit's glyph otherwise.
+    ///
+    /// The tinted square is the same either way, so a column of rows reads as
+    /// one thing. It is a rounded square deliberately: a person is a circle
+    /// everywhere in this app, and a meeting is not a person. A real mark comes
+    /// in with its plate keyed off and a little of its saturation taken, so it
+    /// sits on the tint rather than fighting it.
+    @MainActor private var kindIcon: some View {
+        let source = row.summary.source
+        let tint = SourceTint.color(source)
+        return RoundedRectangle(cornerRadius: 7)
+            .fill(tint.opacity(0.18))
+            .frame(width: 26, height: 26)
+            .overlay {
+                if let mark = SourceMark.icon(for: source) {
+                    Image(nsImage: mark)
+                        .resizable()
+                        .interpolation(.high)
+                        .saturation(0.85)
+                        .frame(width: 19, height: 19)
+                } else {
+                    Image(systemName: source.symbolName)
+                        .font(.system(size: 13))
+                        .foregroundStyle(tint)
+                }
+            }
+    }
+
+    /// Faces when there is something to show, and the state otherwise. A
+    /// meeting that failed or is still working has no speakers yet, and a dot
+    /// says more there than three empty circles.
+    @ViewBuilder private var trailing: some View {
+        if row.needsAttention {
+            Circle().fill(.red).frame(width: 7, height: 7)
+        } else if row.isProcessing {
+            Circle().fill(.orange).frame(width: 7, height: 7)
+        } else {
+            HStack(spacing: -4) {
+                ForEach(row.speakers.prefix(3)) { speaker in
+                    SpeakerFace(
+                        name: speaker.displayName ?? "",
+                        identityID: speaker.identityID,
+                        side: 15
+                    )
+                    .overlay(Circle().stroke(.background, lineWidth: 1.5))
+                }
+            }
+        }
+    }
+}
+
 /// The faces are what make an unnamed voice visible from the list: a meeting
 /// still holding one shows the same grey waveform circle the People window uses,
 /// so the work is findable without opening anything.
@@ -652,35 +713,29 @@ struct MeetingRowView: View {
 
     var body: some View {
         let selected = model.selection.contains(row.id)
-        // The title has the whole width of its line. The faces and the folder
-        // share the second line with the date, where losing a few characters
-        // costs nothing; beside the title they cut it off at a dozen letters.
-        return HStack(spacing: 8) {
-            kindIcon
-            VStack(alignment: .leading, spacing: 2) {
-                Text(row.title).font(.callout).lineLimit(1)
-                MeetingRowDetailLine(subtitle: subtitle, folder: model.folderTag(for: row)) { trailing }
+        return MeetingRowLine(row: row, subtitle: subtitle, folder: model.folderTag(for: row))
+            .padding(.horizontal, 6)
+            // Every row stands the same height, so the list knows its whole
+            // height before it draws a row and its scroll bar is right from the
+            // first frame. The line is centered in it.
+            .frame(height: MeetingsListMetrics.rowHeight)
+            // Rounder than a flat list's, to sit with the glass search field and
+            // capsule tags above it.
+            .background(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(selected ? Color.accentColor.opacity(0.18) : .clear)
+            )
+            .padding(.horizontal, 6)
+            .contentShape(Rectangle())
+            .onTapGesture {
+                let flags = NSEvent.modifierFlags
+                model.select(
+                    row.id, extending: flags.contains(.command),
+                    throughRange: flags.contains(.shift), openingLater: true)
             }
-        }
-        .padding(.horizontal, 6)
-        .padding(.vertical, 5)
-        // Rounder than a flat list's, to sit with the glass search field and
-        // capsule tags above it.
-        .background(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(selected ? Color.accentColor.opacity(0.18) : .clear)
-        )
-        .padding(.horizontal, 6)
-        .contentShape(Rectangle())
-        .onTapGesture {
-            let flags = NSEvent.modifierFlags
-            model.select(
-                row.id, extending: flags.contains(.command),
-                throughRange: flags.contains(.shift), openingLater: true)
-        }
-        .contextMenu { menu }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(row.title), \(row.summary.source.listName), \(subtitle)")
+            .contextMenu { menu }
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("\(row.title), \(row.summary.source.listName), \(subtitle)")
     }
 
     /// What a right-click offers. It acts on the whole selection when this row
@@ -748,35 +803,6 @@ struct MeetingRowView: View {
         }
     }
 
-    /// The badge every row draws: the application's own mark where this Mac has
-    /// the application, and Pipit's glyph otherwise.
-    ///
-    /// The tinted square is the same either way, so a column of rows reads as
-    /// one thing. It is a rounded square deliberately: a person is a circle
-    /// everywhere in this app, and a meeting is not a person. A real mark comes
-    /// in with its plate keyed off and a little of its saturation taken, so it
-    /// sits on the tint rather than fighting it.
-    @MainActor private var kindIcon: some View {
-        let source = row.summary.source
-        let tint = SourceTint.color(source)
-        return RoundedRectangle(cornerRadius: 7)
-            .fill(tint.opacity(0.18))
-            .frame(width: 26, height: 26)
-            .overlay {
-                if let mark = SourceMark.icon(for: source) {
-                    Image(nsImage: mark)
-                        .resizable()
-                        .interpolation(.high)
-                        .saturation(0.85)
-                        .frame(width: 19, height: 19)
-                } else {
-                    Image(systemName: source.symbolName)
-                        .font(.system(size: 13))
-                        .foregroundStyle(tint)
-                }
-            }
-    }
-
     /// The source is left to the badge, which already shows it. Spelled out
     /// here as well, it was the part of the line that was always cut off.
     ///
@@ -795,28 +821,6 @@ struct MeetingRowView: View {
             parts.append("\(row.unnamedCount) unnamed")
         }
         return parts.joined(separator: " · ")
-    }
-
-    /// Faces when there is something to show, and the state otherwise. A
-    /// meeting that failed or is still working has no speakers yet, and a dot
-    /// says more there than three empty circles.
-    @ViewBuilder private var trailing: some View {
-        if row.needsAttention {
-            Circle().fill(.red).frame(width: 7, height: 7)
-        } else if row.isProcessing {
-            Circle().fill(.orange).frame(width: 7, height: 7)
-        } else {
-            HStack(spacing: -4) {
-                ForEach(row.speakers.prefix(3)) { speaker in
-                    SpeakerFace(
-                        name: speaker.displayName ?? "",
-                        identityID: speaker.identityID,
-                        side: 15
-                    )
-                    .overlay(Circle().stroke(.background, lineWidth: 1.5))
-                }
-            }
-        }
     }
 }
 
