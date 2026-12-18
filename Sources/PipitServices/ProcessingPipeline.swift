@@ -792,12 +792,21 @@ public actor ProcessingPipeline {
                     // clears the notice.
                     await recordMissingKey(&metadata, settings: settings)
                     // Enrichment is the one part that needs the cloud, and it is
-                    // not what makes a meeting readable. Failing it used to take
-                    // finish() with it, so a lost connection at the end of a call
-                    // left no transcript.md and no mixdown, recoverable only
-                    // through Rebuild Transcript for the first and not at all for
-                    // the second. The words are already on disk; the archive gets
-                    // written either way and the failure is still reported.
+                    // not what makes a meeting readable. The archive (transcript.md,
+                    // the calendar link and the mixdown the player reads) is
+                    // written first, so a slow or failed summary request neither
+                    // holds back playback and the markdown file nor leaves a
+                    // lost connection at the end of a call with no transcript.md
+                    // and no mixdown. The words are already on disk, and a
+                    // failure of the request is still reported below.
+                    let titleBeforeEnrichment = metadata.displayTitle
+                    try await finish(store: store, metadata: &metadata, settings: settings)
+                    // The window reloads a meeting only when its stage changes,
+                    // and the next change is after the request. Saved and
+                    // announced now, so the player and the calendar title show
+                    // while the summary is still being written.
+                    try persist(metadata, to: store)
+                    onAudioArchived(metadata.id)
                     // A recording folded into an earlier one does not write a
                     // summary of its own: the conversation has one, written from
                     // all of its recordings. Read again from disk because the
@@ -825,7 +834,8 @@ public actor ProcessingPipeline {
                             enrichmentFailure = error
                         }
                     }
-                    try await finish(store: store, metadata: &metadata, settings: settings)
+                    try await renderTranscriptAgain(
+                        ifTitleChangedFrom: titleBeforeEnrichment, store: store, metadata: metadata)
                     if let enrichmentFailure { throw enrichmentFailure }
                     metadata.processing.advance(to: .complete, at: clock.now)
                     // Read once more, because a link made while the request was in
@@ -3994,6 +4004,16 @@ public actor ProcessingPipeline {
             ))
     }
 
+    /// The title is part of transcript.md and enrichment may have written one,
+    /// so the document is rendered again when it did. Nothing else in the
+    /// archive depends on the title.
+    private func renderTranscriptAgain(
+        ifTitleChangedFrom title: String, store: MeetingStore, metadata: MeetingMetadata
+    ) async throws {
+        guard metadata.displayTitle != title else { return }
+        try await writeTranscriptMarkdown(store: store, metadata: metadata)
+    }
+
     /// Renders the derived files and links the calendar event.
     private func finish(
         store: MeetingStore, metadata: inout MeetingMetadata, settings: AppSettings
@@ -4001,8 +4021,8 @@ public actor ProcessingPipeline {
         let timeline = try store.readTimeline()
         metadata.durationSeconds = timeline.duration
 
-        try await writeTranscriptMarkdown(store: store, metadata: metadata)
-
+        // The event is linked before the document is rendered, because a
+        // calendar title is the one the document then carries.
         if metadata.calendar == nil, let calendar {
             if let match = await calendar.bestMatch(
                 startedAt: metadata.startedAt,
@@ -4017,6 +4037,8 @@ public actor ProcessingPipeline {
                 )
             }
         }
+
+        try await writeTranscriptMarkdown(store: store, metadata: metadata)
 
         // recording.m4a is derivable and entirely optional; a failure here must
         // not fail the meeting.
