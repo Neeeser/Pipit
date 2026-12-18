@@ -40,6 +40,10 @@ non-ARM `arch/` directories. `ggml-cpu.cpp` includes `amx/amx.h`
 unconditionally, so that one header is present. Its declarations are behind
 an x86 guard and compile to nothing on arm64.
 
+The C++ files build with `-O2` in place of the release default, `-Os`,
+set in `Package.swift`. A newer version is scored by the bake-off with that
+flag, as it ships.
+
 `GGML_USE_BLAS` is not defined. ggml's own CMake turns it on by default on
 macOS, which adds the `ggml-blas` backend as a second device. Pipit compiles
 the CPU backend alone. `GGML_USE_ACCELERATE` is defined, as ggml's CMake does

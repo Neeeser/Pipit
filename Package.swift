@@ -81,12 +81,17 @@ let package = Package(
                 case .headerSearchPath(let path): return .headerSearchPath(path)
                 }
             },
+            // -O2 rather than the release default, -Os: the adaptive filter
+            // runs 2.2 times faster with its loops optimized for speed. Its
+            // output then differs by float rounding, which the echo bake-off
+            // in `Benchmarks/aec` scored as the same on every tier. The C files
+            // measured no faster and keep the default.
             cxxSettings: localVQESettings.map { setting -> CXXSetting in
                 switch setting {
                 case .define(let name, let value): return .define(name, to: value)
                 case .headerSearchPath(let path): return .headerSearchPath(path)
                 }
-            },
+            } + [.unsafeFlags(["-O2"])],
             linkerSettings: [.linkedFramework("Accelerate")]
         ),
 
