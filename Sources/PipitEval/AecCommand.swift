@@ -48,7 +48,7 @@ enum AecCommand {
                 weights: DTLNCanceller.Weights(directory: models, name: EchoModels.networkModel)
             )
         default:
-            return try EchoModels.shippedCanceller(sampleRate: rate)
+            return try EchoModels.shippedCanceller(sampleRate: rate, overlapStages: true)
         }
     }
 

@@ -34,8 +34,11 @@ public enum EchoModels {
         return url
     }
 
-    /// The shipped pass: filter into network.
-    public static func shippedCanceller(sampleRate: Int) throws -> any EchoCancelling {
+    /// The shipped pass: filter into network. A recording cleaned after the call
+    /// passes `overlapStages`, which runs the two on separate cores.
+    public static func shippedCanceller(
+        sampleRate: Int, overlapStages: Bool = false
+    ) throws -> any EchoCancelling {
         let models = try modelDirectory()
         let filterURL = models.appendingPathComponent(filterModel)
         guard FileManager.default.fileExists(atPath: filterURL.path) else {
@@ -49,7 +52,7 @@ public enum EchoModels {
         let network = try DTLNCanceller(
             weights: DTLNCanceller.Weights(directory: models, name: networkModel)
         )
-        guard let cascade = CascadeEchoCanceller(first: filter, second: network) else {
+        guard let cascade = CascadeEchoCanceller(first: filter, second: network, overlapStages: overlapStages) else {
             throw ModelError.refused(networkModel)
         }
         return cascade

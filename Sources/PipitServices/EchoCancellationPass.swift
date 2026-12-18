@@ -97,7 +97,7 @@ public struct EchoCancellationPass {
         microphone: TrackAudioLocation, reference: TrackAudioLocation,
         referenceOffset: Double,
         canceller makeCanceller: () throws -> any EchoCancelling = {
-            try EchoModels.shippedCanceller(sampleRate: Int(readFormat.sampleRate))
+            try EchoModels.shippedCanceller(sampleRate: Int(readFormat.sampleRate), overlapStages: true)
         },
         sink: (ArraySlice<Float>) throws -> Void
     ) throws -> Result {
@@ -117,7 +117,7 @@ public struct EchoCancellationPass {
         microphone: TrackAudioLocation, reference: TrackAudioLocation,
         placements: [Placement],
         canceller makeCanceller: () throws -> any EchoCancelling = {
-            try EchoModels.shippedCanceller(sampleRate: Int(readFormat.sampleRate))
+            try EchoModels.shippedCanceller(sampleRate: Int(readFormat.sampleRate), overlapStages: true)
         },
         sink: (ArraySlice<Float>) throws -> Void
     ) throws -> Result {
@@ -262,11 +262,25 @@ public struct EchoCancellationPass {
             }
             try hand(cleaned.prefix(Int(recordedTotal - flushed)))
         }
-        // The delay's worth of silence at the end keeps the file the length
-        // of the recording.
-        let remaining = Int(recordedTotal - flushed)
-        if remaining > 0 {
-            try hand([Float](repeating: 0, count: remaining)[...])
+        // The canceller still holds the last `latencyFrames` of the
+        // recording. Silence is fed in until they come out, so the end of the
+        // cleaned file is the end of what was said rather than a gap the
+        // length of the delay.
+        while flushed < recordedTotal {
+            var silence = [Float](repeating: 0, count: block)
+            guard canceller.process(microphone: &silence, reference: [Float](repeating: 0, count: block)) else {
+                throw ProcessingError.localProcessingFailed(
+                    reason: "the echo canceller refused a block of \(block) frames",
+                    retryable: false
+                )
+            }
+            var cleaned = silence[...]
+            if toDrop > 0 {
+                let drop = min(toDrop, cleaned.count)
+                cleaned = cleaned.dropFirst(drop)
+                toDrop -= drop
+            }
+            try hand(cleaned.prefix(Int(recordedTotal - flushed)))
         }
         result.frames = flushed
         return result
