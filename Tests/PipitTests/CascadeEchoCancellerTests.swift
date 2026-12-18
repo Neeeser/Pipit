@@ -38,7 +38,7 @@ struct CascadeEchoCancellerTests {
         }
     }
 
-    private func run(overlapStages: Bool, input: [(microphone: [Float], reference: [Float])]) throws -> (
+    private func run(overlapBlocks: Int, input: [(microphone: [Float], reference: [Float])]) throws -> (
         output: [[Float]], latency: Int
     ) {
         // Stage blocks of different sizes, as the shipped pair has.
@@ -46,7 +46,7 @@ struct CascadeEchoCancellerTests {
             CascadeEchoCanceller(
                 first: RunningStage(blockFrames: 256, share: 0.2),
                 second: RunningStage(blockFrames: 128, share: 0.1),
-                overlapStages: overlapStages
+                overlapBlocks: overlapBlocks
             ))
         var output: [[Float]] = []
         for block in input {
@@ -57,16 +57,19 @@ struct CascadeEchoCancellerTests {
         return (output, cascade.latencyFrames)
     }
 
-    @Test("overlapping the stages gives the same samples, one block later")
-    func overlapGivesTheSameSamplesOneBlockLater() throws {
+    @Test("overlapping the stages gives the same samples, two groups less a block later", arguments: [1, 3])
+    func overlapGivesTheSameSamplesLater(group: Int) throws {
         let input = blocks(count: 40, size: 256)
-        let sequential = try run(overlapStages: false, input: input)
-        let overlapped = try run(overlapStages: true, input: input)
+        let sequential = try run(overlapBlocks: 0, input: input)
+        let overlapped = try run(overlapBlocks: group, input: input)
+        let delay = 2 * group - 1
 
-        #expect(overlapped.latency == sequential.latency + 256, "the extra block is reported as latency")
-        #expect(overlapped.output[0].allSatisfy { $0 == 0 }, "nothing has gone through both stages yet")
-        for block in 1..<input.count {
-            #expect(overlapped.output[block] == sequential.output[block - 1], "block \(block)")
+        #expect(overlapped.latency == sequential.latency + delay * 256, "the extra delay is reported as latency")
+        for block in 0..<delay {
+            #expect(overlapped.output[block].allSatisfy { $0 == 0 }, "nothing has gone through both stages yet")
+        }
+        for block in delay..<input.count {
+            #expect(overlapped.output[block] == sequential.output[block - delay], "block \(block)")
         }
     }
 }

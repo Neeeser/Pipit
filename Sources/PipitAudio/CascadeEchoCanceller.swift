@@ -13,12 +13,14 @@ import Foundation
 /// The block is the two cancellers' blocks combined, so a caller feeds one
 /// size and each stage sees whole blocks of its own.
 ///
-/// With `overlapStages`, the first stage works on a block while the second
-/// finishes the one before it, on another core. Each stage still sees the same
-/// samples in the same order, so the output is the same as without it, one
-/// block later. A recording cleaned after the call takes about as long as its
-/// slower stage instead of both together. A live caller leaves it off, because
-/// it adds a block of delay and a second busy core beside the capture.
+/// With `overlapBlocks`, the first stage works on a group of that many blocks
+/// while the second finishes the group before it, on another core. Each stage
+/// still sees the same samples in the same order, so the output is the same
+/// as without it, later by two groups less a block. A recording cleaned after
+/// the call takes about as long as its slower stage instead of both together.
+/// A group as long as the second stage's own chunk keeps that stage's burst of
+/// work beside a whole group of the first stage's. A live caller leaves it at
+/// zero, because it adds delay and a second busy core beside the capture.
 public final class CascadeEchoCanceller: EchoCancelling {
     public let blockFrames: Int
     public let latencyFrames: Int
@@ -26,11 +28,14 @@ public final class CascadeEchoCanceller: EchoCancelling {
 
     private let first: any EchoCancelling
     private let second: any EchoCancelling
-    private let overlapStages: Bool
-    /// The first stage's output for the previous block and the call audio that
-    /// goes with it, waiting for the second stage. Empty until a block has gone
-    /// through the first stage.
+    private let overlapBlocks: Int
+    /// Blocks received for the group that is filling.
+    private var incoming: (microphone: [Float], reference: [Float]) = ([], [])
+    /// The first stage's output for the previous group and the call audio that
+    /// goes with it, waiting for the second stage.
     private var handedOn: (microphone: [Float], reference: [Float])?
+    /// Cleaned samples not yet handed back.
+    private var ready: [Float] = []
     /// One thread for the first stage for the life of the cascade. LocalVQE
     /// keeps working buffers in `thread_local` storage, so a stage that moved
     /// between threads, as blocks on a dispatch queue can, would read buffers
@@ -40,42 +45,60 @@ public final class CascadeEchoCanceller: EchoCancelling {
     deinit { worker?.finish() }
 
     /// Nil when one stage's block does not divide the other's.
-    public init?(first: any EchoCancelling, second: any EchoCancelling, overlapStages: Bool = false) {
+    public init?(first: any EchoCancelling, second: any EchoCancelling, overlapBlocks: Int = 0) {
         let a = first.blockFrames
         let b = second.blockFrames
-        guard a > 0, b > 0, a % b == 0 || b % a == 0 else { return nil }
+        guard a > 0, b > 0, a % b == 0 || b % a == 0, overlapBlocks >= 0 else { return nil }
         self.first = first
         self.second = second
-        self.overlapStages = overlapStages
+        self.overlapBlocks = overlapBlocks
         blockFrames = max(a, b)
-        latencyFrames = first.latencyFrames + second.latencyFrames + (overlapStages ? max(a, b) : 0)
+        let groupDelay = overlapBlocks > 0 ? (2 * overlapBlocks - 1) * max(a, b) : 0
+        latencyFrames = first.latencyFrames + second.latencyFrames + groupDelay
     }
 
     public func process(microphone: inout [Float], reference: [Float]) -> Bool {
         guard microphone.count == blockFrames, reference.count == blockFrames else { return false }
-        guard overlapStages else {
+        guard overlapBlocks > 0 else {
             return run(first, microphone: &microphone, reference: reference)
                 && run(second, microphone: &microphone, reference: reference)
         }
-        // The first stage takes this block on the worker. This thread gives the
-        // second stage the block the first finished last time, and returns that.
-        let job = FirstStageJob(stage: first, size: blockFrames, microphone: microphone, reference: reference)
+        incoming.microphone += microphone
+        incoming.reference += reference
+        if incoming.microphone.count == overlapBlocks * blockFrames {
+            guard overlapGroup() else { return false }
+        }
+        // Nothing has been through both stages until the second group is
+        // whole. The caller drops that much output as latency.
+        if ready.count >= blockFrames {
+            microphone = Array(ready[0..<blockFrames])
+            ready.removeFirst(blockFrames)
+        } else {
+            microphone = [Float](repeating: 0, count: blockFrames)
+        }
+        return true
+    }
+
+    /// The first stage takes the group just filled on the worker. This thread
+    /// gives the second stage the group the first finished last time.
+    private func overlapGroup() -> Bool {
+        let size = incoming.microphone.count
+        let job = FirstStageJob(
+            stage: first, size: size, microphone: incoming.microphone, reference: incoming.reference)
         let thread = worker ?? StageThread()
         worker = thread
         thread.start(job)
         var secondSucceeded = true
         if var previous = handedOn {
-            secondSucceeded = run(second, microphone: &previous.microphone, reference: previous.reference)
-            microphone = previous.microphone
-        } else {
-            // Nothing has been through the first stage yet. The caller drops
-            // this block's worth of output as latency.
-            microphone = [Float](repeating: 0, count: blockFrames)
+            secondSucceeded = Self.runStage(
+                second, size: previous.microphone.count, microphone: &previous.microphone,
+                reference: previous.reference)
+            ready += previous.microphone
         }
         thread.wait()
         guard job.succeeded, secondSucceeded else { return false }
-        let incoming = job.microphone
-        handedOn = (incoming, reference)
+        handedOn = (job.microphone, incoming.reference)
+        incoming = ([], [])
         return true
     }
 

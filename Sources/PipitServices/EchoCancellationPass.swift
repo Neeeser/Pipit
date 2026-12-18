@@ -97,7 +97,7 @@ public struct EchoCancellationPass {
         microphone: TrackAudioLocation, reference: TrackAudioLocation,
         referenceOffset: Double,
         canceller makeCanceller: () throws -> any EchoCancelling = {
-            try EchoModels.shippedCanceller(sampleRate: Int(readFormat.sampleRate), overlapStages: true)
+            try EchoModels.shippedCanceller(sampleRate: Int(readFormat.sampleRate), wholeRecording: true)
         },
         sink: (ArraySlice<Float>) throws -> Void
     ) throws -> Result {
@@ -117,7 +117,7 @@ public struct EchoCancellationPass {
         microphone: TrackAudioLocation, reference: TrackAudioLocation,
         placements: [Placement],
         canceller makeCanceller: () throws -> any EchoCancelling = {
-            try EchoModels.shippedCanceller(sampleRate: Int(readFormat.sampleRate), overlapStages: true)
+            try EchoModels.shippedCanceller(sampleRate: Int(readFormat.sampleRate), wholeRecording: true)
         },
         sink: (ArraySlice<Float>) throws -> Void
     ) throws -> Result {

@@ -24,8 +24,9 @@ public final class DTLNCanceller: EchoCancelling {
 
     public var blockFrames: Int { Self.hop }
     /// The block's first hop comes out when the block is complete, three
-    /// hops after it went in.
-    public var latencyFrames: Int { Self.block - Self.hop }
+    /// hops after it went in, and a chunk of hops is held back until it is
+    /// whole.
+    public var latencyFrames: Int { Self.block - Self.hop + (chunkHops - 1) * Self.hop }
     public var reportedRemovalDB: Double? { nil }
 
     /// A weight file and its index, as the exporter writes them.
@@ -108,10 +109,25 @@ public final class DTLNCanceller: EchoCancelling {
         }
 
         mutating func step(_ input: [Float]) {
-            let n = vDSP_Length(4 * units)
             // gates = x . kernel + h . recurrent + bias, each product a row
             // vector times a matrix.
-            vDSP_mmul(input, 1, kernel, 1, &gates, 1, 1, n, vDSP_Length(inputs))
+            vDSP_mmul(input, 1, kernel, 1, &gates, 1, 1, vDSP_Length(4 * units), vDSP_Length(inputs))
+            finishStep()
+        }
+
+        /// One step whose input product, x . kernel, was computed already,
+        /// for a chunk of steps at once.
+        mutating func step(projected: UnsafePointer<Float>) {
+            gates.withUnsafeMutableBufferPointer { z in
+                z.baseAddress!.update(from: projected, count: 4 * units)
+            }
+            finishStep()
+        }
+
+        /// The recurrent product, the bias and the gates, after `gates` holds
+        /// x . kernel.
+        private mutating func finishStep() {
+            let n = vDSP_Length(4 * units)
             vDSP_mmul(hidden, 1, recurrent, 1, &scratch, 1, 1, n, vDSP_Length(units))
             gates.withUnsafeMutableBufferPointer { z in
                 vDSP_vadd(z.baseAddress!, 1, scratch, 1, z.baseAddress!, 1, n)
@@ -196,6 +212,16 @@ public final class DTLNCanceller: EchoCancelling {
     private let gateBias: [Float]
     private let decoder: [Float]  // block x block
 
+    /// Hops computed together after a call; 1 is the per-hop path.
+    private let chunkHops: Int
+    /// `encoder` and `decoder` transposed, so a chunk of blocks can be
+    /// multiplied as rows.
+    private let encoderRows: [Float]
+    private let decoderRows: [Float]
+    private var pendingMicrophone: [Float] = []
+    private var pendingReference: [Float] = []
+    private var finished: [Float] = []
+
     private let forward: vDSP_DFT_Setup
     private let inverse: vDSP_DFT_Setup
     private var micWindow = [Float](repeating: 0, count: block)
@@ -219,7 +245,13 @@ public final class DTLNCanceller: EchoCancelling {
     private var gate = [Float](repeating: 0, count: block)
     private var decoded = [Float](repeating: 0, count: block)
 
-    public init(weights: Weights) throws {
+    /// - Parameter chunkHops: hops computed together. Each layer then reads
+    ///   its weights once per chunk instead of once per hop, which is most of
+    ///   the network's time, and the output comes `chunkHops - 1` hops later.
+    ///   For a recording cleaned after the call; a live caller keeps 1.
+    public init(weights: Weights, chunkHops: Int = 1) throws {
+        guard chunkHops >= 1 else { throw Weights.WeightsError.mismatch }
+        self.chunkHops = chunkHops
         let u = weights.units
         let b = Self.bins
         let blk = Self.block
@@ -258,6 +290,8 @@ public final class DTLNCanceller: EchoCancelling {
         gateKernel = try weights.tensor("p2.dense.kernel", count: u * blk)
         gateBias = try weights.tensor("p2.dense.bias", count: blk)
         decoder = try weights.tensor("p2.decoder", count: blk * blk)
+        encoderRows = Self.transposed(encoder, side: blk)
+        decoderRows = Self.transposed(decoder, side: blk)
         guard let forward = vDSP_DFT_zrop_CreateSetup(nil, vDSP_Length(blk), .FORWARD),
             let inverse = vDSP_DFT_zrop_CreateSetup(nil, vDSP_Length(blk), .INVERSE)
         else { throw Weights.WeightsError.mismatch }
@@ -272,6 +306,26 @@ public final class DTLNCanceller: EchoCancelling {
 
     public func process(microphone: inout [Float], reference: [Float]) -> Bool {
         guard microphone.count == Self.hop, reference.count == Self.hop else { return false }
+        guard chunkHops > 1 else { return processHop(microphone: &microphone, reference: reference) }
+        pendingMicrophone += microphone
+        pendingReference += reference
+        if pendingMicrophone.count == chunkHops * Self.hop {
+            processChunk()
+            pendingMicrophone.removeAll(keepingCapacity: true)
+            pendingReference.removeAll(keepingCapacity: true)
+        }
+        // Until the first chunk is complete there is nothing to hand back,
+        // which the latency reports.
+        if finished.count >= Self.hop {
+            microphone = Array(finished[0..<Self.hop])
+            finished.removeFirst(Self.hop)
+        } else {
+            microphone = [Float](repeating: 0, count: Self.hop)
+        }
+        return true
+    }
+
+    private func processHop(microphone: inout [Float], reference: [Float]) -> Bool {
         slide(&micWindow, in: microphone)
         slide(&farWindow, in: reference)
 
@@ -317,6 +371,137 @@ public final class DTLNCanceller: EchoCancelling {
         }
         microphone.replaceSubrange(0..<hop, with: overlap[0..<hop])
         return true
+    }
+
+    /// The same arithmetic as `processHop` over `chunkHops` hops, ordered by
+    /// layer instead of by hop. Nothing a layer computes feeds an earlier
+    /// layer or the input, so each layer's input product runs for the whole
+    /// chunk as one matrix product, and only the recurrent products step
+    /// through the hops.
+    private func processChunk() {
+        let hops = chunkHops
+        let hop = Self.hop
+        let bins = Self.bins
+        let blk = Self.block
+        let half = blk / 2
+
+        // Stage one's features, hop by hop: the windows slide.
+        var spectralInputs = [Float](repeating: 0, count: hops * 2 * bins)
+        var micReal = [Float](repeating: 0, count: hops * half)
+        var micImag = [Float](repeating: 0, count: hops * half)
+        var farWindows = [Float](repeating: 0, count: hops * blk)
+        for t in 0..<hops {
+            slide(&micWindow, in: Array(pendingMicrophone[(t * hop)..<((t + 1) * hop)]))
+            slide(&farWindow, in: Array(pendingReference[(t * hop)..<((t + 1) * hop)]))
+            transform(micWindow, real: &realMic, imag: &imagMic)
+            transform(farWindow, real: &realFar, imag: &imagFar)
+            logPower(real: realMic, imag: imagMic, into: &micFeatures)
+            logPower(real: realFar, imag: imagFar, into: &farFeatures)
+            micNorm.apply(&micFeatures)
+            farNorm.apply(&farFeatures)
+            spectralInputs.replaceSubrange((t * 2 * bins)..<(t * 2 * bins + bins), with: micFeatures)
+            spectralInputs.replaceSubrange((t * 2 * bins + bins)..<((t + 1) * 2 * bins), with: farFeatures)
+            micReal.replaceSubrange((t * half)..<((t + 1) * half), with: realMic)
+            micImag.replaceSubrange((t * half)..<((t + 1) * half), with: imagMic)
+            farWindows.replaceSubrange((t * blk)..<((t + 1) * blk), with: farWindow)
+        }
+
+        let spectralHidden = Self.run(&spectralOne, inputs: spectralInputs, hops: hops)
+        let spectralOut = Self.run(&spectralTwo, inputs: spectralHidden, hops: hops)
+        var masks = [Float](repeating: 0, count: hops * bins)
+        vDSP_mmul(
+            spectralOut, 1, maskKernel, 1, &masks, 1, vDSP_Length(hops), vDSP_Length(bins), vDSP_Length(units))
+        Self.addRowBias(maskBias, to: &masks, rows: hops)
+        sigmoid(&masks)
+
+        // The masked spectrum back to samples, hop by hop.
+        var estimates = [Float](repeating: 0, count: hops * blk)
+        for t in 0..<hops {
+            realMic.replaceSubrange(0..<half, with: micReal[(t * half)..<((t + 1) * half)])
+            imagMic.replaceSubrange(0..<half, with: micImag[(t * half)..<((t + 1) * half)])
+            mask.replaceSubrange(0..<bins, with: masks[(t * bins)..<((t + 1) * bins)])
+            applyMask()
+            estimates.replaceSubrange((t * blk)..<((t + 1) * blk), with: estimate)
+        }
+
+        // Stage two.
+        var encodedEstimates = [Float](repeating: 0, count: hops * blk)
+        var encodedPlayed = [Float](repeating: 0, count: hops * blk)
+        vDSP_mmul(
+            estimates, 1, encoderRows, 1, &encodedEstimates, 1, vDSP_Length(hops), vDSP_Length(blk),
+            vDSP_Length(blk))
+        vDSP_mmul(
+            farWindows, 1, encoderRows, 1, &encodedPlayed, 1, vDSP_Length(hops), vDSP_Length(blk),
+            vDSP_Length(blk))
+        var temporalInputs = [Float](repeating: 0, count: hops * 2 * blk)
+        for t in 0..<hops {
+            var normalisedEstimate = Array(encodedEstimates[(t * blk)..<((t + 1) * blk)])
+            var normalisedPlayed = Array(encodedPlayed[(t * blk)..<((t + 1) * blk)])
+            estimateNorm.apply(&normalisedEstimate)
+            playedNorm.apply(&normalisedPlayed)
+            temporalInputs.replaceSubrange((t * 2 * blk)..<(t * 2 * blk + blk), with: normalisedEstimate)
+            temporalInputs.replaceSubrange((t * 2 * blk + blk)..<((t + 1) * 2 * blk), with: normalisedPlayed)
+        }
+        let temporalHidden = Self.run(&temporalOne, inputs: temporalInputs, hops: hops)
+        let temporalOut = Self.run(&temporalTwo, inputs: temporalHidden, hops: hops)
+        var gates = [Float](repeating: 0, count: hops * blk)
+        vDSP_mmul(
+            temporalOut, 1, gateKernel, 1, &gates, 1, vDSP_Length(hops), vDSP_Length(blk), vDSP_Length(units))
+        Self.addRowBias(gateBias, to: &gates, rows: hops)
+        sigmoid(&gates)
+        gates.withUnsafeMutableBufferPointer { g in
+            vDSP_vmul(encodedEstimates, 1, g.baseAddress!, 1, g.baseAddress!, 1, vDSP_Length(hops * blk))
+        }
+        var decodedBlocks = [Float](repeating: 0, count: hops * blk)
+        vDSP_mmul(
+            gates, 1, decoderRows, 1, &decodedBlocks, 1, vDSP_Length(hops), vDSP_Length(blk), vDSP_Length(blk))
+
+        // Overlap-add, hop by hop, as `processHop` does.
+        finished.reserveCapacity(finished.count + hops * hop)
+        for t in 0..<hops {
+            overlap.replaceSubrange(0..<(blk - hop), with: overlap[hop...])
+            overlap.replaceSubrange((blk - hop)..<blk, with: repeatElement(0, count: hop))
+            overlap.withUnsafeMutableBufferPointer { o in
+                decodedBlocks.withUnsafeBufferPointer { d in
+                    vDSP_vadd(o.baseAddress!, 1, d.baseAddress! + t * blk, 1, o.baseAddress!, 1, vDSP_Length(blk))
+                }
+            }
+            finished += overlap[0..<hop]
+        }
+    }
+
+    /// One LSTM layer over a chunk: the input product for every hop at once,
+    /// then the recurrent steps. Returns the hidden state after each hop.
+    private static func run(_ layer: inout Layer, inputs: [Float], hops: Int) -> [Float] {
+        let width = 4 * layer.units
+        var projected = [Float](repeating: 0, count: hops * width)
+        vDSP_mmul(
+            inputs, 1, layer.kernel, 1, &projected, 1, vDSP_Length(hops), vDSP_Length(width),
+            vDSP_Length(layer.inputs))
+        var hidden = [Float](repeating: 0, count: hops * layer.units)
+        projected.withUnsafeBufferPointer { p in
+            for t in 0..<hops {
+                layer.step(projected: p.baseAddress! + t * width)
+                hidden.replaceSubrange((t * layer.units)..<((t + 1) * layer.units), with: layer.hidden)
+            }
+        }
+        return hidden
+    }
+
+    private static func addRowBias(_ bias: [Float], to matrix: inout [Float], rows: Int) {
+        let width = bias.count
+        matrix.withUnsafeMutableBufferPointer { m in
+            for row in 0..<rows {
+                let start = m.baseAddress! + row * width
+                vDSP_vadd(start, 1, bias, 1, start, 1, vDSP_Length(width))
+            }
+        }
+    }
+
+    private static func transposed(_ matrix: [Float], side: Int) -> [Float] {
+        var out = [Float](repeating: 0, count: side * side)
+        vDSP_mtrans(matrix, 1, &out, 1, vDSP_Length(side), vDSP_Length(side))
+        return out
     }
 
     // MARK: - pieces
