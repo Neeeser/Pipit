@@ -799,13 +799,12 @@ public actor ProcessingPipeline {
                     // lost connection at the end of a call with no transcript.md
                     // and no mixdown. The words are already on disk, and a
                     // failure of the request is still reported below.
-                    let titleBeforeEnrichment = metadata.displayTitle
                     try await finish(store: store, metadata: &metadata, settings: settings)
+                    let renderedTitle = metadata.displayTitle
                     // The window reloads a meeting only when its stage changes,
-                    // and the next change is after the request. Saved and
-                    // announced now, so the player and the calendar title show
+                    // and the next change is after the request. `finish` saved
+                    // what it wrote, so the player and the calendar title show
                     // while the summary is still being written.
-                    try persist(metadata, to: store)
                     onAudioArchived(metadata.id)
                     // A recording folded into an earlier one does not write a
                     // summary of its own: the conversation has one, written from
@@ -835,7 +834,7 @@ public actor ProcessingPipeline {
                         }
                     }
                     try await renderTranscriptAgain(
-                        ifTitleChangedFrom: titleBeforeEnrichment, store: store, metadata: metadata)
+                        ifTitleChangedFrom: renderedTitle, store: store, metadata: metadata)
                     if let enrichmentFailure { throw enrichmentFailure }
                     metadata.processing.advance(to: .complete, at: clock.now)
                     // Read once more, because a link made while the request was in
@@ -851,10 +850,15 @@ public actor ProcessingPipeline {
                     break
                 }
                 // The stage worked, so the failures before it no longer count
-                // against a later run of the same stage.
-                metadata.processing.clearAttempts(for: stage)
+                // against a later run of the same stage. Cleared only once that
+                // is saved: a save that keeps failing after a paid request
+                // would otherwise count as the first attempt every time, and
+                // the request would be bought again without end.
+                var finished = metadata
+                finished.processing.clearAttempts(for: stage)
+                try persist(finished, to: store)
+                metadata = finished
                 runAttempts[stage] = nil
-                try persist(metadata, to: store)
                 report(metadata, chunks: nil)
                 diagnostics.record(
                     .processingStageFinished(
@@ -4010,8 +4014,13 @@ public actor ProcessingPipeline {
     private func renderTranscriptAgain(
         ifTitleChangedFrom title: String, store: MeetingStore, metadata: MeetingMetadata
     ) async throws {
-        guard metadata.displayTitle != title else { return }
-        try await writeTranscriptMarkdown(store: store, metadata: metadata)
+        // Saved first: a split meeting's combined document is rendered from the
+        // metadata on disk, and a rename made while the request ran is there too.
+        try persist(metadata, to: store)
+        var rendering = metadata
+        if let current = try? store.readMetadata() { rendering.titles = current.titles }
+        guard rendering.displayTitle != title else { return }
+        try await writeTranscriptMarkdown(store: store, metadata: rendering)
     }
 
     /// Renders the derived files and links the calendar event.
@@ -4038,6 +4047,9 @@ public actor ProcessingPipeline {
             }
         }
 
+        // Saved before rendering: a split meeting's combined document reads its
+        // title from the metadata on disk.
+        try persist(metadata, to: store)
         try await writeTranscriptMarkdown(store: store, metadata: metadata)
 
         // recording.m4a is derivable and entirely optional; a failure here must

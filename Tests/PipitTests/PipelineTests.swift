@@ -563,10 +563,9 @@ struct PipelineTests {
         // The window reloads a meeting on a stage change or this call, and the
         // stage does not change until the request returns.
         #expect(during.reloads > 0, "the window was told to read the meeting again before the request")
-        #expect(
-            during.mixdown == FileManager.default.fileExists(atPath: layout.recordingAudio.path),
-            "the mixdown the player reads was written before the request, not after it"
-        )
+        #expect(during.mixdown, "the mixdown the player reads was written before the request")
+        let mixed = try AVAudioFile(forReading: layout.recordingAudio)
+        #expect(mixed.length > 0, "and it holds audio")
         #expect(!during.summary, "the summary itself is what the request is still producing")
         #expect(try meeting.store.readMetadata().processing.state == .complete)
     }
@@ -1280,6 +1279,52 @@ struct PipelineTests {
         #expect(failure.cause == .sameResultEachTime, "a write that fails after paying is capped")
         let sent = backend.calls.filter { $0.kind == "enrich" }.count
         #expect(sent > 1 && sent <= ProcessingStatus.maxAttemptsPerStage, "asked again, but only up to the cap")
+    }
+
+    @Test("a completion that cannot be saved after a paid response stops being asked for")
+    func aCompletionThatCannotBeSavedIsCapped() async throws {
+        let root = try TestPaths.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let meeting = try PipelineFixtures.makeRecordedMeeting(root: root)
+        let backend = FakeAIBackend()
+        backend.transcriptionSegments = Self.sweepRecording
+        backend.diarizationSegments = Self.sweepDiarization
+        let repository = meeting.repository
+        let meetingID = meeting.metadata.id
+        let locked = Mutex<URL?>(nil)
+        let requests = Mutex(0)
+        @Sendable func setLocked(_ lock: Bool) {
+            guard let raw = repository.findMeeting(id: meetingID)?.store.layout.raw ?? locked.withLock({ $0 })
+            else { return }
+            locked.withLock { $0 = lock ? raw : nil }
+            try? FileManager.default.setAttributes(
+                [.posixPermissions: lock ? 0o555 : 0o755], ofItemAtPath: raw.path)
+        }
+        // Only the metadata folder is locked, while the request is open: the
+        // summary is saved and the stage's final save is not. Six requests is
+        // past any cap, and stops locking so a run that never stops ends.
+        backend.enrichInterference = {
+            let count = requests.withLock {
+                $0 += 1
+                return $0
+            }
+            if count <= 6 { setLocked(true) }
+        }
+        let reported = Mutex<ProcessingFailure?>(nil)
+        let pipeline = ProcessingPipeline(
+            repository: repository, backend: backend, clock: ManualClock(),
+            settingsProvider: { AppSettings() },
+            onFailure: { _, failure in reported.withLock { $0 = failure } },
+            wait: { _ in setLocked(false) }
+        )
+        await pipeline.process(meetingID: meetingID)
+        setLocked(false)
+
+        let sent = backend.calls.filter { $0.kind == "enrich" }.count
+        #expect(
+            sent <= ProcessingStatus.maxAttemptsPerStage,
+            "the paid request is bought at most \(ProcessingStatus.maxAttemptsPerStage) times, not \(sent)")
+        #expect(reported.withLock { $0 }?.cause == .sameResultEachTime)
     }
 
     @Test("the same write failing with nothing sent is tried again at launch")
