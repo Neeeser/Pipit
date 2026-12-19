@@ -34,8 +34,19 @@ public enum EchoModels {
         return url
     }
 
+    /// Hops of the network computed together over a whole recording, about
+    /// one second of audio and a whole number of the filter's blocks.
+    public static let networkChunkHops = 128
+
     /// The shipped pass: filter into network.
-    public static func shippedCanceller(sampleRate: Int) throws -> any EchoCancelling {
+    ///
+    /// - Parameter wholeRecording: true for a recording cleaned after the
+    ///   call. The two stages then run on separate cores and the network
+    ///   computes `networkChunkHops` hops at a time. Both add delay, which a
+    ///   recording has room for and the live transcript does not.
+    public static func shippedCanceller(
+        sampleRate: Int, wholeRecording: Bool = false
+    ) throws -> any EchoCancelling {
         let models = try modelDirectory()
         let filterURL = models.appendingPathComponent(filterModel)
         guard FileManager.default.fileExists(atPath: filterURL.path) else {
@@ -47,9 +58,16 @@ public enum EchoModels {
             )
         else { throw ModelError.refused(filterModel) }
         let network = try DTLNCanceller(
-            weights: DTLNCanceller.Weights(directory: models, name: networkModel)
+            weights: DTLNCanceller.Weights(directory: models, name: networkModel),
+            chunkHops: wholeRecording ? networkChunkHops : 1
         )
-        guard let cascade = CascadeEchoCanceller(first: filter, second: network) else {
+        // The filter's group is the network's chunk, so the network's burst of
+        // work runs beside a whole group of the filter's.
+        let overlapBlocks = networkChunkHops * DTLNCanceller.hop / filter.blockFrames
+        guard
+            let cascade = CascadeEchoCanceller(
+                first: filter, second: network, overlapBlocks: wholeRecording ? max(overlapBlocks, 1) : 0)
+        else {
             throw ModelError.refused(networkModel)
         }
         return cascade
