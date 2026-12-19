@@ -57,18 +57,22 @@ public final class LocalVQECanceller: EchoCancelling {
     deinit { localvqe_free(context) }
 
     /// How much louder than the microphone a cleaned block may come out
-    /// before it is discarded: 1 dB.
+    /// before it is discarded: 3 dB.
     ///
-    /// Taking the echo out only ever removes sound, so a block the filter makes
-    /// louder means it has diverged, and the microphone is passed on as it was
-    /// for that block. The filter diverges when the person talks while the
-    /// call audio is silent or a faint noise floor: it adapts to that floor,
-    /// and when the call audio returns it subtracts something far louder than
-    /// the microphone. On the AEC Challenge real-device recordings, after 20 s
-    /// of talk over call audio at -120 dBFS, the whole pass added sound louder
-    /// than the microphone on 32 of 100 devices, peaking above full scale, and
-    /// on 11 after exact silence. With this limit, on none.
-    static let loudestCleanedRatio: Float = 1.122
+    /// The filter diverges when the person talks while the call audio is
+    /// silent or a faint noise floor: it adapts to that floor, and when the
+    /// call audio returns it subtracts something far louder than the
+    /// microphone. On the AEC Challenge real-device recordings, after 20 s of
+    /// talk over call audio at -120 dBFS, the whole pass added sound 6 dB
+    /// louder than the microphone on 32 of 100 devices, peaking above full
+    /// scale, and on 11 after exact silence. When a block comes out louder than
+    /// this, the microphone is passed on as it was for that block and the
+    /// network after the filter removes the echo alone. With 3 dB no device
+    /// was affected and nothing reached full scale; 6 dB let peaks above full
+    /// scale through. The cost is in double talk, where the filter also makes
+    /// some blocks louder while it learns: Microsoft's AECMOS rating of the
+    /// near-end speech there went from 3.70 to 3.67 on those recordings.
+    static let loudestCleanedRatio: Float = 1.4125
 
     public func process(microphone: inout [Float], reference: [Float]) -> Bool {
         guard microphone.count == blockFrames, reference.count == blockFrames else {
