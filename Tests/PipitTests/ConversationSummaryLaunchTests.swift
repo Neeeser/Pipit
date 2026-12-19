@@ -2,9 +2,10 @@ import Foundation
 import PipitCore
 import PipitIntegrations
 import PipitLocalAI
-import PipitServices
 import Synchronization
 import Testing
+
+@testable import PipitServices
 
 /// Launch rewrites, backups and the announcements of a failed rewrite.
 extension ConversationSummaryRewriteTests {
@@ -524,6 +525,50 @@ extension ConversationSummaryRewriteTests {
         await pipeline.compactAudio(meetingID: pair.second.metadata.id)
 
         #expect(backend.enrichmentRequests.count == 1, "the request the person made is paid once the recording is free")
+    }
+
+    @Test("the summary button's request that queues for the slot behind a starting job is still sent past the cap")
+    func aButtonRequestRequeuedAfterTheSlotIsSent() async throws {
+        let root = try TestPaths.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let pair = try Self.makeWordedPair(
+            root: root, first: Self.gaveUp(at: .enriching),
+            second: ProcessingStatus(state: .complete, updatedAt: Self.base))
+        let found = try #require(pair.first.repository.findMeeting(id: pair.second.metadata.id, includingMerged: true))
+        #expect(AudioCompactor.hasWork(store: found.store, metadata: found.metadata), "a real compaction")
+        let backend = FakeAIBackend()
+        let pipeline = Self.makePipeline(repository: pair.first.repository, backend: backend)
+        // Another job holds the slot. The button's rewrite queues first, then a
+        // compaction of the second recording, which counts as running while it
+        // waits, so the rewrite finds the conversation busy when its turn comes.
+        let lock = await pipeline.jobLock
+        await lock.acquire()
+        let button = Task {
+            await pipeline.refreshConversationSummary(meetingID: pair.first.metadata.id, askedByPerson: true)
+        }
+        while lock.waitingCount < 1 { await Task.yield() }
+        let compaction = Task { await pipeline.compactAudio(meetingID: pair.second.metadata.id) }
+        while lock.waitingCount < 2 { await Task.yield() }
+        lock.release()
+        await button.value
+        await compaction.value
+
+        #expect(backend.enrichmentRequests.count == 1, "the request the person made is paid after the compaction")
+    }
+
+    @Test("a second recording whose own summary gave up does not stop the conversation's summary")
+    func aContinuationsSummaryFailureDoesNotStopIt() async throws {
+        let root = try TestPaths.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let pair = try Self.makeWordedPair(
+            root: root, first: ProcessingStatus(state: .complete, updatedAt: Self.base),
+            second: Self.gaveUp(at: .enriching))
+        let backend = FakeAIBackend()
+        let pipeline = Self.makePipeline(repository: pair.first.repository, backend: backend)
+
+        await pipeline.refreshConversationSummary(meetingID: pair.first.metadata.id, announcingFailure: false)
+
+        #expect(backend.enrichmentRequests.count == 1)
     }
 
     @Test("a failure in another stage does not stop the conversation's summary")

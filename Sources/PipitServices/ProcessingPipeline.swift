@@ -496,14 +496,14 @@ public actor ProcessingPipeline {
             summaryRewritesOwed.remove(conversationID)
             let askedByPerson = summariesAskedByPerson.remove(conversationID) != nil
             if !askedByPerson {
-                // A recording whose summary stage used every attempt at a
-                // failure that repeats waits for Retry: a rewrite nobody asked
-                // for would buy the same failing request again, at every
-                // launch. A failure in another stage does not stop the others'
-                // summary. The summary's own button still asks.
-                let summaryStageGaveUp = conversation.recordings.contains {
-                    $0.metadata.processing.isOutOfAttempts && $0.metadata.processing.resumeStage == .enriching
-                }
+                // A first recording whose summary stage used every attempt at a
+                // failure that repeats waits for Retry: the rewrite writes to
+                // the same place, and a rewrite nobody asked for would buy the
+                // same failing request again, at every launch. A failure in
+                // another stage or another recording does not stop it. The
+                // summary's own button still asks.
+                let first = conversation.primary.metadata.processing
+                let summaryStageGaveUp = first.isOutOfAttempts && first.resumeStage == .enriching
                 // Nor is an answer bought that could not be recorded: with the
                 // metadata unwritable, the rewrite stays owed on disk only if
                 // this write lands, and would otherwise be asked for again.
@@ -535,11 +535,13 @@ public actor ProcessingPipeline {
                 quietSummaryDebts.remove(conversationID)
                 continue
             }
-            await rewriteSummary(of: conversation, settings: settings)
+            await rewriteSummary(of: conversation, settings: settings, askedByPerson: askedByPerson)
         }
     }
 
-    private func rewriteSummary(of conversation: LogicalMeeting, settings: AppSettings) async {
+    private func rewriteSummary(
+        of conversation: LogicalMeeting, settings: AppSettings, askedByPerson: Bool = false
+    ) async {
         let id = conversation.id
         onSummaryRewriting(id, true)
         defer { onSummaryRewriting(id, false) }
@@ -555,6 +557,8 @@ public actor ProcessingPipeline {
         guard let current = repository.logicalMeeting(id: id), current.id == id, !isBusy(current)
         else {
             summaryRewritesOwed.insert(id)
+            // Still the person's request when it is paid later.
+            if askedByPerson { summariesAskedByPerson.insert(id) }
             return
         }
         // The store as it is now, not as it was before the model was checked: a
