@@ -30,12 +30,18 @@ struct CascadeEchoCancellerTests {
     }
 
     private func blocks(count: Int, size: Int) -> [(microphone: [Float], reference: [Float])] {
-        (0..<count).map { block in
-            (
-                (0..<size).map { Float(sin(Double(block * size + $0) * 0.01)) },
-                (0..<size).map { Float(cos(Double(block * size + $0) * 0.013)) }
-            )
+        var result: [(microphone: [Float], reference: [Float])] = []
+        for block in 0..<count {
+            var microphone = [Float](repeating: 0, count: size)
+            var reference = [Float](repeating: 0, count: size)
+            for index in 0..<size {
+                let n = Double(block * size + index)
+                microphone[index] = Float(sin(n * 0.01))
+                reference[index] = Float(cos(n * 0.013))
+            }
+            result.append((microphone, reference))
         }
+        return result
     }
 
     private func run(overlapBlocks: Int, input: [(microphone: [Float], reference: [Float])]) throws -> (
