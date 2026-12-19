@@ -58,6 +58,15 @@ struct MeetingPlaybackTests {
         #expect(playback.isPlaying)
 
         try FileManager.default.moveItem(at: before, to: after)
+        // A read that took its paths before the move and finishes after it.
+        playback.update(
+            recordings: [
+                .init(id: "recording", audio: before.appendingPathComponent("recording.wav"), timelineOffset: 0)
+            ],
+            lines: [])
+        #expect(playback.isPlaying, "a read from before the rename does not stop the recording")
+        #expect(abs(playback.timeline.duration - 3) < 0.01, "and the recording is still on the timeline")
+
         playback.update(
             recordings: [
                 .init(id: "recording", audio: after.appendingPathComponent("recording.wav"), timelineOffset: 0)

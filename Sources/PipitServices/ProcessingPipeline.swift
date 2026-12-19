@@ -110,10 +110,11 @@ public actor ProcessingPipeline {
     private let onSummaryFailure: @Sendable (String, ProcessingError) -> Void
     /// A rewrite started (true) or ended (false), so a button can wait for it.
     private let onSummaryRewriting: @Sendable (String, Bool) -> Void
-    /// Called with a meeting's identifier once its audio has been archived.
-    /// That runs after the meeting reported `complete`, so a window opened on
-    /// it then still holds metadata without the archive, and Trim, which needs
-    /// it, stays hidden until the meeting is read again.
+    /// Called with a meeting's identifier when its files changed without its
+    /// processing stage changing, so a window open on it reads it again: the
+    /// transcript and mixdown written before the summary, the folder moved or
+    /// renamed after it, and the audio archived after `complete`, which Trim
+    /// needs. It says nothing about which of those files exist.
     private let onAudioArchived: @Sendable (String) -> Void
     /// Where the summary a rewrite replaces is copied first.
     private let summaryBackups: URL?
@@ -481,6 +482,13 @@ public actor ProcessingPipeline {
             }
             guard !isBusy(conversation) else { return }
             summaryRewritesOwed.remove(conversationID)
+            // A recording that used every attempt at a failure that repeats
+            // waits for Retry. A rewrite would buy the same failing request
+            // again, at every launch. The debt stays recorded on disk.
+            if conversation.recordings.contains(where: { $0.metadata.processing.isOutOfAttempts }) {
+                quietSummaryDebts.remove(conversationID)
+                return
+            }
             let settings = settingsProvider()
             // Nothing to write without a model; checked before the slot is
             // taken, so a Mac with no key never queues behind a transcription.
@@ -990,6 +998,9 @@ public actor ProcessingPipeline {
             // in, and renaming works inside whichever that turns out to be.
             await placeInFolder(metadata: metadata, settings: settings)
             repository.settleFolderName(for: metadata)
+            // The window holds the paths from before the move, and the player
+            // may be playing from one of them.
+            onAudioArchived(meetingID)
         }
     }
 
@@ -5000,8 +5011,11 @@ public actor ProcessingPipeline {
         // Not `finish`: that also hunts for a calendar event and appends its
         // attendees, which would rename a months-old meeting and add people to
         // it. Neither is a summary, and neither is what the button offered.
-        try await writeTranscriptMarkdown(store: store, metadata: metadata)
+        // Saved first and read back: a split meeting's combined document reads
+        // its title from disk, and a rename made during the request is there.
         try persist(metadata, to: store)
+        if let saved = try? store.readMetadata() { metadata.titles = saved.titles }
+        try await writeTranscriptMarkdown(store: store, metadata: metadata)
         // A summary written from every recording is what a rewrite owed.
         // Unless a newer debt is pending, as in `rewriteSummary`.
         // A debt taken off the list by a payer waiting for the slot is still a

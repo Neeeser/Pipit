@@ -62,7 +62,19 @@ public final class MeetingPlaybackModel {
     public func update(recordings: [Recording], lines: [CombinedLine]) {
         let rebuilt = PlaybackTimeline(
             recordings.map { recording in
-                PlaybackTimeline.Source(
+                // A file the timeline already holds that is gone from its path
+                // was moved, as when the folder is renamed while this read was
+                // under way. The part stays where it was until a read gives
+                // its new path, rather than reading as removed and stopping the
+                // player that has it open.
+                if !FileManager.default.fileExists(atPath: recording.audio.path),
+                    let held = timeline.parts.first(where: { $0.recordingID == recording.id })
+                {
+                    return PlaybackTimeline.Source(
+                        recordingID: recording.id, audio: held.audio, duration: held.duration,
+                        timelineOffset: recording.timelineOffset)
+                }
+                return PlaybackTimeline.Source(
                     recordingID: recording.id, audio: recording.audio,
                     duration: duration(of: recording.audio),
                     timelineOffset: recording.timelineOffset

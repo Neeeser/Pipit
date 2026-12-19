@@ -428,6 +428,36 @@ extension ConversationSummaryRewriteTests {
         #expect(try earlier.store.readMetadata().summaryNeedsRewrite == nil)
     }
 
+    @Test("a conversation whose summary cannot be saved stops asking once its attempts are used")
+    func anUnsavableConversationSummaryIsCapped() async throws {
+        let root = try TestPaths.makeTemporaryDirectory()
+        let earlier = try PipelineFixtures.makeRecordedMeeting(root: root, seconds: 6)
+        let later = try PipelineFixtures.makeRecordedMeeting(root: root, seconds: 6)
+        // summary.md that cannot be replaced: every answer is paid for and lost.
+        let summary = earlier.store.layout.summary
+        try Data().write(to: summary)
+        try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: summary.path)
+        defer {
+            try? FileManager.default.setAttributes([.immutable: false], ofItemAtPath: summary.path)
+            try? FileManager.default.removeItem(at: root)
+        }
+        let backend = FakeAIBackend()
+        let pipeline = Self.makeLocalPipeline(repository: earlier.repository, backend: backend, root: root)
+        _ = try earlier.store.updateMetadata { $0.absorbedMeetingIDs = [later.metadata.id] }
+        _ = try later.store.updateMetadata { $0.mergedIntoMeetingID = earlier.metadata.id }
+        // The second recording finishes first and leaves the conversation a
+        // rewrite to pay.
+        await pipeline.process(meetingID: later.metadata.id)
+
+        await pipeline.process(meetingID: earlier.metadata.id)
+        await pipeline.payLaunchSummaryRewrites()
+
+        #expect(try earlier.store.readMetadata().processing.isOutOfAttempts)
+        #expect(
+            backend.enrichmentRequests.count <= ProcessingStatus.maxAttemptsPerStage,
+            "\(backend.enrichmentRequests.count) requests")
+    }
+
     @Test("an expired key at launch stops the pass, gives up on nothing, and the next launch writes them all")
     func expiredKeyAtLaunch() async throws {
         let root = try TestPaths.makeTemporaryDirectory()
