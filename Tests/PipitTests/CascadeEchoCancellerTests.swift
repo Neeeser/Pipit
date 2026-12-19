@@ -79,4 +79,30 @@ struct CascadeEchoCancellerTests {
         #expect(CascadeEchoCanceller(first: stage, second: stage, overlapBlocks: 2) == nil)
         #expect(CascadeEchoCanceller(first: stage, second: stage, overlapBlocks: 0) != nil)
     }
+
+    /// A stage that refuses its third call.
+    private final class RefusingStage: EchoCancelling {
+        let blockFrames = 256
+        let latencyFrames = 0
+        let reportedRemovalDB: Double? = nil
+        private var calls = 0
+        func process(microphone: inout [Float], reference: [Float]) -> Bool {
+            calls += 1
+            return calls != 3
+        }
+    }
+
+    @Test("after a refused group the cascade refuses everything and hands back nothing half-cleaned")
+    func aRefusedGroupStopsTheCascade() throws {
+        let cascade = try #require(
+            CascadeEchoCanceller(
+                first: RunningStage(blockFrames: 256, share: 0.2), second: RefusingStage(), overlapBlocks: 1))
+        var results: [Bool] = []
+        for block in blocks(count: 8, size: 256) {
+            var microphone = block.microphone
+            results.append(cascade.process(microphone: &microphone, reference: block.reference))
+        }
+        let firstRefusal = try #require(results.firstIndex(of: false))
+        #expect(results[firstRefusal...].allSatisfy { !$0 }, "every block after the refusal is refused: \(results)")
+    }
 }

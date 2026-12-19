@@ -36,6 +36,8 @@ public final class CascadeEchoCanceller: EchoCancelling {
     private var handedOn: (microphone: [Float], reference: [Float])?
     /// Cleaned samples not yet handed back.
     private var ready: [Float] = []
+    /// A stage refused a group, after which the cascade refuses everything.
+    private var refused = false
     /// One thread for the first stage for the life of the cascade. With the
     /// filter on a serial dispatch queue, whose blocks can run on different
     /// threads, a 35-minute recording came out slightly different from the
@@ -68,6 +70,7 @@ public final class CascadeEchoCanceller: EchoCancelling {
 
     public func process(microphone: inout [Float], reference: [Float]) -> Bool {
         guard microphone.count == blockFrames, reference.count == blockFrames else { return false }
+        guard !refused else { return false }
         guard overlapBlocks > 0 else {
             return run(first, microphone: &microphone, reference: reference)
                 && run(second, microphone: &microphone, reference: reference)
@@ -98,16 +101,25 @@ public final class CascadeEchoCanceller: EchoCancelling {
         worker = thread
         thread.start(job)
         var secondSucceeded = true
+        var finished: [Float] = []
         if var previous = handedOn {
             secondSucceeded = Self.runStage(
                 second, size: previous.microphone.count, microphone: &previous.microphone,
                 reference: previous.reference)
-            ready += previous.microphone
+            finished = previous.microphone
         }
         thread.wait()
         let group = incoming.reference
         incoming = ([], [])
-        guard job.succeeded, secondSucceeded else { return false }
+        guard job.succeeded, secondSucceeded else {
+            // Neither stage's state matches the audio any more, so nothing
+            // half-cleaned is handed back and every later block is refused.
+            refused = true
+            handedOn = nil
+            ready = []
+            return false
+        }
+        ready += finished
         handedOn = (job.microphone, group)
         return true
     }

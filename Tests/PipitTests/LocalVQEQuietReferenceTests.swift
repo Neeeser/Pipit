@@ -10,7 +10,7 @@ import Testing
 /// microphone once the call audio returns. The signals here are synthetic:
 /// speech-shaped noise for both talkers, a short decaying echo path, and a
 /// room noise floor.
-@Suite("LocalVQE after quiet call audio")
+@Suite("LocalVQE after quiet call audio", .tags(.slow))
 struct LocalVQEQuietReferenceTests {
     /// SplitMix64 with Box-Muller, so the signals are the same on every run.
     private struct Noise {

@@ -25,7 +25,7 @@ private final class DelayingCanceller: EchoCancelling {
     }
 }
 
-@Suite("Echo pass end of recording")
+@Suite("Echo pass end of recording", .tags(.slow))
 struct EchoPassEndOfRecordingTests {
     private static func writeTone(to url: URL, frames: Int, amplitude: Float) throws {
         let format = try #require(AVAudioFormat(standardFormatWithSampleRate: 16_000, channels: 1))
