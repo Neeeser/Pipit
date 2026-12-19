@@ -66,15 +66,18 @@ public final class MeetingPlaybackModel {
             recordings.map { recording in
                 let measured = duration(of: recording.audio)
                 // The file the player has open, gone from its path, was moved,
-                // as when the folder is renamed while this read was under way.
-                // Its part stays until a read gives the new path, rather than
-                // reading as removed and stopping the player. Checked after the
-                // read, which a move can also interrupt.
-                if measured == 0, let open = openPart, open.recordingID == recording.id,
-                    !FileManager.default.fileExists(atPath: recording.audio.path)
+                // as when the conversation's folder is renamed while this read
+                // was under way. Every recording of the timeline that is gone
+                // then moved with it, and keeps its part until a read gives the
+                // new paths, rather than reading as removed and stopping the
+                // player. A file gone while nothing has one open was removed.
+                // Checked after the read, which a move can also interrupt.
+                let fileGone = { (url: URL) in !FileManager.default.fileExists(atPath: url.path) }
+                if measured == 0, let open = openPart, fileGone(open.audio), fileGone(recording.audio),
+                    let held = timeline.parts.first(where: { $0.recordingID == recording.id })
                 {
                     return PlaybackTimeline.Source(
-                        recordingID: recording.id, audio: open.audio, duration: open.duration,
+                        recordingID: recording.id, audio: held.audio, duration: held.duration,
                         timelineOffset: recording.timelineOffset)
                 }
                 return PlaybackTimeline.Source(

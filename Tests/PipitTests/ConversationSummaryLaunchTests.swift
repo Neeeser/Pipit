@@ -461,6 +461,108 @@ extension ConversationSummaryRewriteTests {
         #expect(backend.enrichmentRequests.count == automatic + 1, "the button sent its request")
     }
 
+    /// Two linked recordings with words on disk, the first as `first` and the
+    /// second as `second` left them.
+    private static func makeWordedPair(
+        root: URL, first: ProcessingStatus, second: ProcessingStatus
+    ) throws -> (
+        first: (metadata: MeetingMetadata, store: MeetingStore, repository: MeetingRepository),
+        second: (metadata: MeetingMetadata, store: MeetingStore, repository: MeetingRepository)
+    ) {
+        let one = try PipelineFixtures.makeRecordedMeeting(root: root, seconds: 6)
+        let two = try PipelineFixtures.makeRecordedMeeting(root: root, seconds: 6)
+        for (index, part) in [one, two].enumerated() {
+            try part.store.writeCanonicalTranscript(
+                CanonicalTranscript(
+                    generatedAt: Self.base,
+                    utterances: [
+                        Utterance(
+                            id: "u0", start: 0, end: 5, track: .remote,
+                            rawSpeakerLabel: "remote-001_speaker_00",
+                            speakerKey: "remote-001_speaker_00", text: "part \(index) words",
+                            chunkID: "c1", model: "m")
+                    ]))
+        }
+        _ = try one.store.updateMetadata {
+            $0.absorbedMeetingIDs = [two.metadata.id]
+            $0.processing = first
+        }
+        _ = try two.store.updateMetadata {
+            $0.mergedIntoMeetingID = one.metadata.id
+            $0.processing = second
+        }
+        return (one, two)
+    }
+
+    /// A summary stage that used every attempt at a failure that repeats.
+    private static func gaveUp(at stage: ProcessingState) -> ProcessingStatus {
+        var status = ProcessingStatus(
+            state: .failed, updatedAt: Self.base,
+            lastFailure: ProcessingFailure(
+                stage: stage, message: "x", isRetryable: false, occurredAt: Self.base, cause: .sameResultEachTime),
+            failedStage: stage)
+        for _ in 0..<ProcessingStatus.maxAttemptsPerStage { status.recordAttempt(for: stage) }
+        return status
+    }
+
+    @Test("the summary button's request waits for a busy recording and is still sent past the cap")
+    func aWaitingButtonRequestIsSent() async throws {
+        let root = try TestPaths.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let pair = try Self.makeWordedPair(
+            root: root, first: Self.gaveUp(at: .enriching),
+            second: ProcessingStatus(state: .transcribing, updatedAt: Self.base))
+        #expect(try pair.first.store.readMetadata().processing.isOutOfAttempts)
+        let backend = FakeAIBackend()
+        let pipeline = Self.makePipeline(repository: pair.first.repository, backend: backend)
+        await pipeline.refreshConversationSummary(meetingID: pair.first.metadata.id, askedByPerson: true)
+        #expect(backend.enrichmentRequests.isEmpty, "the second recording is busy")
+
+        _ = try pair.second.store.updateMetadata {
+            $0.processing = ProcessingStatus(state: .complete, updatedAt: Self.base)
+        }
+        await pipeline.compactAudio(meetingID: pair.second.metadata.id)
+
+        #expect(backend.enrichmentRequests.count == 1, "the request the person made is paid once the recording is free")
+    }
+
+    @Test("a failure in another stage does not stop the conversation's summary")
+    func anotherStagesFailureDoesNotStopTheSummary() async throws {
+        let root = try TestPaths.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let pair = try Self.makeWordedPair(
+            root: root, first: ProcessingStatus(state: .complete, updatedAt: Self.base),
+            second: Self.gaveUp(at: .transcribing))
+        let backend = FakeAIBackend()
+        let pipeline = Self.makePipeline(repository: pair.first.repository, backend: backend)
+
+        await pipeline.refreshConversationSummary(meetingID: pair.first.metadata.id, announcingFailure: false)
+
+        #expect(backend.enrichmentRequests.count == 1)
+    }
+
+    @Test("an owed rewrite is not bought while its metadata cannot be written, at any launch")
+    func anUnrecordableRewriteIsNotBought() async throws {
+        let root = try TestPaths.makeTemporaryDirectory()
+        let pair = try Self.makeWordedPair(
+            root: root, first: ProcessingStatus(state: .complete, updatedAt: Self.base),
+            second: ProcessingStatus(state: .complete, updatedAt: Self.base))
+        _ = try pair.first.store.updateMetadata { $0.summaryNeedsRewrite = true }
+        let metadata = pair.first.store.layout.metadata
+        try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: metadata.path)
+        defer {
+            try? FileManager.default.setAttributes([.immutable: false], ofItemAtPath: metadata.path)
+            try? FileManager.default.removeItem(at: root)
+        }
+        let backend = FakeAIBackend()
+        for _ in 0..<2 {
+            let launch = Self.makePipeline(repository: pair.first.repository, backend: backend)
+            await launch.payLaunchSummaryRewrites()
+        }
+
+        #expect(backend.enrichmentRequests.isEmpty, "\(backend.enrichmentRequests.count) requests")
+    }
+
     @Test("an expired key at launch stops the pass, gives up on nothing, and the next launch writes them all")
     func expiredKeyAtLaunch() async throws {
         let root = try TestPaths.makeTemporaryDirectory()

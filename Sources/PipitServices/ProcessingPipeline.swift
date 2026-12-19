@@ -460,8 +460,8 @@ public actor ProcessingPipeline {
         meetingID: String, announcingFailure: Bool = true, askedByPerson: Bool = false
     ) async {
         guard let conversation = repository.logicalMeeting(id: meetingID) else { return }
+        // Kept until the request is paid, which waits while a recording is busy.
         if askedByPerson { summariesAskedByPerson.insert(conversation.id) }
-        defer { if askedByPerson { summariesAskedByPerson.remove(conversation.id) } }
         if announcingFailure {
             quietSummaryDebts.remove(conversation.id)
         } else if !summaryRewritesOwed.contains(conversation.id) {
@@ -489,19 +489,30 @@ public actor ProcessingPipeline {
             else {
                 // Linked under another conversation since, which owes its own.
                 summaryRewritesOwed.remove(conversationID)
+                summariesAskedByPerson.remove(conversationID)
                 return
             }
             guard !isBusy(conversation) else { return }
             summaryRewritesOwed.remove(conversationID)
-            // A recording that used every attempt at a failure that repeats
-            // waits for Retry. A rewrite nobody asked for would buy the same
-            // failing request again, at every launch. The debt stays recorded
-            // on disk, and the summary's own button still asks.
-            if !summariesAskedByPerson.contains(conversationID),
-                conversation.recordings.contains(where: { $0.metadata.processing.isOutOfAttempts })
-            {
-                quietSummaryDebts.remove(conversationID)
-                return
+            let askedByPerson = summariesAskedByPerson.remove(conversationID) != nil
+            if !askedByPerson {
+                // A recording whose summary stage used every attempt at a
+                // failure that repeats waits for Retry: a rewrite nobody asked
+                // for would buy the same failing request again, at every
+                // launch. A failure in another stage does not stop the others'
+                // summary. The summary's own button still asks.
+                let summaryStageGaveUp = conversation.recordings.contains {
+                    $0.metadata.processing.isOutOfAttempts && $0.metadata.processing.resumeStage == .enriching
+                }
+                // Nor is an answer bought that could not be recorded: with the
+                // metadata unwritable, the rewrite stays owed on disk only if
+                // this write lands, and would otherwise be asked for again.
+                let recordable =
+                    (try? conversation.primary.store.updateMetadata { $0.summaryNeedsRewrite = true }) != nil
+                if summaryStageGaveUp || !recordable {
+                    quietSummaryDebts.remove(conversationID)
+                    return
+                }
             }
             let settings = settingsProvider()
             // Nothing to write without a model; checked before the slot is

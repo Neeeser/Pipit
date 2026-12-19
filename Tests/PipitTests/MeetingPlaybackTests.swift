@@ -79,6 +79,42 @@ struct MeetingPlaybackTests {
                 == after.lastPathComponent)
     }
 
+    @Test("playback carries on when a folder holding two recordings is renamed under it")
+    func playbackSurvivesARenameOfTwoRecordings() throws {
+        let root = try TestPaths.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let before = root.appendingPathComponent("Call", isDirectory: true)
+        let after = root.appendingPathComponent("Weekly sync", isDirectory: true)
+        try FileManager.default.createDirectory(at: before, withIntermediateDirectories: true)
+        let format = try #require(AVAudioFormat(standardFormatWithSampleRate: 24_000, channels: 1))
+        let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 48_000))
+        buffer.frameLength = buffer.frameCapacity
+        for name in ["one.wav", "two.wav"] {
+            let file = try AVAudioFile(forWriting: before.appendingPathComponent(name), settings: format.settings)
+            try file.write(from: buffer)
+        }
+        func recordings(in folder: URL) -> [MeetingPlaybackModel.Recording] {
+            [
+                .init(id: "one", audio: folder.appendingPathComponent("one.wav"), timelineOffset: 0),
+                .init(id: "two", audio: folder.appendingPathComponent("two.wav"), timelineOffset: 10),
+            ]
+        }
+        let playback = MeetingPlaybackModel()
+        defer { playback.stop() }
+        playback.update(recordings: recordings(in: before), lines: [])
+        playback.play()
+        #expect(playback.isPlaying)
+
+        try FileManager.default.moveItem(at: before, to: after)
+        playback.update(recordings: recordings(in: before), lines: [])
+        #expect(playback.isPlaying, "a read from before the rename does not stop the recording")
+        #expect(playback.timeline.parts.count == 2, "and both recordings stay on the timeline")
+        playback.update(recordings: recordings(in: after), lines: [])
+
+        #expect(playback.isPlaying)
+        #expect(abs(playback.timeline.duration - 4) < 0.01)
+    }
+
     @Test("a recording removed while nothing plays it leaves the timeline")
     func aRemovedRecordingLeaves() throws {
         let root = try TestPaths.makeTemporaryDirectory()
