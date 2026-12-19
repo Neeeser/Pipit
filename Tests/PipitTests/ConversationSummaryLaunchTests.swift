@@ -453,9 +453,12 @@ extension ConversationSummaryRewriteTests {
         await pipeline.payLaunchSummaryRewrites()
 
         #expect(try earlier.store.readMetadata().processing.isOutOfAttempts)
-        #expect(
-            backend.enrichmentRequests.count <= ProcessingStatus.maxAttemptsPerStage,
-            "\(backend.enrichmentRequests.count) requests")
+        let automatic = backend.enrichmentRequests.count
+        #expect(automatic <= ProcessingStatus.maxAttemptsPerStage, "\(automatic) requests")
+
+        // The summary's own button still asks.
+        await pipeline.refreshConversationSummary(meetingID: earlier.metadata.id, askedByPerson: true)
+        #expect(backend.enrichmentRequests.count == automatic + 1, "the button sent its request")
     }
 
     @Test("an expired key at launch stops the pass, gives up on nothing, and the next launch writes them all")

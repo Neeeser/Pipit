@@ -79,6 +79,29 @@ struct MeetingPlaybackTests {
                 == after.lastPathComponent)
     }
 
+    @Test("a recording removed while nothing plays it leaves the timeline")
+    func aRemovedRecordingLeaves() throws {
+        let root = try TestPaths.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let audio = root.appendingPathComponent("recording.wav")
+        let format = try #require(AVAudioFormat(standardFormatWithSampleRate: 24_000, channels: 1))
+        let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 24_000))
+        buffer.frameLength = buffer.frameCapacity
+        do {
+            let file = try AVAudioFile(forWriting: audio, settings: format.settings)
+            try file.write(from: buffer)
+        }
+        let playback = MeetingPlaybackModel()
+        let recordings = [MeetingPlaybackModel.Recording(id: "recording", audio: audio, timelineOffset: 0)]
+        playback.update(recordings: recordings, lines: [])
+        #expect(playback.hasAudio)
+
+        try FileManager.default.removeItem(at: audio)
+        playback.update(recordings: recordings, lines: [])
+
+        #expect(!playback.hasAudio, "a file nothing has open that is gone is gone")
+    }
+
     @Test("a recording replaced by a shorter one at the same path is read again")
     func aReplacedRecordingIsReadAgain() throws {
         let root = try TestPaths.makeTemporaryDirectory()

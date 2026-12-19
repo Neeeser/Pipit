@@ -60,23 +60,26 @@ public final class MeetingPlaybackModel {
     /// Takes a fresh read of the meeting. Does nothing when neither the audio
     /// nor the lines changed.
     public func update(recordings: [Recording], lines: [CombinedLine]) {
+        let openPart =
+            player == nil ? nil : playerPart.flatMap { timeline.parts.indices.contains($0) ? timeline.parts[$0] : nil }
         let rebuilt = PlaybackTimeline(
             recordings.map { recording in
-                // A file the timeline already holds that is gone from its path
-                // was moved, as when the folder is renamed while this read was
-                // under way. The part stays where it was until a read gives
-                // its new path, rather than reading as removed and stopping the
-                // player that has it open.
-                if !FileManager.default.fileExists(atPath: recording.audio.path),
-                    let held = timeline.parts.first(where: { $0.recordingID == recording.id })
+                let measured = duration(of: recording.audio)
+                // The file the player has open, gone from its path, was moved,
+                // as when the folder is renamed while this read was under way.
+                // Its part stays until a read gives the new path, rather than
+                // reading as removed and stopping the player. Checked after the
+                // read, which a move can also interrupt.
+                if measured == 0, let open = openPart, open.recordingID == recording.id,
+                    !FileManager.default.fileExists(atPath: recording.audio.path)
                 {
                     return PlaybackTimeline.Source(
-                        recordingID: recording.id, audio: held.audio, duration: held.duration,
+                        recordingID: recording.id, audio: open.audio, duration: open.duration,
                         timelineOffset: recording.timelineOffset)
                 }
                 return PlaybackTimeline.Source(
                     recordingID: recording.id, audio: recording.audio,
-                    duration: duration(of: recording.audio),
+                    duration: measured,
                     timelineOffset: recording.timelineOffset
                 )
             })

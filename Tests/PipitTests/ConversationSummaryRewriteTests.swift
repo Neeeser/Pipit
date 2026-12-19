@@ -384,7 +384,8 @@ struct ConversationSummaryRewriteTests {
     /// The local path with the models replaced, for a recording that is
     /// processed for real.
     static func makeLocalPipeline(
-        repository: MeetingRepository, backend: FakeAIBackend, root: URL
+        repository: MeetingRepository, backend: FakeAIBackend, root: URL,
+        onAudioArchived: @escaping @Sendable (String) -> Void = { _ in }
     ) -> ProcessingPipeline {
         var settings = AppSettings()
         settings.enrichment = EnrichmentSettings(
@@ -400,7 +401,8 @@ struct ConversationSummaryRewriteTests {
             diarizer: StubLocalDiarizer(
                 intervals: [DiarizationInterval(start: 0, end: 5, clusterID: "S1")],
                 chunkEmbeddings: []),
-            speakers: nil, settings: settings, scratchRoot: root.appendingPathComponent("scratch"))
+            speakers: nil, settings: settings, scratchRoot: root.appendingPathComponent("scratch"),
+            onAudioArchived: onAudioArchived)
     }
 
     static func occurrences(of word: String, in text: String) -> Int {
@@ -440,6 +442,63 @@ struct ConversationSummaryRewriteTests {
         #expect((laterStore.readSummaryDocument().summary ?? "").isEmpty)
         #expect(try earlier.store.readMetadata().processing.state == .complete)
         #expect(try laterStore.readMetadata().processing.state == .complete)
+    }
+
+    @Test("a rewrite whose paid answer cannot be saved is not bought again at launch")
+    func anUnsavableRewriteStopsAsking() async throws {
+        let root = try TestPaths.makeTemporaryDirectory()
+        let earlier = try PipelineFixtures.makeRecordedMeeting(root: root, seconds: 6)
+        let later = try PipelineFixtures.makeRecordedMeeting(root: root, seconds: 6)
+        let summary = earlier.store.layout.summary
+        defer {
+            try? FileManager.default.setAttributes([.immutable: false], ofItemAtPath: summary.path)
+            try? FileManager.default.removeItem(at: root)
+        }
+        let backend = FakeAIBackend()
+        let pipeline = Self.makeLocalPipeline(repository: earlier.repository, backend: backend, root: root)
+        await pipeline.process(meetingID: earlier.metadata.id)
+        #expect(backend.enrichmentRequests.count == 1)
+        // The first recording is finished; its summary can no longer be replaced.
+        try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: summary.path)
+        _ = try earlier.store.updateMetadata { $0.absorbedMeetingIDs = [later.metadata.id] }
+        _ = try later.store.updateMetadata { $0.mergedIntoMeetingID = earlier.metadata.id }
+        await pipeline.process(meetingID: later.metadata.id)
+        #expect(backend.enrichmentRequests.count == 2, "the rewrite was asked for and its answer lost")
+
+        await pipeline.payLaunchSummaryRewrites()
+        await pipeline.payLaunchSummaryRewrites()
+
+        #expect(backend.enrichmentRequests.count == 2, "no launch buys it again")
+        #expect(try earlier.store.readMetadata().summaryRewriteGivenUp == true)
+    }
+
+    @Test("a continuation moved into the conversation's folder after its run tells the window")
+    func theFinalTidyTellsTheWindow() async throws {
+        let root = try TestPaths.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let earlier = try PipelineFixtures.makeRecordedMeeting(root: root, seconds: 6)
+        let later = try PipelineFixtures.makeRecordedMeeting(root: root, seconds: 6)
+        let backend = FakeAIBackend()
+        let pipeline = Self.makeLocalPipeline(repository: earlier.repository, backend: backend, root: root)
+        await pipeline.process(meetingID: earlier.metadata.id)
+        _ = try earlier.store.updateMetadata { $0.absorbedMeetingIDs = [later.metadata.id] }
+        _ = try later.store.updateMetadata { $0.mergedIntoMeetingID = earlier.metadata.id }
+        let told = Mutex<[String]>([])
+        let watched = Self.makeLocalPipeline(
+            repository: earlier.repository, backend: backend, root: root,
+            onAudioArchived: { id in told.withLock { $0.append(id) } })
+
+        await watched.process(meetingID: later.metadata.id)
+
+        let laterStore = try #require(
+            earlier.repository.findMeeting(id: later.metadata.id, includingMerged: true)
+        ).store
+        #expect(
+            laterStore.layout.root.deletingLastPathComponent().standardizedFileURL
+                == earlier.store.layout.parts.standardizedFileURL, "the continuation moved")
+        #expect(
+            told.withLock { $0 }.last == earlier.metadata.id,
+            "the conversation was read again after the move: \(told.withLock { $0 })")
     }
 
     @Test("a recording linked while its own summary is being written does not keep that summary")

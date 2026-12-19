@@ -77,6 +77,9 @@ public actor ProcessingPipeline {
     /// Conversations a rewrite is running for, so one loop pays the debt and a
     /// second caller only adds to it.
     private var summaryRewriting: Set<String> = []
+    /// Conversations whose rewrite a person asked for with the summary's
+    /// button, while that request is being paid.
+    private var summariesAskedByPerson: Set<String> = []
     /// Debts the launch pass raised and nobody asked for, so a failure paying
     /// them is logged and not announced, however much later they are paid. A
     /// person's own ask removes the conversation from here.
@@ -364,8 +367,14 @@ public actor ProcessingPipeline {
     public func process(meetingID: String) async {
         await runStages(meetingID: meetingID)
         // A recording linked while it was still processing could not move
-        // then, and moves now that its run has let go of the folder.
-        tidyConversationFolders(around: [meetingID])
+        // then, and moves now that its run has let go of the folder. A window
+        // open on the conversation holds the old paths.
+        if tidyConversationFolders(around: [meetingID]) > 0 {
+            onAudioArchived(meetingID)
+            if let primary = repository.logicalMeeting(id: meetingID)?.id, primary != meetingID {
+                onAudioArchived(primary)
+            }
+        }
         await payRewriteOwed(afterJobOn: meetingID)
     }
 
@@ -448,9 +457,11 @@ public actor ProcessingPipeline {
     /// While a recording of the conversation is still processing nothing is
     /// asked: the conversation owes a rewrite, paid when that recording ends.
     public func refreshConversationSummary(
-        meetingID: String, announcingFailure: Bool = true
+        meetingID: String, announcingFailure: Bool = true, askedByPerson: Bool = false
     ) async {
         guard let conversation = repository.logicalMeeting(id: meetingID) else { return }
+        if askedByPerson { summariesAskedByPerson.insert(conversation.id) }
+        defer { if askedByPerson { summariesAskedByPerson.remove(conversation.id) } }
         if announcingFailure {
             quietSummaryDebts.remove(conversation.id)
         } else if !summaryRewritesOwed.contains(conversation.id) {
@@ -483,9 +494,12 @@ public actor ProcessingPipeline {
             guard !isBusy(conversation) else { return }
             summaryRewritesOwed.remove(conversationID)
             // A recording that used every attempt at a failure that repeats
-            // waits for Retry. A rewrite would buy the same failing request
-            // again, at every launch. The debt stays recorded on disk.
-            if conversation.recordings.contains(where: { $0.metadata.processing.isOutOfAttempts }) {
+            // waits for Retry. A rewrite nobody asked for would buy the same
+            // failing request again, at every launch. The debt stays recorded
+            // on disk, and the summary's own button still asks.
+            if !summariesAskedByPerson.contains(conversationID),
+                conversation.recordings.contains(where: { $0.metadata.processing.isOutOfAttempts })
+            {
                 quietSummaryDebts.remove(conversationID)
                 return
             }
@@ -543,6 +557,7 @@ public actor ProcessingPipeline {
         // is an earlier answer about the first recording and is replaced.
         metadata.descriptionText = nil
         let outcome: EnrichmentOutcome
+        paidResponses.remove(id)
         do {
             outcome = try await runEnrichment(
                 store: store, metadata: &metadata, settings: settings, asksForFolders: false,
@@ -563,7 +578,7 @@ public actor ProcessingPipeline {
             Log.processing.error(
                 "summary rewrite failed: \(logSafeDescription(error), privacy: .public)"
             )
-            failRewrite(id, store: store, error: error)
+            failRewrite(id, store: store, error: error, afterPaidResponse: paidResponses.contains(id))
             return
         }
         // Filing is for a meeting being processed. The person merged or
@@ -609,9 +624,12 @@ public actor ProcessingPipeline {
 
     /// A rewrite that did not work: reported unless the debt is one nobody asked
     /// for, and given up on for later launches when asking again cannot help.
-    private func failRewrite(_ id: String, store: MeetingStore, error: any Error) {
+    private func failRewrite(_ id: String, store: MeetingStore, error: any Error, afterPaidResponse: Bool = false) {
         let failure = Self.processingError(from: error)
-        if failure.isRefusal {
+        // A paid answer that could not be saved would be bought again at every
+        // launch, so the rewrite stops asking, as it does after a refusal. The
+        // summary's button clears this and asks again.
+        if failure.isRefusal || afterPaidResponse {
             _ = try? store.updateMetadata { $0.summaryRewriteGivenUp = true }
             onSummaryRewritten(id)
         }
