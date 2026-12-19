@@ -32,6 +32,44 @@ struct MeetingPlaybackTests {
         #expect(playback.position == playback.timeline.duration)
     }
 
+    @Test("playback carries on when the meeting's folder is renamed under it")
+    func playbackSurvivesAFolderRename() throws {
+        let root = try TestPaths.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let before = root.appendingPathComponent("Meeting (Dec 17, 2:00 PM)", isDirectory: true)
+        let after = root.appendingPathComponent("Weekly sync (Dec 17, 2:00 PM)", isDirectory: true)
+        try FileManager.default.createDirectory(at: before, withIntermediateDirectories: true)
+        let format = try #require(AVAudioFormat(standardFormatWithSampleRate: 24_000, channels: 1))
+        let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 72_000))
+        buffer.frameLength = buffer.frameCapacity
+        do {
+            let file = try AVAudioFile(
+                forWriting: before.appendingPathComponent("recording.wav"), settings: format.settings)
+            try file.write(from: buffer)
+        }
+        let playback = MeetingPlaybackModel()
+        defer { playback.stop() }
+        playback.update(
+            recordings: [
+                .init(id: "recording", audio: before.appendingPathComponent("recording.wav"), timelineOffset: 0)
+            ],
+            lines: [])
+        playback.play()
+        #expect(playback.isPlaying)
+
+        try FileManager.default.moveItem(at: before, to: after)
+        playback.update(
+            recordings: [
+                .init(id: "recording", audio: after.appendingPathComponent("recording.wav"), timelineOffset: 0)
+            ],
+            lines: [])
+
+        #expect(playback.isPlaying, "the rename does not stop the recording")
+        #expect(
+            playback.timeline.parts.first?.audio.deletingLastPathComponent().lastPathComponent
+                == after.lastPathComponent)
+    }
+
     @Test("a recording replaced by a shorter one at the same path is read again")
     func aReplacedRecordingIsReadAgain() throws {
         let root = try TestPaths.makeTemporaryDirectory()

@@ -534,16 +534,18 @@ struct PipelineTests {
         ]
         let layout = meeting.store.layout
         let reloads = Mutex(0)
-        let seen = Mutex<(markdown: Bool, mixdown: Bool, summary: Bool, reloads: Int)?>(nil)
+        let seen = Mutex<(markdown: Bool, mixdownFrames: Int64, summary: Bool, reloads: Int)?>(nil)
         backend.enrichInterference = {
             // The request is open: this is what a person sees while the
             // summary is still being written.
             let fileManager = FileManager.default
             let told = reloads.withLock { $0 }
+            // Opened here, while the request is open, the way the player opens it.
+            let frames = (try? AVAudioFile(forReading: layout.recordingAudio))?.length ?? 0
             seen.withLock {
                 $0 = (
                     fileManager.fileExists(atPath: layout.transcriptMarkdown.path),
-                    fileManager.fileExists(atPath: layout.recordingAudio.path),
+                    frames,
                     fileManager.fileExists(atPath: layout.summary.path),
                     told
                 )
@@ -563,9 +565,7 @@ struct PipelineTests {
         // The window reloads a meeting on a stage change or this call, and the
         // stage does not change until the request returns.
         #expect(during.reloads > 0, "the window was told to read the meeting again before the request")
-        #expect(during.mixdown, "the mixdown the player reads was written before the request")
-        let mixed = try AVAudioFile(forReading: layout.recordingAudio)
-        #expect(mixed.length > 0, "and it holds audio")
+        #expect(during.mixdownFrames > 0, "the mixdown the player reads opens and holds audio during the request")
         #expect(!during.summary, "the summary itself is what the request is still producing")
         #expect(try meeting.store.readMetadata().processing.state == .complete)
     }
@@ -1294,15 +1294,16 @@ struct PipelineTests {
         let locked = Mutex<URL?>(nil)
         let requests = Mutex(0)
         @Sendable func setLocked(_ lock: Bool) {
-            guard let raw = repository.findMeeting(id: meetingID)?.store.layout.raw ?? locked.withLock({ $0 })
+            guard let file = repository.findMeeting(id: meetingID)?.store.layout.metadata ?? locked.withLock({ $0 })
             else { return }
-            locked.withLock { $0 = lock ? raw : nil }
-            try? FileManager.default.setAttributes(
-                [.posixPermissions: lock ? 0o555 : 0o755], ofItemAtPath: raw.path)
+            locked.withLock { $0 = lock ? file : nil }
+            try? FileManager.default.setAttributes([.immutable: lock], ofItemAtPath: file.path)
         }
-        // Only the metadata folder is locked, while the request is open: the
-        // summary is saved and the stage's final save is not. Six requests is
-        // past any cap, and stops locking so a run that never stops ends.
+        // Only metadata.json is locked, while the request is open: the summary
+        // and the transcript are saved, and the stage's completion is not. The
+        // provider title outranks the generated one, so nothing else is saved
+        // between the request and the completion. Six requests is past any
+        // cap, and stops locking so a run that never stops ends.
         backend.enrichInterference = {
             let count = requests.withLock {
                 $0 += 1

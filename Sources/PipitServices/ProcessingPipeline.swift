@@ -834,7 +834,7 @@ public actor ProcessingPipeline {
                         }
                     }
                     try await renderTranscriptAgain(
-                        ifTitleChangedFrom: renderedTitle, store: store, metadata: metadata)
+                        ifTitleChangedFrom: renderedTitle, store: store, metadata: &metadata)
                     if let enrichmentFailure { throw enrichmentFailure }
                     metadata.processing.advance(to: .complete, at: clock.now)
                     // Read once more, because a link made while the request was in
@@ -1392,6 +1392,13 @@ public actor ProcessingPipeline {
     /// The user can rename a meeting or edit its notes while a request is in
     /// flight. Writing the whole copy that was read before the request would
     /// silently discard that edit.
+    /// The titles this pipeline writes, laid over the ones on disk: a title a
+    /// person typed meanwhile is kept.
+    private static func mergeTitles(from metadata: MeetingMetadata, into current: inout MeetingMetadata) {
+        current.titles.ai = metadata.titles.ai
+        current.titles.calendar = metadata.titles.calendar ?? current.titles.calendar
+    }
+
     private func persist(_ metadata: MeetingMetadata, to store: MeetingStore) throws {
         guard (try? store.readMetadata()) != nil else {
             // No metadata.json is either a job whose first write this is, or a
@@ -1411,8 +1418,7 @@ public actor ProcessingPipeline {
             // a meeting the app had recorded forty-five of. finish() derives it
             // from the timeline at the end.
 
-            current.titles.ai = metadata.titles.ai
-            current.titles.calendar = metadata.titles.calendar ?? current.titles.calendar
+            Self.mergeTitles(from: metadata, into: &current)
             current.descriptionText = current.descriptionText ?? metadata.descriptionText
             current.calendar = current.calendar ?? metadata.calendar
             for participant in metadata.participants
@@ -4012,15 +4018,20 @@ public actor ProcessingPipeline {
     /// so the document is rendered again when it did. Nothing else in the
     /// archive depends on the title.
     private func renderTranscriptAgain(
-        ifTitleChangedFrom title: String, store: MeetingStore, metadata: MeetingMetadata
+        ifTitleChangedFrom title: String, store: MeetingStore, metadata: inout MeetingMetadata
     ) async throws {
-        // Saved first: a split meeting's combined document is rendered from the
-        // metadata on disk, and a rename made while the request ran is there too.
+        // A rename made while the request ran is on disk. The merged titles go
+        // back into the meeting's own copy, which the completion report and the
+        // folder filing read next.
+        if var current = try? store.readMetadata() {
+            Self.mergeTitles(from: metadata, into: &current)
+            metadata.titles = current.titles
+        }
+        guard metadata.displayTitle != title else { return }
+        // Saved before rendering: a split meeting's combined document reads its
+        // title from the metadata on disk.
         try persist(metadata, to: store)
-        var rendering = metadata
-        if let current = try? store.readMetadata() { rendering.titles = current.titles }
-        guard rendering.displayTitle != title else { return }
-        try await writeTranscriptMarkdown(store: store, metadata: rendering)
+        try await writeTranscriptMarkdown(store: store, metadata: metadata)
     }
 
     /// Renders the derived files and links the calendar event.
@@ -4048,8 +4059,10 @@ public actor ProcessingPipeline {
         }
 
         // Saved before rendering: a split meeting's combined document reads its
-        // title from the metadata on disk.
+        // title from the metadata on disk. Read back, so the document carries a
+        // title a person typed meanwhile too.
         try persist(metadata, to: store)
+        if let saved = try? store.readMetadata() { metadata.titles = saved.titles }
         try await writeTranscriptMarkdown(store: store, metadata: metadata)
 
         // recording.m4a is derivable and entirely optional; a failure here must

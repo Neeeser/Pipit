@@ -69,7 +69,12 @@ public final class MeetingPlaybackModel {
                 )
             })
         let timelineChanged = rebuilt != timeline
-        if timelineChanged {
+        if timelineChanged, rebuilt.holdsSameAudio(as: timeline) {
+            // Only the files moved, as when the meeting's folder is renamed.
+            // The player keeps the file it has open, and the next part it opens
+            // comes from the new place.
+            timeline = rebuilt
+        } else if timelineChanged {
             // A part appeared or went away under the player. The file it holds
             // may no longer be the one at this position.
             stop()
