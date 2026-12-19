@@ -135,9 +135,9 @@ public struct MeetingDetailView: View {
         }
     }
 
-    /// Whether the recording is still to be written. It is mixed when
-    /// processing finishes, and a meeting that finished without one has none
-    /// to wait for.
+    /// Whether the recording is still to be written. It is mixed once the
+    /// transcript is assembled, before the summary is requested, and a meeting
+    /// that finished without one has none to wait for.
     private var isPreparingAudio: Bool {
         guard let state = detail.metadata?.processing.state else { return false }
         return state != .complete && state != .failed

@@ -43,6 +43,17 @@ public struct PlaybackTimeline: Sendable, Equatable {
 
     public private(set) var parts: [Part]
 
+    /// Whether `other` holds the same recordings at the same places and
+    /// lengths, wherever their files now are. A folder renamed after the
+    /// summary moves every file without changing what is played.
+    public func holdsSameAudio(as other: PlaybackTimeline) -> Bool {
+        parts.count == other.parts.count
+            && zip(parts, other.parts).allSatisfy { mine, theirs in
+                mine.recordingID == theirs.recordingID && mine.start == theirs.start
+                    && mine.duration == theirs.duration && mine.timelineOffset == theirs.timelineOffset
+            }
+    }
+
     /// Lays the sources end to end in the order given. A source with no audio
     /// in it takes no room.
     public init(_ sources: [Source] = []) {

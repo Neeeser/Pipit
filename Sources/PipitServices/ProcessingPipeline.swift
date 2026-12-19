@@ -77,6 +77,9 @@ public actor ProcessingPipeline {
     /// Conversations a rewrite is running for, so one loop pays the debt and a
     /// second caller only adds to it.
     private var summaryRewriting: Set<String> = []
+    /// Conversations whose rewrite a person asked for with the summary's
+    /// button, while that request is being paid.
+    private var summariesAskedByPerson: Set<String> = []
     /// Debts the launch pass raised and nobody asked for, so a failure paying
     /// them is logged and not announced, however much later they are paid. A
     /// person's own ask removes the conversation from here.
@@ -110,10 +113,11 @@ public actor ProcessingPipeline {
     private let onSummaryFailure: @Sendable (String, ProcessingError) -> Void
     /// A rewrite started (true) or ended (false), so a button can wait for it.
     private let onSummaryRewriting: @Sendable (String, Bool) -> Void
-    /// Called with a meeting's identifier once its audio has been archived.
-    /// That runs after the meeting reported `complete`, so a window opened on
-    /// it then still holds metadata without the archive, and Trim, which needs
-    /// it, stays hidden until the meeting is read again.
+    /// Called with a meeting's identifier when its files changed without its
+    /// processing stage changing, so a window open on it reads it again: the
+    /// transcript and mixdown written before the summary, the folder moved or
+    /// renamed after it, and the audio archived after `complete`, which Trim
+    /// needs. It says nothing about which of those files exist.
     private let onAudioArchived: @Sendable (String) -> Void
     /// Where the summary a rewrite replaces is copied first.
     private let summaryBackups: URL?
@@ -363,8 +367,14 @@ public actor ProcessingPipeline {
     public func process(meetingID: String) async {
         await runStages(meetingID: meetingID)
         // A recording linked while it was still processing could not move
-        // then, and moves now that its run has let go of the folder.
-        tidyConversationFolders(around: [meetingID])
+        // then, and moves now that its run has let go of the folder. A window
+        // open on the conversation holds the old paths.
+        if tidyConversationFolders(around: [meetingID]) > 0 {
+            onAudioArchived(meetingID)
+            if let primary = repository.logicalMeeting(id: meetingID)?.id, primary != meetingID {
+                onAudioArchived(primary)
+            }
+        }
         await payRewriteOwed(afterJobOn: meetingID)
     }
 
@@ -447,9 +457,11 @@ public actor ProcessingPipeline {
     /// While a recording of the conversation is still processing nothing is
     /// asked: the conversation owes a rewrite, paid when that recording ends.
     public func refreshConversationSummary(
-        meetingID: String, announcingFailure: Bool = true
+        meetingID: String, announcingFailure: Bool = true, askedByPerson: Bool = false
     ) async {
         guard let conversation = repository.logicalMeeting(id: meetingID) else { return }
+        // Kept until the request is paid, which waits while a recording is busy.
+        if askedByPerson { summariesAskedByPerson.insert(conversation.id) }
         if announcingFailure {
             quietSummaryDebts.remove(conversation.id)
         } else if !summaryRewritesOwed.contains(conversation.id) {
@@ -477,10 +489,31 @@ public actor ProcessingPipeline {
             else {
                 // Linked under another conversation since, which owes its own.
                 summaryRewritesOwed.remove(conversationID)
+                summariesAskedByPerson.remove(conversationID)
                 return
             }
             guard !isBusy(conversation) else { return }
             summaryRewritesOwed.remove(conversationID)
+            let askedByPerson = summariesAskedByPerson.remove(conversationID) != nil
+            if !askedByPerson {
+                // A first recording whose summary stage used every attempt at a
+                // failure that repeats waits for Retry: the rewrite writes to
+                // the same place, and a rewrite nobody asked for would buy the
+                // same failing request again, at every launch. A failure in
+                // another stage or another recording does not stop it. The
+                // summary's own button still asks.
+                let first = conversation.primary.metadata.processing
+                let summaryStageGaveUp = first.isOutOfAttempts && first.resumeStage == .enriching
+                // Nor is an answer bought that could not be recorded: with the
+                // metadata unwritable, the rewrite stays owed on disk only if
+                // this write lands, and would otherwise be asked for again.
+                let recordable =
+                    (try? conversation.primary.store.updateMetadata { $0.summaryNeedsRewrite = true }) != nil
+                if summaryStageGaveUp || !recordable {
+                    quietSummaryDebts.remove(conversationID)
+                    return
+                }
+            }
             let settings = settingsProvider()
             // Nothing to write without a model; checked before the slot is
             // taken, so a Mac with no key never queues behind a transcription.
@@ -502,11 +535,13 @@ public actor ProcessingPipeline {
                 quietSummaryDebts.remove(conversationID)
                 continue
             }
-            await rewriteSummary(of: conversation, settings: settings)
+            await rewriteSummary(of: conversation, settings: settings, askedByPerson: askedByPerson)
         }
     }
 
-    private func rewriteSummary(of conversation: LogicalMeeting, settings: AppSettings) async {
+    private func rewriteSummary(
+        of conversation: LogicalMeeting, settings: AppSettings, askedByPerson: Bool = false
+    ) async {
         let id = conversation.id
         onSummaryRewriting(id, true)
         defer { onSummaryRewriting(id, false) }
@@ -522,6 +557,8 @@ public actor ProcessingPipeline {
         guard let current = repository.logicalMeeting(id: id), current.id == id, !isBusy(current)
         else {
             summaryRewritesOwed.insert(id)
+            // Still the person's request when it is paid later.
+            if askedByPerson { summariesAskedByPerson.insert(id) }
             return
         }
         // The store as it is now, not as it was before the model was checked: a
@@ -535,6 +572,7 @@ public actor ProcessingPipeline {
         // is an earlier answer about the first recording and is replaced.
         metadata.descriptionText = nil
         let outcome: EnrichmentOutcome
+        paidResponses.remove(id)
         do {
             outcome = try await runEnrichment(
                 store: store, metadata: &metadata, settings: settings, asksForFolders: false,
@@ -555,7 +593,7 @@ public actor ProcessingPipeline {
             Log.processing.error(
                 "summary rewrite failed: \(logSafeDescription(error), privacy: .public)"
             )
-            failRewrite(id, store: store, error: error)
+            failRewrite(id, store: store, error: error, afterPaidResponse: paidResponses.contains(id))
             return
         }
         // Filing is for a meeting being processed. The person merged or
@@ -601,9 +639,12 @@ public actor ProcessingPipeline {
 
     /// A rewrite that did not work: reported unless the debt is one nobody asked
     /// for, and given up on for later launches when asking again cannot help.
-    private func failRewrite(_ id: String, store: MeetingStore, error: any Error) {
+    private func failRewrite(_ id: String, store: MeetingStore, error: any Error, afterPaidResponse: Bool = false) {
         let failure = Self.processingError(from: error)
-        if failure.isRefusal {
+        // A paid answer that could not be saved would be bought again at every
+        // launch, so the rewrite stops asking, as it does after a refusal. The
+        // summary's button clears this and asks again.
+        if failure.isRefusal || afterPaidResponse {
             _ = try? store.updateMetadata { $0.summaryRewriteGivenUp = true }
             onSummaryRewritten(id)
         }
@@ -792,12 +833,20 @@ public actor ProcessingPipeline {
                     // clears the notice.
                     await recordMissingKey(&metadata, settings: settings)
                     // Enrichment is the one part that needs the cloud, and it is
-                    // not what makes a meeting readable. Failing it used to take
-                    // finish() with it, so a lost connection at the end of a call
-                    // left no transcript.md and no mixdown, recoverable only
-                    // through Rebuild Transcript for the first and not at all for
-                    // the second. The words are already on disk; the archive gets
-                    // written either way and the failure is still reported.
+                    // not what makes a meeting readable. The archive (transcript.md,
+                    // the calendar link and the mixdown the player reads) is
+                    // written first, so a slow or failed summary request neither
+                    // holds back playback and the markdown file nor leaves a
+                    // lost connection at the end of a call with no transcript.md
+                    // and no mixdown. The words are already on disk, and a
+                    // failure of the request is still reported below.
+                    try await finish(store: store, metadata: &metadata, settings: settings)
+                    let renderedTitle = metadata.displayTitle
+                    // The window reloads a meeting only when its stage changes,
+                    // and the next change is after the request. `finish` saved
+                    // what it wrote, so the player and the calendar title show
+                    // while the summary is still being written.
+                    onAudioArchived(metadata.id)
                     // A recording folded into an earlier one does not write a
                     // summary of its own: the conversation has one, written from
                     // all of its recordings. Read again from disk because the
@@ -815,6 +864,8 @@ public actor ProcessingPipeline {
                             if outcome == .wrote, summaryDebtGeneration[metadata.id, default: 0] == debts {
                                 summaryRewritesOwed.remove(metadata.id)
                                 quietSummaryDebts.remove(metadata.id)
+                                // The person's request is answered too.
+                                summariesAskedByPerson.remove(metadata.id)
                                 _ = try? store.updateMetadata {
                                     $0.summaryNeedsRewrite = nil
                                     $0.summaryRewriteGivenUp = nil
@@ -825,7 +876,8 @@ public actor ProcessingPipeline {
                             enrichmentFailure = error
                         }
                     }
-                    try await finish(store: store, metadata: &metadata, settings: settings)
+                    try await renderTranscriptAgain(
+                        ifTitleChangedFrom: renderedTitle, store: store, metadata: &metadata)
                     if let enrichmentFailure { throw enrichmentFailure }
                     metadata.processing.advance(to: .complete, at: clock.now)
                     // Read once more, because a link made while the request was in
@@ -841,10 +893,15 @@ public actor ProcessingPipeline {
                     break
                 }
                 // The stage worked, so the failures before it no longer count
-                // against a later run of the same stage.
-                metadata.processing.clearAttempts(for: stage)
+                // against a later run of the same stage. Cleared only once that
+                // is saved: a save that keeps failing after a paid request
+                // would otherwise count as the first attempt every time, and
+                // the request would be bought again without end.
+                var finished = metadata
+                finished.processing.clearAttempts(for: stage)
+                try persist(finished, to: store)
+                metadata = finished
                 runAttempts[stage] = nil
-                try persist(metadata, to: store)
                 report(metadata, chunks: nil)
                 diagnostics.record(
                     .processingStageFinished(
@@ -976,6 +1033,9 @@ public actor ProcessingPipeline {
             // in, and renaming works inside whichever that turns out to be.
             await placeInFolder(metadata: metadata, settings: settings)
             repository.settleFolderName(for: metadata)
+            // The window holds the paths from before the move, and the player
+            // may be playing from one of them.
+            onAudioArchived(meetingID)
         }
     }
 
@@ -1378,6 +1438,13 @@ public actor ProcessingPipeline {
     /// The user can rename a meeting or edit its notes while a request is in
     /// flight. Writing the whole copy that was read before the request would
     /// silently discard that edit.
+    /// The titles this pipeline writes, laid over the ones on disk: a title a
+    /// person typed meanwhile is kept.
+    private static func mergeTitles(from metadata: MeetingMetadata, into current: inout MeetingMetadata) {
+        current.titles.ai = metadata.titles.ai
+        current.titles.calendar = metadata.titles.calendar ?? current.titles.calendar
+    }
+
     private func persist(_ metadata: MeetingMetadata, to store: MeetingStore) throws {
         guard (try? store.readMetadata()) != nil else {
             // No metadata.json is either a job whose first write this is, or a
@@ -1397,8 +1464,7 @@ public actor ProcessingPipeline {
             // a meeting the app had recorded forty-five of. finish() derives it
             // from the timeline at the end.
 
-            current.titles.ai = metadata.titles.ai
-            current.titles.calendar = metadata.titles.calendar ?? current.titles.calendar
+            Self.mergeTitles(from: metadata, into: &current)
             current.descriptionText = current.descriptionText ?? metadata.descriptionText
             current.calendar = current.calendar ?? metadata.calendar
             for participant in metadata.participants
@@ -3994,6 +4060,26 @@ public actor ProcessingPipeline {
             ))
     }
 
+    /// The title is part of transcript.md and enrichment may have written one,
+    /// so the document is rendered again when it did. Nothing else in the
+    /// archive depends on the title.
+    private func renderTranscriptAgain(
+        ifTitleChangedFrom title: String, store: MeetingStore, metadata: inout MeetingMetadata
+    ) async throws {
+        // A rename made while the request ran is on disk. The merged titles go
+        // back into the meeting's own copy, which the completion report and the
+        // folder filing read next.
+        if var current = try? store.readMetadata() {
+            Self.mergeTitles(from: metadata, into: &current)
+            metadata.titles = current.titles
+        }
+        guard metadata.displayTitle != title else { return }
+        // Saved before rendering: a split meeting's combined document reads its
+        // title from the metadata on disk.
+        try persist(metadata, to: store)
+        try await writeTranscriptMarkdown(store: store, metadata: metadata)
+    }
+
     /// Renders the derived files and links the calendar event.
     private func finish(
         store: MeetingStore, metadata: inout MeetingMetadata, settings: AppSettings
@@ -4001,8 +4087,8 @@ public actor ProcessingPipeline {
         let timeline = try store.readTimeline()
         metadata.durationSeconds = timeline.duration
 
-        try await writeTranscriptMarkdown(store: store, metadata: metadata)
-
+        // The event is linked before the document is rendered, because a
+        // calendar title is the one the document then carries.
         if metadata.calendar == nil, let calendar {
             if let match = await calendar.bestMatch(
                 startedAt: metadata.startedAt,
@@ -4017,6 +4103,13 @@ public actor ProcessingPipeline {
                 )
             }
         }
+
+        // Saved before rendering: a split meeting's combined document reads its
+        // title from the metadata on disk. Read back, so the document carries a
+        // title a person typed meanwhile too.
+        try persist(metadata, to: store)
+        if let saved = try? store.readMetadata() { metadata.titles = saved.titles }
+        try await writeTranscriptMarkdown(store: store, metadata: metadata)
 
         // recording.m4a is derivable and entirely optional; a failure here must
         // not fail the meeting.
@@ -4953,8 +5046,11 @@ public actor ProcessingPipeline {
         // Not `finish`: that also hunts for a calendar event and appends its
         // attendees, which would rename a months-old meeting and add people to
         // it. Neither is a summary, and neither is what the button offered.
-        try await writeTranscriptMarkdown(store: store, metadata: metadata)
+        // Saved first and read back: a split meeting's combined document reads
+        // its title from disk, and a rename made during the request is there.
         try persist(metadata, to: store)
+        if let saved = try? store.readMetadata() { metadata.titles = saved.titles }
+        try await writeTranscriptMarkdown(store: store, metadata: metadata)
         // A summary written from every recording is what a rewrite owed.
         // Unless a newer debt is pending, as in `rewriteSummary`.
         // A debt taken off the list by a payer waiting for the slot is still a

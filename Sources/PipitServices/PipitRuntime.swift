@@ -2315,7 +2315,7 @@ public final class PipitRuntime {
         if askedByPerson { summariesAskedByPerson.insert(meetingID) }
         runProcessing { [weak self] in
             guard let self else { return completion() }
-            await pipeline.refreshConversationSummary(meetingID: meetingID)
+            await pipeline.refreshConversationSummary(meetingID: meetingID, askedByPerson: askedByPerson)
             // After the failure callback, which was queued first.
             await Task.yield()
             summariesAskedByPerson.remove(meetingID)
