@@ -89,7 +89,9 @@ public final class LocalVQECanceller: EchoCancelling {
         var cleaned: Float = 0
         vDSP_rmsqv(microphone, 1, &heard, vDSP_Length(blockFrames))
         vDSP_rmsqv(output, 1, &cleaned, vDSP_Length(blockFrames))
-        if cleaned <= heard * Self.loudestCleanedRatio { microphone = output }
+        // Only the filter alone emits each block with no delay, so only there
+        // does the output block line up with the microphone block it came from.
+        if latencyFrames > 0 || cleaned <= heard * Self.loudestCleanedRatio { microphone = output }
         return true
     }
 }

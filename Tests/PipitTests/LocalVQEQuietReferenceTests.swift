@@ -50,18 +50,14 @@ struct LocalVQEQuietReferenceTests {
         10 * log10(samples.reduce(0) { $0 + $1 * $1 } / Float(samples.count) + 1e-12)
     }
 
-    /// The call audio before the far end speaks: a noise floor in dBFS, or
-    /// exact silence.
-    @Test(
-        "talking over quiet call audio does not make the filter add sound when the call resumes",
-        arguments: [Float(-120), -.infinity])
-    func quietFloorThenCallAudio(floor: Float) throws {
+    /// A person talking for `lead` samples over call audio at `floor` (exact
+    /// silence for -infinity), then the far end heard through a decaying echo
+    /// path at a twentieth, over a -70 dBFS room floor.
+    private static func scene(lead: Int, floor: Float) -> (microphone: [Float], reference: [Float]) {
         let rate = 16_000
         var noise = Noise(state: 1)
-        let lead = 20 * rate
         let call = 10 * rate
         let farEnd = noise.talker(call, dBFS: -20)
-        // A decaying echo path with a 40-sample delay, heard at a twentieth.
         var path = [Float](repeating: 0, count: 400)
         for tap in 0..<400 { path[tap] = noise.gaussian() * Float(exp(-Double(tap) / 60)) }
         path[40] += 1
@@ -79,25 +75,58 @@ struct LocalVQEQuietReferenceTests {
             microphone[index] = room[index] + (index < lead ? nearEnd[index] : echo[index - lead])
         }
         let quiet = floor.isFinite ? noise.floor(lead, dBFS: floor) : [Float](repeating: 0, count: lead)
-        let reference = quiet + farEnd
+        return (microphone, quiet + farEnd)
+    }
 
+    private static func filtered(_ scene: (microphone: [Float], reference: [Float])) throws -> [Float] {
         let canceller = try #require(
             LocalVQECanceller(
                 model: try EchoModels.modelDirectory().appendingPathComponent(EchoModels.filterModel),
-                sampleRate: rate, filterOnlyLatency: true))
+                sampleRate: 16_000, filterOnlyLatency: true))
         let block = canceller.blockFrames
         var output: [Float] = []
         var offset = 0
-        while offset + block <= microphone.count {
-            var piece = Array(microphone[offset..<(offset + block)])
-            #expect(canceller.process(microphone: &piece, reference: Array(reference[offset..<(offset + block)])))
+        while offset + block <= scene.microphone.count {
+            var piece = Array(scene.microphone[offset..<(offset + block)])
+            #expect(canceller.process(microphone: &piece, reference: Array(scene.reference[offset..<(offset + block)])))
             output += piece
             offset += block
         }
+        return output
+    }
 
-        let heard = Self.level(microphone[lead..<output.count])
+    /// The call audio before the far end speaks: a noise floor in dBFS, or
+    /// exact silence.
+    @Test(
+        "talking over quiet call audio does not make the filter add sound when the call resumes",
+        arguments: [Float(-120), -.infinity])
+    func quietFloorThenCallAudio(floor: Float) throws {
+        let lead = 20 * 16_000
+        let scene = Self.scene(lead: lead, floor: floor)
+        let output = try Self.filtered(scene)
+        let heard = Self.level(scene.microphone[lead..<output.count])
         let cleaned = Self.level(output[lead...])
         #expect(cleaned <= heard + 1, "cleaned \(cleaned) dBFS against \(heard) dBFS heard while the call audio played")
         #expect(output[lead...].allSatisfy { abs($0) <= 1 }, "nothing past full scale")
+        // Half-second windows, so a short burst cannot hide in the average.
+        let window = 8_000
+        var start = lead
+        while start + window <= output.count {
+            let piece = Self.level(output[start..<(start + window)])
+            let raw = Self.level(scene.microphone[start..<(start + window)])
+            #expect(piece <= raw + 6, "window at \(Double(start) / 16_000) s: \(piece) dBFS against \(raw)")
+            start += window
+        }
+    }
+
+    @Test("with no quiet stretch first, the filter still takes the echo out")
+    func echoIsStillRemoved() throws {
+        let scene = Self.scene(lead: 0, floor: -.infinity)
+        let output = try Self.filtered(scene)
+        // The last five seconds, once the filter has learned the path.
+        let tail = output.count - 5 * 16_000
+        let heard = Self.level(scene.microphone[tail..<output.count])
+        let cleaned = Self.level(output[tail...])
+        #expect(cleaned < heard - 10, "cleaned \(cleaned) dBFS against \(heard) dBFS heard")
     }
 }

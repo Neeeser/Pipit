@@ -46,7 +46,11 @@ public final class CascadeEchoCanceller: EchoCancelling {
 
     deinit { worker?.finish() }
 
-    /// Nil when one stage's block does not divide the other's.
+    /// Nil when one stage's block does not divide the other's, or when one
+    /// object is both overlapped stages.
+    ///
+    /// The cascade owns both stages: with `overlapBlocks` the first runs on
+    /// another thread, so neither may be used anywhere else while it runs.
     public init?(first: any EchoCancelling, second: any EchoCancelling, overlapBlocks: Int = 0) {
         let a = first.blockFrames
         let b = second.blockFrames
@@ -101,9 +105,10 @@ public final class CascadeEchoCanceller: EchoCancelling {
             ready += previous.microphone
         }
         thread.wait()
-        guard job.succeeded, secondSucceeded else { return false }
-        handedOn = (job.microphone, incoming.reference)
+        let group = incoming.reference
         incoming = ([], [])
+        guard job.succeeded, secondSucceeded else { return false }
+        handedOn = (job.microphone, group)
         return true
     }
 
