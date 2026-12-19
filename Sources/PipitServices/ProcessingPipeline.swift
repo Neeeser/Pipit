@@ -864,6 +864,8 @@ public actor ProcessingPipeline {
                             if outcome == .wrote, summaryDebtGeneration[metadata.id, default: 0] == debts {
                                 summaryRewritesOwed.remove(metadata.id)
                                 quietSummaryDebts.remove(metadata.id)
+                                // The person's request is answered too.
+                                summariesAskedByPerson.remove(metadata.id)
                                 _ = try? store.updateMetadata {
                                     $0.summaryNeedsRewrite = nil
                                     $0.summaryRewriteGivenUp = nil
