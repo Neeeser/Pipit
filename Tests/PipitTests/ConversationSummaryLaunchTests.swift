@@ -88,14 +88,17 @@ extension ConversationSummaryRewriteTests {
         #expect(reported.all == [pair.ids[0]])
     }
 
-    @Test("a failure that asking again cannot fix stops launch retries until the person asks")
-    func givenUpRewriteIsNotRetriedAtLaunch() async throws {
+    @Test(
+        "a failure that asking again cannot fix stops launch retries until the person asks",
+        arguments: [LanguageModelFailure.rejected(status: 400), .declined]
+    )
+    func givenUpRewriteIsNotRetriedAtLaunch(failure: LanguageModelFailure) async throws {
         let root = try TestPaths.makeTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
         let pair = try Self.makeLinkedPair(root: root)
         try pair.stores[0].writeSummary("First part only.")
         let backend = FakeAIBackend()
-        backend.failEnrichment = .languageModel(provider: "Ollama", failure: .rejected(status: 400))
+        backend.failEnrichment = .languageModel(provider: "Ollama", failure: failure)
 
         await Self.makePipeline(repository: pair.repository, backend: backend)
             .payLaunchSummaryRewrites()

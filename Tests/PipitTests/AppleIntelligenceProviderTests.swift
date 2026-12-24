@@ -97,6 +97,10 @@ struct AppleIntelligenceProviderTests {
                 (LanguageModelError.timeout(.init(debugDescription: "")), .unreachable),
                 (SystemLanguageModel.Error.assetsUnavailable(.init(debugDescription: "")), .unreachable),
                 (LanguageModelSession.Error.concurrentRequests, .rateLimited(retryAfter: nil)),
+                (
+                    PrivateCloudComputeLanguageModel.Error.quotaLimitReached(.init(debugDescription: "")),
+                    .rateLimited(retryAfter: nil)
+                ),
                 (GeneratedContent.ParsingError(rawContent: "", debugDescription: ""), .unexpectedResponse),
                 (Old.exceededContextWindowSize(old), .unexpectedResponse),
                 (Old.rateLimited(old), .rateLimited(retryAfter: nil)),
@@ -130,6 +134,50 @@ struct AppleIntelligenceProviderTests {
             ]
             for error in again { #expect(AppleIntelligenceClient.isWorthAskingAgain(error), "\(error)") }
             for error in once { #expect(!AppleIntelligenceClient.isWorthAskingAgain(error), "\(error)") }
+        }
+
+        @Test("an answer that overran in the packaged app is asked for again, up to three times")
+        func anAnswerThatOverranInThePackagedAppIsAskedForAgain() async throws {
+            guard #available(macOS 27.0, *) else { return }
+            let overran = LanguageModelError.contextSizeExceeded(
+                .init(contextSize: 1, tokenCount: 2, debugDescription: "")
+            )
+            var asked = 0
+            let answer = try await AppleIntelligenceClient.askingAgain { () -> String? in
+                asked += 1
+                if asked < 3 { throw overran }
+                return "whole"
+            }
+            #expect(answer == "whole")
+            #expect(asked == 3)
+
+            asked = 0
+            await #expect(
+                throws: ProcessingError.languageModel(provider: "Apple Intelligence", failure: .unexpectedResponse)
+            ) {
+                try await AppleIntelligenceClient.namingFailures {
+                    try await AppleIntelligenceClient.askingAgain { () -> String? in
+                        asked += 1
+                        throw overran
+                    }
+                }
+            }
+            #expect(asked == 3, "a part that never fits is given up on")
+        }
+
+        @Test("a quit during a request stays a quit and is not asked again")
+        func aQuitDuringARequestStaysAQuit() async throws {
+            guard #available(macOS 27.0, *) else { return }
+            var asked = 0
+            await #expect(throws: CancellationError.self) {
+                try await AppleIntelligenceClient.namingFailures {
+                    try await AppleIntelligenceClient.askingAgain { () -> String? in
+                        asked += 1
+                        throw CancellationError()
+                    }
+                }
+            }
+            #expect(asked == 1)
         }
     #endif
 }

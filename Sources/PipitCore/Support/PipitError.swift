@@ -294,13 +294,16 @@ public enum FailureOutcome: Equatable, Sendable {
 
 extension ProcessingError {
     /// A refusal of this one request, which asking again will not change: it is
-    /// too large, or the server rejected it. A garbled answer is not one, and a
+    /// too large, the server rejected it, or the model declined it. A garbled answer is not one, and a
     /// later ask can get a good one.
     public var isRefusal: Bool {
         switch self {
         case .requestTooLarge: true
         case .languageModel(_, let failure):
-            if case .rejected = failure { true } else { false }
+            switch failure {
+            case .rejected, .declined: true
+            default: false
+            }
         default: false
         }
     }
