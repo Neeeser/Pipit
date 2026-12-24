@@ -6,10 +6,12 @@ import Testing
 
 @Suite("Segment timing anchors")
 struct SegmentAnchorTests {
-    /// Writes packets of 20 ms of frames at a 48 kHz label arriving every `hostStep`
-    /// host seconds, as a source running at 48000 * 0.5 / hostStep Hz would.
+    /// Writes packets of `packetSeconds` of frames at a 48 kHz label, the first
+    /// `onTime` of them back to back and the rest arriving every `hostStep` host
+    /// seconds, as a source running at 48000 * packetSeconds / hostStep Hz would.
     private func record(
-        packets: Int, hostStep: Double, skippingHostSeconds skip: Double = 0, afterPacket: Int = -1
+        packets: Int, hostStep: Double, packetSeconds: Double = 0.02, onTime: Int = 0,
+        skippingHostSeconds skip: Double = 0, afterPacket: Int = -1
     ) throws -> (lines: [ManifestLine], timeline: RecordingTimeline) {
         let root = try TestPaths.makeTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
@@ -24,8 +26,9 @@ struct SegmentAnchorTests {
         for index in 0..<packets {
             if index == afterPacket + 1 { host += skip }
             writer.enqueueSynchronously(
-                AudioBufferPacket(buffer: AudioFixtures.makeTone(seconds: 0.02, sampleRate: 48_000), hostTime: host))
-            host += hostStep
+                AudioBufferPacket(
+                    buffer: AudioFixtures.makeTone(seconds: packetSeconds, sampleRate: 48_000), hostTime: host))
+            host += index < onTime ? packetSeconds : hostStep
         }
         writer.finish(reason: "test")
         manifest.close()
@@ -59,6 +62,39 @@ struct SegmentAnchorTests {
         #expect(segment.rateRegions.map(\.sampleRate) == [16_000])
         #expect(abs(recorded.timeline.duration(track: .remote) - 30) < 0.01)
         #expect(recorded.timeline.tracksWithWrongSampleRate == [.remote])
+    }
+
+    @Test("a mislabelled source is not taken for a string of short holes", arguments: [320.0, 512.0])
+    func mislabelledSourceIsNotFilled(frames: Double) throws {
+        // Each packet is 13 or 21 ms late, the size of a hole that is filled
+        // when it stands alone. Two calls were recorded like this for half an
+        // hour, and filling them would have left mostly silence.
+        let packetSeconds = frames / 48_000
+        let recorded = try record(packets: 1_500, hostStep: packetSeconds * 3, packetSeconds: packetSeconds)
+        #expect(fills(recorded.lines) == 0)
+        let segment = try #require(recorded.timeline.segments(track: .remote).first)
+        #expect(segment.rateRegions.map(\.sampleRate) == [16_000])
+    }
+
+    @Test("a source that drops to a lower rate costs one filled hole, not one a packet")
+    func aRateDropIsFilledOnce() throws {
+        let packetSeconds = 512.0 / 48_000
+        let recorded = try record(
+            packets: 1_500, hostStep: packetSeconds * 3, packetSeconds: packetSeconds, onTime: 750
+        )
+        #expect(fills(recorded.lines) == 1)
+        let segment = try #require(recorded.timeline.segments(track: .remote).first)
+        #expect(segment.rateRegions.map(\.sampleRate) == [48_000, 16_000])
+    }
+
+    private func fills(_ lines: [ManifestLine]) -> Int {
+        lines.count {
+            if case .sourceHealth(let payload) = $0.event {
+                payload.detail?.hasPrefix("gap filled") ?? false
+            } else {
+                false
+            }
+        }
     }
 
     @Test("silence written for a gap is marked and does not bias the rate")
