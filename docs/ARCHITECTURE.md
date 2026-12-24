@@ -484,9 +484,10 @@ to. `PipitApp` passes it to `PipitRuntime`, which applies and saves it only when
 there is no settings file and no meeting yet, so someone who used Pipit
 without changing a setting keeps the provider they had. Its requests are sized to
 `LanguageModelProvider.appleContextTokens`, under the model's 8,192-token
-window, because an answer sized to the full window sometimes overran it. An
-answer that overruns the window or does not decode is asked once more in a
-fresh session. The client needs the macOS 27 SDK to compile, so it sits behind
+window, because an answer sized to the full window sometimes overran it. A
+request whose answer overruns the window, does not decode, or is stopped by
+Apple's safety filter is made up to three times, each in a fresh session. The
+client needs the macOS 27 SDK to compile, so it sits behind
 `#if compiler(>=6.4)`; a build from an older Xcode leaves it out, and Settings
 says this version cannot use Apple Intelligence.
 

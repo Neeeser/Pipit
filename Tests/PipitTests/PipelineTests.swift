@@ -872,6 +872,7 @@ struct PipelineTests {
             .requestTooLarge(bytes: 2, limit: 1), .durationTooLong(seconds: 2, limit: 1),
             .languageModel(provider: "Ollama", failure: .unexpectedResponse),
             .languageModel(provider: "Ollama", failure: .rejected(status: 400)),
+            .languageModel(provider: "Apple Intelligence", failure: .declined),
         ]
         let settings: [ProcessingError] = [
             .missingAPIKey, .authenticationFailed,
@@ -907,6 +908,7 @@ struct PipelineTests {
             .languageModel(provider: "an Ollama server", failure: .unreachable),
             .languageModel(provider: "an Ollama server", failure: .rejected(status: 400)),
             .languageModel(provider: "an Ollama server", failure: .unexpectedResponse),
+            .languageModel(provider: "Apple Intelligence", failure: .declined),
             .localProcessingFailed(reason: "Processing this meeting on this Mac failed.", retryable: true),
             .localProcessingFailed(
                 reason: ProcessingPipeline.timingModelDownloadFailure, retryable: true,

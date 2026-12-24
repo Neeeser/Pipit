@@ -294,13 +294,16 @@ public enum FailureOutcome: Equatable, Sendable {
 
 extension ProcessingError {
     /// A refusal of this one request, which asking again will not change: it is
-    /// too large, or the server rejected it. A garbled answer is not one, and a
+    /// too large, the server rejected it, or the model declined it. A garbled answer is not one, and a
     /// later ask can get a good one.
     public var isRefusal: Bool {
         switch self {
         case .requestTooLarge: true
         case .languageModel(_, let failure):
-            if case .rejected = failure { true } else { false }
+            switch failure {
+            case .rejected, .declined: true
+            default: false
+            }
         default: false
         }
     }
@@ -352,12 +355,15 @@ public enum LanguageModelFailure: Equatable, Sendable {
     /// The server refused the request itself, after the fallback that drops the
     /// optional parts of it.
     case rejected(status: Int)
+    /// The model would not write about what was said, as Apple's does when its
+    /// safety filter stops a request.
+    case declined
     case unexpectedResponse
 
     public var isRetryable: Bool {
         switch self {
         case .unreachable, .rateLimited, .serverError: true
-        case .authenticationFailed, .modelNotFound, .rejected, .unexpectedResponse: false
+        case .authenticationFailed, .modelNotFound, .rejected, .declined, .unexpectedResponse: false
         }
     }
 
@@ -369,6 +375,7 @@ public enum LanguageModelFailure: Equatable, Sendable {
         case .serverError(let status): "serverError(\(status))"
         case .modelNotFound: "modelNotFound"
         case .rejected(let status): "rejected(\(status))"
+        case .declined: "declined"
         case .unexpectedResponse: "unexpectedResponse"
         }
     }
@@ -383,6 +390,7 @@ public enum LanguageModelFailure: Equatable, Sendable {
         case .serverError: "\(provider) returned a server error"
         case .modelNotFound: "\(provider) does not have the selected model"
         case .rejected: "\(provider) refused the request"
+        case .declined: "\(provider) declined to write about this meeting"
         case .unexpectedResponse: "\(provider) returned an unexpected response"
         }
     }
@@ -392,7 +400,7 @@ public enum LanguageModelFailure: Equatable, Sendable {
         switch self {
         case .authenticationFailed, .modelNotFound: .fixedInSettings
         case .unreachable, .rateLimited, .serverError: .clearsByWaiting
-        case .rejected, .unexpectedResponse: .sameResultEachTime
+        case .rejected, .declined, .unexpectedResponse: .sameResultEachTime
         }
     }
 
@@ -401,6 +409,7 @@ public enum LanguageModelFailure: Equatable, Sendable {
         switch self {
         case .modelNotFound: "Choose another in Settings."
         case .rejected: "Try another model in Settings."
+        case .declined: "Try another provider in Settings."
         case .unreachable, .rateLimited, .serverError, .authenticationFailed, .unexpectedResponse: nil
         }
     }
