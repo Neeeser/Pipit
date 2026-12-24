@@ -47,6 +47,10 @@ public struct ProviderEvidence: Sendable, Equatable {
     /// Which of the detector's joins this is, for desktop apps whose evidence
     /// carries no meeting code. Two different numbers are two meetings.
     public var joinID: Int?
+    /// A browser let go of the microphone moments ago. Its call is either over
+    /// or coming back from a page refresh, so this keeps a recording going and
+    /// is no reason to start one.
+    public var microphoneJustReleased = false
 
     public init(
         provider: MeetingProvider,
@@ -586,6 +590,7 @@ public struct BrowserMeetingDetector: Sendable {
         }
 
         var confidence = MeetingConfidence.none
+        var microphoneJustReleased = false
         if native.browserHoldsMicrophone {
             let held = micHeldSince.map { now - $0 } ?? 0
             let looksLikeMeeting = !parsed.isLanding || parsed.meetingID != nil
@@ -600,9 +605,10 @@ public struct BrowserMeetingDetector: Sendable {
             // A refresh drops the microphone for about 1.5 seconds and comes back
             // with the same meeting. Hold the meeting open across that gap.
             confidence = .candidate
+            microphoneJustReleased = true
         }
 
-        return ProviderEvidence(
+        var evidence = ProviderEvidence(
             provider: parsed.provider,
             confidence: confidence,
             source: .native,
@@ -615,5 +621,7 @@ public struct BrowserMeetingDetector: Sendable {
             applicationBundleID: browser.bundleIdentifiers.first,
             audioBundlePrefixes: browser.audioBundlePrefixes
         )
+        evidence.microphoneJustReleased = microphoneJustReleased
+        return evidence
     }
 }
