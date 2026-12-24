@@ -460,6 +460,20 @@ public struct MeetingMetadata: Codable, Sendable, Equatable, Identifiable {
         self.removedFromFolders = nil
     }
 
+    /// Ends the last run where it is still open.
+    ///
+    /// `recordedSeconds` is the whole recording so far. The run gets what the
+    /// runs before it do not hold, so the runs always add up to the recording.
+    /// A sum of each run's longer track would not: the longer track can differ
+    /// from run to run, and the recording's length is that of one track.
+    public mutating func closeLastRun(at end: Date, recordedSeconds: Double, reason: String) {
+        guard let index = runs.indices.last, runs[index].endedAt == nil else { return }
+        let earlier = runs[..<index].reduce(0) { $0 + $1.durationSeconds }
+        runs[index].endedAt = end
+        runs[index].durationSeconds = max(recordedSeconds - earlier, 0)
+        runs[index].endReason = reason
+    }
+
     public var displayTitle: String { titles.resolved }
 
     public var isArchived: Bool { archivedAt != nil }
