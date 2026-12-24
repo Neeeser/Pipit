@@ -571,4 +571,47 @@ struct BrowserReportedCallTests {
         #expect(detector.update(native: dropped, at: now).confidence == .candidate)
         #expect(detector.update(native: dropped, at: now + 6).confidence == .candidate)
     }
+
+    @Test("closing a stopped call's tab does not open the microphone again")
+    func closingAStoppedCallsTabDoesNotOpenTheMicrophone() async throws {
+        // The add-on's word that the tab closed lasts 10 seconds and the hold
+        // on a released microphone 12, so the call came back as a candidate
+        // for two seconds, after the person's stop had been forgotten.
+        var detector = BrowserMeetingDetector()
+        let onCall = BrowserMeetingDetector.NativeSignals(
+            browserHoldsMicrophone: true, browserProducesOutput: true,
+            windowTitles: ["Meet - hzc-josd-epv"]
+        )
+        var now = Self.joinedMeetCall(&detector, onCall: onCall)
+        let wall = Date(timeIntervalSince1970: 1_787_070_000)
+        var controller = SessionController()
+        _ = controller.update(evidence: [detector.update(native: onCall, at: now)], now: now, wallClock: wall)
+        #expect(controller.snapshot.state == .recording)
+        _ = controller.stop(reason: "user_stopped", now: now)
+
+        detector.closeTab(1, at: now)
+        let closed = BrowserMeetingDetector.NativeSignals(
+            browserHoldsMicrophone: false, browserProducesOutput: false,
+            windowTitles: ["Quarterly plan - Docs"]
+        )
+        var actions: [SessionAction] = []
+        for _ in 0..<40 {
+            now += 0.5
+            actions += controller.update(
+                evidence: [detector.update(native: closed, at: now)], now: now, wallClock: wall
+            )
+        }
+        #expect(actions == [])
+
+        // The next call's join page arms, though no microphone is open yet.
+        detector.receive(
+            BrowserMeetingEvent(
+                browser: .firefox, provider: .googleMeet, state: .prejoin, timestamp: now,
+                meetingID: "abc-defg-hij", tabID: 2
+            ),
+            at: now
+        )
+        let next = controller.update(evidence: [detector.update(native: closed, at: now)], now: now, wallClock: wall)
+        #expect(next.contains { if case .armCapture = $0 { true } else { false } })
+    }
 }
