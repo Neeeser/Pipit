@@ -205,7 +205,7 @@ public struct RecordingTimeline: Sendable, Equatable {
         // A hole inside the last segment has no boundary after it to show it.
         // A restart is not one: the writer pads the hole a rebuild leaves
         // with silence, and on the recordings measured each remote rebuild cost
-        // 50 to 210 ms and was filled on the next packet. Web calls rebuild the
+        // 33 to 210 ms and was filled on the next packet. Web calls rebuild the
         // tap in every quiet stretch, so reading restarts as gaps cut a call's
         // speaker turns off at its first pause. Only a fill that reached its cap
         // can leave audio out, and where in the segment that hole began is not
