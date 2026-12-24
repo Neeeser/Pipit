@@ -888,6 +888,56 @@ struct BackToBackMeetingTests {
         )
     }
 
+    @Test("a desktop meeting joined seconds after a stopped one records")
+    func aDesktopMeetingJoinedSecondsAfterAStoppedOneRecords() async throws {
+        // Desktop meetings carry no code, so the stopped one's answer also
+        // matched the next meeting in the app. If that one was joined within
+        // the few seconds the answer outlives its call, it was refused for as
+        // long as it ran and nothing of it was recorded.
+        var controller = SessionController()
+        let wall = Date(timeIntervalSince1970: 1_787_070_000)
+        _ = controller.update(evidence: [Self.zoomDesktop(join: 1)], now: 100, wallClock: wall)
+        _ = controller.stop(reason: "user_stopped", now: 200)
+        #expect(controller.update(evidence: [Self.zoomDesktop(join: 1)], now: 201, wallClock: wall) == [])
+        _ = controller.update(evidence: [], now: 202, wallClock: wall)
+
+        let next = controller.update(evidence: [Self.zoomDesktop(join: 2)], now: 203, wallClock: wall)
+        #expect(next.contains { if case .commitRecording = $0 { true } else { false } })
+    }
+
+    @Test("the window detector's numbers let the meeting after a stopped one record")
+    func theWindowDetectorsNumbersLetTheNextMeetingRecord() async throws {
+        var detector = MeetingWindowDetector()
+        var controller = SessionController()
+        let wall = Date(timeIntervalSince1970: 1_787_070_000)
+        var now = 100.0
+        var actions: [SessionAction] = []
+        func poll(_ observation: MeetingWindowObservation, for seconds: Double) {
+            let end = now + seconds
+            while now < end {
+                now += 0.5
+                detector.update(
+                    observation: observation, holdsMicrophone: observation.hasMeetingWindow,
+                    producesOutput: observation.hasMeetingWindow, at: now
+                )
+                let inMeeting = detector.state == .joined || detector.state == .leaving
+                actions += controller.update(
+                    evidence: inMeeting ? [Self.zoomDesktop(join: detector.joinCount)] : [], now: now, wallClock: wall
+                )
+            }
+        }
+        let meeting = MeetingWindowObservation(hasMeetingWindow: true, isInMeeting: true)
+        poll(meeting, for: 30)
+        #expect(controller.snapshot.state == .recording)
+        _ = controller.stop(reason: "user_stopped", now: now)
+        actions = []
+        poll(meeting, for: 30)
+        #expect(actions == [], "the stopped meeting stays stopped")
+        poll(.noWindow, for: 3)
+        poll(meeting, for: 2)
+        #expect(actions.contains { if case .commitRecording = $0 { true } else { false } })
+    }
+
     private static func isFinish(_ action: SessionAction) -> Bool {
         if case .finishRecording = action { true } else { false }
     }
