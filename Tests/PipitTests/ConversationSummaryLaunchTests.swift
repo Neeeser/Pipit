@@ -576,8 +576,8 @@ extension ConversationSummaryRewriteTests {
         let root = try TestPaths.makeTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
         let pair = try Self.makeWordedPair(
-            root: root, first: ProcessingStatus(state: .complete, updatedAt: Self.base),
-            second: Self.gaveUp(at: .transcribing))
+            root: root, first: Self.gaveUp(at: .transcribing),
+            second: ProcessingStatus(state: .complete, updatedAt: Self.base))
         let backend = FakeAIBackend()
         let pipeline = Self.makePipeline(repository: pair.first.repository, backend: backend)
 

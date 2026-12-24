@@ -570,6 +570,85 @@ struct PipelineTests {
         #expect(try meeting.store.readMetadata().processing.state == .complete)
     }
 
+    /// A meeting with no title of its own but the timestamp, so a generated one
+    /// is what it is called.
+    private static func makeUntitledMeeting(
+        root: URL
+    ) throws -> (metadata: MeetingMetadata, store: MeetingStore, repository: MeetingRepository) {
+        let meeting = try PipelineFixtures.makeRecordedMeeting(root: root)
+        _ = try meeting.store.updateMetadata { $0.titles.provider = nil }
+        return meeting
+    }
+
+    private static func markdown(of id: String, in repository: MeetingRepository) throws -> String {
+        let found = try #require(repository.findMeeting(id: id, includingMerged: true))
+        return try String(contentsOf: found.store.layout.transcriptMarkdown, encoding: .utf8)
+    }
+
+    @Test("a generated title replaces the timestamp in the transcript written before it")
+    func aGeneratedTitleReachesTheTranscript() async throws {
+        let root = try TestPaths.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let meeting = try Self.makeUntitledMeeting(root: root)
+        let (id, repository) = (meeting.metadata.id, meeting.repository)
+        let backend = FakeAIBackend()
+        backend.transcriptionSegments = Self.sweepRecording
+        backend.diarizationSegments = Self.sweepDiarization
+        let before = Mutex("")
+        backend.enrichInterference = {
+            let text = (try? Self.markdown(of: id, in: repository)) ?? ""
+            before.withLock { $0 = text }
+        }
+
+        await PipelineFixtures.makePipeline(repository: repository, backend: backend).process(meetingID: id)
+
+        #expect(before.withLock { $0 }.contains("fallback"), "written before the title was known")
+        let after = try Self.markdown(of: id, in: repository)
+        #expect(after.contains("Retrieval logic"))
+        #expect(!after.contains("fallback"))
+    }
+
+    @Test("a rename made while the summary is written is the title in the transcript")
+    func aRenameDuringTheSummaryReachesTheTranscript() async throws {
+        let root = try TestPaths.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let meeting = try Self.makeUntitledMeeting(root: root)
+        let (id, repository) = (meeting.metadata.id, meeting.repository)
+        let backend = FakeAIBackend()
+        backend.transcriptionSegments = Self.sweepRecording
+        backend.diarizationSegments = Self.sweepDiarization
+        backend.enrichInterference = {
+            _ = try? repository.findMeeting(id: id)?.store.updateMetadata { $0.titles.human = "Typed by hand" }
+        }
+
+        await PipelineFixtures.makePipeline(repository: repository, backend: backend).process(meetingID: id)
+
+        #expect(try Self.markdown(of: id, in: repository).contains("Typed by hand"))
+        #expect(repository.findMeeting(id: id)?.metadata.displayTitle == "Typed by hand")
+    }
+
+    @Test("a generated title reaches the combined transcript of a meeting in two recordings")
+    func aGeneratedTitleReachesTheCombinedTranscript() async throws {
+        let root = try TestPaths.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let first = try Self.makeUntitledMeeting(root: root)
+        let second = try PipelineFixtures.makeRecordedMeeting(root: root)
+        _ = try first.store.updateMetadata { $0.absorbedMeetingIDs = [second.metadata.id] }
+        _ = try second.store.updateMetadata { $0.mergedIntoMeetingID = first.metadata.id }
+        let backend = FakeAIBackend()
+        backend.transcriptionSegments = Self.sweepRecording
+        backend.diarizationSegments = Self.sweepDiarization
+        let pipeline = PipelineFixtures.makePipeline(repository: first.repository, backend: backend)
+        await pipeline.process(meetingID: second.metadata.id)
+
+        await pipeline.process(meetingID: first.metadata.id)
+
+        #expect(first.repository.logicalMeeting(id: first.metadata.id)?.isSplit == true)
+        let combined = try Self.markdown(of: first.metadata.id, in: first.repository)
+        #expect(combined.contains("Retrieval logic"))
+        #expect(!combined.contains("fallback"))
+    }
+
     @Test("a rename during processing is not overwritten by a stage")
     func aRenameDuringProcessingIsNotOverwrittenByAStage() async throws {
         // The pipeline reads metadata.json, changes its own fields and

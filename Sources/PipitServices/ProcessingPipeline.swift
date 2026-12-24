@@ -1433,11 +1433,6 @@ public actor ProcessingPipeline {
         if !mixed { Log.processing.notice("mixdown not rebuilt after microphone redo") }
     }
 
-    /// Writes back only the fields this pipeline owns.
-    ///
-    /// The user can rename a meeting or edit its notes while a request is in
-    /// flight. Writing the whole copy that was read before the request would
-    /// silently discard that edit.
     /// The titles this pipeline writes, laid over the ones on disk: a title a
     /// person typed meanwhile is kept.
     private static func mergeTitles(from metadata: MeetingMetadata, into current: inout MeetingMetadata) {
@@ -1445,6 +1440,11 @@ public actor ProcessingPipeline {
         current.titles.calendar = metadata.titles.calendar ?? current.titles.calendar
     }
 
+    /// Writes back only the fields this pipeline owns.
+    ///
+    /// The user can rename a meeting or edit its notes while a request is in
+    /// flight. Writing the whole copy that was read before the request would
+    /// silently discard that edit.
     private func persist(_ metadata: MeetingMetadata, to store: MeetingStore) throws {
         guard (try? store.readMetadata()) != nil else {
             // No metadata.json is either a job whose first write this is, or a
