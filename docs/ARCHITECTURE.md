@@ -95,8 +95,11 @@ reported to the user.
 Each track is written against the capture clock. When a source stops delivering,
 the writer fills the missing time with silence, up to a bound, so the audio after
 the hole is not placed early against the other track. That covers a stall that
-began while the session waited out a reconnect: the engine holds the rebuild it
-saw while no writer existed and reports it when the memory ring is flushed.
+began before the memory ring was flushed: the engine fills the time after the
+ring's last packet if the source was rebuilt since, or if that packet is too
+recent for a stall to have been reported yet. An older last packet comes from a
+source that had gone idle, and the time after it can be the reconnect wait, so
+nothing is written for it.
 
 Capture writes 30-second CAF segments and appends lifecycle records to
 `raw/manifest.jsonl`. Each segment records its own sample rate and frame count,
