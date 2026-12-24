@@ -10,7 +10,7 @@ extension MeetingReviewModel {
     var processingTimes: ProcessingTimeHistory { runtime.processingTimes }
 
     /// The time on the clock the processing steps are timed with.
-    var processingNow: Date { runtime.now }
+    var processingNow: Double { runtime.now }
 }
 
 /// Where a meeting's processing stands, built from the stage on disk and the
@@ -96,7 +96,7 @@ struct ProcessingStepsView: View {
     let history: ProcessingTimeHistory
     /// The time on the clock the step was timed with. The timeline below only
     /// says when to redraw.
-    let now: () -> Date
+    let now: () -> Double
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 

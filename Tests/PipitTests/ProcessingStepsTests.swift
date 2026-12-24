@@ -199,16 +199,16 @@ struct ProcessingStepClockTests {
     @Test("a run watched from the start gives each step's time, waiting left out")
     func timesEachStep() {
         var clock = ProcessingStepClock()
-        let start = Date(timeIntervalSince1970: 1_000)
+        let start = 1_000.0
         _ = clock.observe(progress(.audioSafe), at: start)
         _ = clock.observe(
             progress(.audioSafe, detail: ProcessingPipeline.Progress.waitingForOtherMeeting, isWaiting: true),
-            at: start.addingTimeInterval(2))
-        _ = clock.observe(progress(.audioSafe), at: start.addingTimeInterval(62))
-        _ = clock.observe(progress(.transcribing, step: .removeEcho), at: start.addingTimeInterval(63))
-        _ = clock.observe(progress(.transcribing), at: start.addingTimeInterval(183))
-        _ = clock.observe(progress(.diarizing, fraction: 0.5), at: start.addingTimeInterval(213))
-        let times = clock.observe(progress(.complete), at: start.addingTimeInterval(263))
+            at: start + 2)
+        _ = clock.observe(progress(.audioSafe), at: start + 62)
+        _ = clock.observe(progress(.transcribing, step: .removeEcho), at: start + 63)
+        _ = clock.observe(progress(.transcribing), at: start + 183)
+        _ = clock.observe(progress(.diarizing, fraction: 0.5), at: start + 213)
+        let times = clock.observe(progress(.complete), at: start + 263)
         #expect(times == [.save: 3, .removeEcho: 120, .transcribe: 30, .identifySpeakers: 50])
         #expect(clock.running.isEmpty)
     }
@@ -216,34 +216,34 @@ struct ProcessingStepClockTests {
     @Test("a run picked up partway through is not learned from")
     func partialRunsAreNotTimed() {
         var clock = ProcessingStepClock()
-        let start = Date(timeIntervalSince1970: 1_000)
+        let start = 1_000.0
         _ = clock.observe(progress(.diarizing), at: start)
-        #expect(clock.observe(progress(.complete), at: start.addingTimeInterval(60)) == nil)
+        #expect(clock.observe(progress(.complete), at: start + 60) == nil)
     }
 
     @Test("a run that failed is forgotten, so its retry is not learned from")
     func failedRunsAreForgotten() {
         var clock = ProcessingStepClock()
-        let start = Date(timeIntervalSince1970: 1_000)
+        let start = 1_000.0
         _ = clock.observe(progress(.audioSafe), at: start)
-        _ = clock.observe(progress(.diarizing), at: start.addingTimeInterval(10))
+        _ = clock.observe(progress(.diarizing), at: start + 10)
         clock.forget("m")
-        _ = clock.observe(progress(.diarizing), at: start.addingTimeInterval(20))
-        #expect(clock.observe(progress(.complete), at: start.addingTimeInterval(30)) == nil)
+        _ = clock.observe(progress(.diarizing), at: start + 20)
+        #expect(clock.observe(progress(.complete), at: start + 30) == nil)
     }
 
     @Test("the furthest fraction is kept and the step's seconds leave out waiting")
     func reachedAndSeconds() throws {
         var clock = ProcessingStepClock()
-        let start = Date(timeIntervalSince1970: 1_000)
+        let start = 1_000.0
         _ = clock.observe(progress(.transcribing, fraction: 0.6), at: start)
-        _ = clock.observe(progress(.transcribing, chunks: (1, 10)), at: start.addingTimeInterval(5))
+        _ = clock.observe(progress(.transcribing, chunks: (1, 10)), at: start + 5)
         _ = clock.observe(
             progress(.transcribing, detail: ProcessingPipeline.Progress.waitingForRecording, isWaiting: true),
-            at: start.addingTimeInterval(10))
+            at: start + 10)
         let entry = try #require(clock.running["m"])
         #expect(entry.reached == 0.6)
-        #expect(entry.secondsInStep(at: start.addingTimeInterval(100)) == 10)
+        #expect(entry.secondsInStep(at: start + 100) == 10)
     }
 }
 
@@ -357,6 +357,24 @@ struct ProcessingStepsWindowTests {
         try ProcessingArchive.move(built, to: .complete)
         #expect(built.runtime.processingTimes.completedRuns == 1)
         #expect(ProcessingTimeStore(directory: root).load().completedRuns == 1)
+    }
+
+    /// Timed by the wall clock, a step the Mac slept through took hours: its
+    /// bar sat at the cap, and those hours were saved as the step's usual time.
+    @Test("a sleep during a step adds nothing to the step's time")
+    func sleepIsNotWork() throws {
+        let root = try TestPaths.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let built = try ProcessingArchive.make(root: root)
+        try ProcessingArchive.move(built, to: .audioSafe, thenWait: 5)
+        try ProcessingArchive.move(built, to: .transcribing, thenWait: 100)
+        built.clock.sleep(18_000)
+        built.clock.advance(20)
+        let entry = try #require(built.runtime.stepClock.running[built.id])
+        #expect(entry.secondsInStep(at: built.runtime.now) == 120)
+        try ProcessingArchive.move(built, to: .complete)
+        let saved = ProcessingTimeStore(directory: root).load().samples
+        #expect(saved.first { $0.step == .transcribe }?.seconds == 120)
     }
 }
 
