@@ -261,6 +261,10 @@ public struct SessionController: Sendable {
         /// Set when the call had one. A different identifier on the same provider
         /// is a different meeting, and it records normally.
         let meetingID: String?
+        /// The detector's number for a desktop meeting, which has no code. A
+        /// different number is treated as a different meeting. The detector
+        /// also gives a new one when it loses a meeting and finds it again.
+        var joinID: Int?
         var lastSeen: Double
         /// Set for a candidate that timed out. The page is refused as a
         /// candidate until its evidence goes away, but a confirmed call on it
@@ -546,13 +550,14 @@ public struct SessionController: Sendable {
             provider: evidence.provider,
             application: MicrophoneIgnoreList.applicationIdentifier(for: bundle),
             meetingID: evidence.meetingID ?? snapshot.providerMeetingID,
+            joinID: evidence.joinID ?? snapshot.joinID,
             lastSeen: now,
             candidateOnly: candidateOnly
         )
         suppressed.removeAll { existing in
             existing.provider == call.provider
                 && existing.application == call.application
-                && existing.meetingID == call.meetingID
+                && existing.meetingID == call.meetingID && existing.joinID == call.joinID
         }
         suppressed.append(call)
     }
@@ -614,6 +619,7 @@ public struct SessionController: Sendable {
             let application = candidate.applicationBundleID,
             MicrophoneIgnoreList.applicationIdentifier(for: application) == call.application
         else { return false }
+        if let stopped = call.joinID, let joined = candidate.joinID, stopped != joined { return false }
         guard let suppressedID = call.meetingID, let candidateID = candidate.meetingID else {
             return true
         }
