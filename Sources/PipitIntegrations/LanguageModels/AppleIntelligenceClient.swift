@@ -110,15 +110,16 @@ public enum AppleIntelligenceAvailability: Sendable, Hashable {
         /// read falls back to asking for JSON in words.
         ///
         /// About one meeting in five in the benchmark had a part whose answer ran
-        /// past the 8,192-token window. Asked again in a fresh session, which
-        /// samples differently, each of those parts came back whole. Only an
-        /// answer that overran or did not decode is asked again; a refusal or a
-        /// rate limit would answer the same way.
+        /// past the 8,192-token window, and the safety filter also judges the
+        /// answer. Asked again in a fresh session, which samples differently, the
+        /// same part usually comes back whole. Only the part that failed is asked
+        /// again, not the meeting. A rate limit would answer the same way.
         private func answer(to prompt: LanguageModelPrompt) async throws -> [String: Any] {
             do {
                 return try await guidedAnswer(to: prompt)
-            } catch let error as LanguageModelSession.GenerationError {
-                throw Self.failure(Self.failure(of: error))
+            } catch {
+                guard let failure = Self.failure(of: error) else { throw error }
+                throw Self.failure(failure)
             }
         }
 
@@ -129,9 +130,7 @@ public enum AppleIntelligenceAvailability: Sendable, Hashable {
                     do {
                         let response = try await session.respond(to: prompt.userContent, schema: schema)
                         if let object = ModelJSON.object(from: response.content.jsonString) { return object }
-                    } catch let error as LanguageModelSession.GenerationError
-                        where attempt < Self.attempts && Self.isWorthAskingAgain(error)
-                    {
+                    } catch let error where attempt < Self.attempts && Self.isWorthAskingAgain(error) {
                         Log.processing.info("apple model answer overran or did not decode, asking again")
                     }
                 }
@@ -148,20 +147,49 @@ public enum AppleIntelligenceAvailability: Sendable, Hashable {
         }
 
         /// The framework's errors in the terms every provider's failures use, so a
-        /// meeting says what went wrong and whether a retry would help.
-        static func failure(of error: LanguageModelSession.GenerationError) -> LanguageModelFailure {
+        /// meeting says what went wrong and whether a retry would help. Nil for
+        /// an error that is not the framework's.
+        ///
+        /// macOS 27 replaced `GenerationError` with four types, and the framework
+        /// picks which to throw from the SDK the running program was linked
+        /// against. `bundle-app.sh` records the macOS 27 SDK in the app, while a
+        /// test or tool binary from the same build records the deployment target,
+        /// so the app gets the new types and they get the old one.
+        static func failure(of error: any Error) -> LanguageModelFailure? {
             switch error {
-            case .assetsUnavailable: .unreachable
-            case .rateLimited, .concurrentRequests: .rateLimited(retryAfter: nil)
-            // Not `.rejected`, whose advice is to pick another model, and
-            // there is no other Apple model to pick.
-            default: .unexpectedResponse
+            case let error as LanguageModelError:
+                switch error {
+                case .rateLimited(let limit):
+                    .rateLimited(retryAfter: limit.resetDate.map { max($0.timeIntervalSinceNow, 0) })
+                case .timeout: .unreachable
+                case .guardrailViolation, .refusal: .declined
+                default: .unexpectedResponse
+                }
+            case is SystemLanguageModel.Error: .unreachable
+            case is LanguageModelSession.Error: .rateLimited(retryAfter: nil)
+            case is GeneratedContent.ParsingError: .unexpectedResponse
+            case let error as LanguageModelSession.GenerationError:
+                switch error {
+                case .assetsUnavailable: .unreachable
+                case .rateLimited, .concurrentRequests: .rateLimited(retryAfter: nil)
+                case .guardrailViolation, .refusal: .declined
+                default: .unexpectedResponse
+                }
+            default: nil
             }
         }
 
-        static func isWorthAskingAgain(_ error: LanguageModelSession.GenerationError) -> Bool {
+        /// Whether another answer to the same request could come back whole: the
+        /// last one ran past the window, did not decode, or was stopped by the
+        /// safety filter, which has let the same request through a second time.
+        static func isWorthAskingAgain(_ error: any Error) -> Bool {
             switch error {
-            case .exceededContextWindowSize, .decodingFailure: true
+            case LanguageModelError.contextSizeExceeded, LanguageModelError.guardrailViolation,
+                is GeneratedContent.ParsingError,
+                LanguageModelSession.GenerationError.exceededContextWindowSize,
+                LanguageModelSession.GenerationError.guardrailViolation,
+                LanguageModelSession.GenerationError.decodingFailure:
+                true
             default: false
             }
         }
@@ -170,7 +198,7 @@ public enum AppleIntelligenceAvailability: Sendable, Hashable {
             .languageModel(provider: LanguageModelProvider.appleIntelligence.displayName, failure: failure)
         }
 
-        static let attempts = 2
+        static let attempts = 3
 
         static func generationSchema(_ schema: [String: Any]) throws -> GenerationSchema {
             let data = try RequestJSON.data(schema)

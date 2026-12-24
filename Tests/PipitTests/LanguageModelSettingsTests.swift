@@ -197,7 +197,7 @@ struct LanguageModelSettingsTests {
     func aFailureReadsAsAFactInSettingsAndAsAPlanOnAMeeting() {
         let all: [LanguageModelFailure] = [
             .authenticationFailed, .unreachable, .rateLimited(retryAfter: nil),
-            .serverError(status: 500), .modelNotFound, .rejected(status: 400), .unexpectedResponse,
+            .serverError(status: 500), .modelNotFound, .rejected(status: 400), .declined, .unexpectedResponse,
         ]
         for failure in all {
             let fact = failure.statement(provider: "Ollama")

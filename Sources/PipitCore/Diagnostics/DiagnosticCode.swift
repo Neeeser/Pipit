@@ -185,6 +185,7 @@ extension LanguageModelFailure {
         case .serverError(let status): DiagnosticCode("language_model", "server_error", number: status)
         case .modelNotFound: DiagnosticCode("language_model", "model_not_found")
         case .rejected(let status): DiagnosticCode("language_model", "rejected", number: status)
+        case .declined: DiagnosticCode("language_model", "declined")
         case .unexpectedResponse: DiagnosticCode("language_model", "unexpected_response")
         }
     }

@@ -48,7 +48,7 @@ enum RewriteSummaryCommand {
             )
 
             let started = Date()
-            let result = try await model.summarizer(contextTokens: ContextWindow.defaultTokens)
+            let result = try await model.summarizer(contextTokens: model.provider.defaultContextTokens)
                 .enrich(request, model: model.model)
             guard let structure = result.generatedSummary else {
                 note("rewrite-summary: the model's answer held no summary; nothing was written")

@@ -75,24 +75,61 @@ struct AppleIntelligenceProviderTests {
     }
 
     #if compiler(>=6.4)
+        /// The framework throws the macOS 27 errors only to an app linked
+        /// against the macOS 27 SDK. The packaged app is, and a test binary is
+        /// not, so these are built by hand rather than provoked.
         @Test("the framework's errors read as the failures every provider reports")
         func theFrameworksErrorsReadAsTheFailuresEveryProviderReports() throws {
             guard #available(macOS 27.0, *) else { return }
-            let context = LanguageModelSession.GenerationError.Context(debugDescription: "")
-            #expect(AppleIntelligenceClient.failure(of: .rateLimited(context)) == .rateLimited(retryAfter: nil))
-            #expect(AppleIntelligenceClient.failure(of: .assetsUnavailable(context)) == .unreachable)
-            #expect(AppleIntelligenceClient.failure(of: .guardrailViolation(context)) == .unexpectedResponse)
-            #expect(AppleIntelligenceClient.failure(of: .exceededContextWindowSize(context)) == .unexpectedResponse)
+            let old = LanguageModelSession.GenerationError.Context(debugDescription: "")
+            typealias Old = LanguageModelSession.GenerationError
+            let cases: [(any Error, LanguageModelFailure)] = [
+                (
+                    LanguageModelError.contextSizeExceeded(.init(contextSize: 1, tokenCount: 2, debugDescription: "")),
+                    .unexpectedResponse
+                ),
+                (
+                    LanguageModelError.rateLimited(.init(resetDate: nil, debugDescription: "")),
+                    .rateLimited(retryAfter: nil)
+                ),
+                (LanguageModelError.guardrailViolation(.init(debugDescription: "")), .declined),
+                (LanguageModelError.refusal(.init(explanation: "", debugDescription: "")), .declined),
+                (LanguageModelError.timeout(.init(debugDescription: "")), .unreachable),
+                (SystemLanguageModel.Error.assetsUnavailable(.init(debugDescription: "")), .unreachable),
+                (LanguageModelSession.Error.concurrentRequests, .rateLimited(retryAfter: nil)),
+                (GeneratedContent.ParsingError(rawContent: "", debugDescription: ""), .unexpectedResponse),
+                (Old.exceededContextWindowSize(old), .unexpectedResponse),
+                (Old.rateLimited(old), .rateLimited(retryAfter: nil)),
+                (Old.assetsUnavailable(old), .unreachable),
+                (Old.guardrailViolation(old), .declined),
+            ]
+            for (error, expected) in cases {
+                #expect(AppleIntelligenceClient.failure(of: error) == expected, "\(type(of: error)) \(error)")
+            }
+            #expect(
+                AppleIntelligenceClient.failure(of: CancellationError()) == nil,
+                "a quit is not the model's failure"
+            )
         }
 
-        @Test("only an answer that overran or did not decode is asked for again")
-        func onlyAnAnswerThatOverranOrDidNotDecodeIsAskedForAgain() throws {
+        @Test("an answer that overran, did not decode or was filtered is asked for again")
+        func anAnswerThatOverranDidNotDecodeOrWasFilteredIsAskedForAgain() throws {
             guard #available(macOS 27.0, *) else { return }
-            let context = LanguageModelSession.GenerationError.Context(debugDescription: "")
-            #expect(AppleIntelligenceClient.isWorthAskingAgain(.exceededContextWindowSize(context)))
-            #expect(AppleIntelligenceClient.isWorthAskingAgain(.decodingFailure(context)))
-            #expect(!AppleIntelligenceClient.isWorthAskingAgain(.rateLimited(context)))
-            #expect(!AppleIntelligenceClient.isWorthAskingAgain(.guardrailViolation(context)))
+            let old = LanguageModelSession.GenerationError.Context(debugDescription: "")
+            typealias Old = LanguageModelSession.GenerationError
+            let again: [any Error] = [
+                LanguageModelError.contextSizeExceeded(.init(contextSize: 1, tokenCount: 2, debugDescription: "")),
+                GeneratedContent.ParsingError(rawContent: "", debugDescription: ""),
+                LanguageModelError.guardrailViolation(.init(debugDescription: "")),
+                Old.exceededContextWindowSize(old), Old.decodingFailure(old), Old.guardrailViolation(old),
+            ]
+            let once: [any Error] = [
+                LanguageModelError.rateLimited(.init(resetDate: nil, debugDescription: "")),
+                LanguageModelError.refusal(.init(explanation: "", debugDescription: "")),
+                Old.rateLimited(old), CancellationError(),
+            ]
+            for error in again { #expect(AppleIntelligenceClient.isWorthAskingAgain(error), "\(error)") }
+            for error in once { #expect(!AppleIntelligenceClient.isWorthAskingAgain(error), "\(error)") }
         }
     #endif
 }
