@@ -214,12 +214,11 @@ public struct RecoveryScanner: Sendable {
         let finalTimeline = try store.readTimeline()
         metadata.durationSeconds = finalTimeline.duration
         metadata.endedAt = metadata.endedAt ?? finalTimeline.endedAt ?? clock.now
-        if var run = metadata.runs.last, run.endedAt == nil {
-            run.endedAt = metadata.endedAt
-            run.durationSeconds = finalTimeline.duration
-            run.wasInterrupted = true
-            run.endReason = "interrupted"
-            metadata.runs[metadata.runs.count - 1] = run
+        if let index = metadata.runs.indices.last, metadata.runs[index].endedAt == nil {
+            metadata.closeLastRun(
+                at: metadata.endedAt ?? clock.now, recordedSeconds: finalTimeline.duration, reason: "interrupted"
+            )
+            metadata.runs[index].wasInterrupted = true
         } else if metadata.runs.isEmpty {
             metadata.runs = [
                 RecordingRun(

@@ -308,6 +308,53 @@ struct StorageTests {
         #expect(recoveredMetadata.endedAt != nil)
     }
 
+    @Test("a recording killed after a rejoin gives its last run only its own time")
+    func aRecordingKilledAfterARejoinGivesItsLastRunOnlyItsOwnTime() async throws {
+        let root = try TestPaths.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let repository = MeetingRepository(root: root)
+        let started = Date(timeIntervalSince1970: 1_787_070_000)
+        let created = try repository.createMeeting(
+            source: .slackHuddle, provider: .slack, startedAt: started, now: started
+        )
+        let first = RecordingRun(
+            id: "run-001", startedAt: started, endedAt: started.addingTimeInterval(30),
+            durationSeconds: 30, endReason: "provider_evidence_gone"
+        )
+        _ = try created.store.updateMetadata {
+            $0.runs = [first, RecordingRun(id: "run-002", startedAt: started.addingTimeInterval(60))]
+        }
+        let writer = try ManifestWriter(url: created.store.layout.manifest)
+        for (index, seconds) in [(1, 30.0), (2, 20.0)] {
+            writer.append(
+                .segmentOpen(
+                    .init(
+                        track: .mic, index: index, file: "mic.000\(index).caf", firstFrameHostTime: nil,
+                        startFrame: 0, sampleRate: 48_000, channelCount: 1, reason: "start"
+                    )))
+            writer.append(
+                .segmentClose(
+                    .init(
+                        track: .mic, index: index, frameCount: Int64(seconds * 48_000), byteCount: 0,
+                        seconds: seconds, firstFrameHostTime: nil, reason: "rotate"
+                    )))
+        }
+        writer.close()
+
+        _ = RecoveryScanner(
+            repository: repository, inspector: StubAudioFileInspector(infoByName: [:]),
+            clock: ManualClock(now: started.addingTimeInterval(600))
+        ).scan()
+
+        let recovered = try created.store.readMetadata()
+        #expect(recovered.durationSeconds == 50)
+        #expect(recovered.runs.count == 2)
+        #expect(recovered.runs.first == first)
+        #expect(recovered.runs.last?.durationSeconds == 20)
+        #expect(recovered.runs.last?.wasInterrupted == true)
+        #expect(recovered.runs.last?.endReason == "interrupted")
+    }
+
     @Test("a recording with no readable audio fails instead of pretending")
     func aRecordingWithNoReadableAudioFailsInsteadOfPretending() async throws {
         let root = try TestPaths.makeTemporaryDirectory()
