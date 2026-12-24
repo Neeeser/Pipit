@@ -569,6 +569,8 @@ struct CompactionTests {
         let meeting = try PipelineFixtures.makeRecordedMeeting(root: root, seconds: 6)
         let store = meeting.store
         let backend = FakeAIBackend()
+        backend.transcriptionSegments = [RawTranscriptSegment(start: 0, end: 2, text: "Mine.", speaker: nil)]
+        backend.diarizationSegments = [RawTranscriptSegment(start: 0, end: 2, text: "Theirs.", speaker: "A")]
         backend.failEnrichment = .languageModel(provider: "Ollama", failure: .unexpectedResponse)
         let pipeline = PipelineFixtures.makePipeline(
             repository: MeetingRepository(root: root), backend: backend
@@ -599,16 +601,24 @@ struct CompactionTests {
         defer { try? FileManager.default.removeItem(at: root) }
         let meeting = try PipelineFixtures.makeRecordedMeeting(root: root, seconds: 6)
         let backend = FakeAIBackend()
+        backend.transcriptionSegments = [RawTranscriptSegment(start: 0, end: 2, text: "Mine.", speaker: nil)]
+        backend.diarizationSegments = [RawTranscriptSegment(start: 0, end: 2, text: "Theirs.", speaker: "A")]
         backend.failEnrichment = .languageModel(provider: "Ollama", failure: .unexpectedResponse)
         let pipeline = PipelineFixtures.makePipeline(
             repository: MeetingRepository(root: root), backend: backend
         )
         await pipeline.process(meetingID: meeting.metadata.id)
+        #expect(try meeting.store.readMetadata().processing.failedStage == .enriching)
 
         let lock = await pipeline.jobLock
         await lock.acquire()
         let sweep = Task { await pipeline.compactPending() }
-        while lock.waitingCount < 1 { await Task.yield() }
+        let deadline = ContinuousClock.now + .seconds(30)
+        while lock.waitingCount == 0, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        // Without the sweep in the queue, Retry would wait for the lock held here.
+        try #require(lock.waitingCount == 1, "the sweep queued to compact the meeting")
         backend.failEnrichment = nil
         try await pipeline.retry(meetingID: meeting.metadata.id)
         lock.release()
