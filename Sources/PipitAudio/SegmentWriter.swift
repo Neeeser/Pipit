@@ -157,10 +157,10 @@ public final class SegmentWriter: Sendable {
     /// Says the source stopped delivering, so the space before the next packet
     /// is audio the recording lost and its duration has to be kept.
     ///
-    /// Called when a track is rebuilt. Everything the writer sees is a gap
-    /// between two host times, and until the rebuild is reported it cannot tell
-    /// a stalled microphone from a stretch nobody was recording. A rebuild says
-    /// which one this is.
+    /// Called when a track is rebuilt, and when the pre-roll is flushed from a
+    /// source that was delivering until just before. Everything the writer sees
+    /// is a gap between two host times, and it cannot tell a stalled microphone
+    /// from a stretch nobody was recording. The caller says which one this is.
     ///
     /// Only while the seam is still uncrossed. A restart reported after the
     /// first packet is about a gap already answered for, and restoring the
@@ -178,7 +178,7 @@ public final class SegmentWriter: Sendable {
     /// and 68% of what the user was transcribed as saying was somebody else's
     /// words.
     ///
-    /// The ceiling bounds what one rebuild may cost. A microphone is called
+    /// The ceiling bounds what one such gap may cost. A microphone is called
     /// stalled `CaptureThresholds.micCallbackTimeout` after its last frame, by
     /// a poll running every `pollInterval`, and the rebuild that follows is
     /// suppressed for `rebuildGrace`: 2.0 plus 0.5 plus 1.5. The nine engine
@@ -331,7 +331,8 @@ public final class SegmentWriter: Sendable {
     /// measured is 3.47 s.
     private static let gapCeilingSeconds = 10.0
 
-    /// The most silence one rebuild may write. See `resumeContinuity`.
+    /// The most silence one rebuild, or the space after the pre-roll, may
+    /// write. See `resumeContinuity`.
     ///
     /// Above the 4.0 s a stall takes to be noticed and repaired and above the
     /// longest rebuild measured, and far below any reconnect wait, so a source

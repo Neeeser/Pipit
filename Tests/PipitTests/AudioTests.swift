@@ -454,10 +454,10 @@ struct AudioTests {
 
     @Test("a restart reported after the seam is crossed pads nothing")
     func aRestartReportedAfterTheSeamIsCrossedPadsNothing() async throws {
-        // The rebuild is reported before the new engine delivers its first
-        // buffer, so this order does not arise in practice. It fails closed
-        // anyway, because the alternative is charging one gap with the whole
-        // reconnect window that came before it.
+        // A microphone can deliver again before its rebuild is reported. The
+        // engine answers for that gap when it flushes the ring, and a gap it
+        // left out stays out: the alternative is charging a later one with the
+        // whole reconnect window that came before it.
         let root = try TestPaths.makeTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
         let layout = MeetingLayout(root: root)
