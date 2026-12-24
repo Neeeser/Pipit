@@ -265,6 +265,16 @@ public struct ProcessingStatus: Codable, Sendable, Equatable {
     /// Failed attempts a stage gets before Pipit stops starting it on its own.
     public static let maxAttemptsPerStage = 3
 
+    /// Whether every model that reads the recorded audio has run, so its
+    /// uncompressed segments can be compacted.
+    ///
+    /// True of a meeting that failed at the summary, which is written from the
+    /// transcript. The mixdown is made in the same stage and may be missing;
+    /// compaction makes it from the segments before it deletes any.
+    public var isDoneWithAudio: Bool {
+        state == .complete || (state == .failed && failedStage == .enriching)
+    }
+
     /// Whether every attempt at a failure that repeats has been used.
     ///
     /// The launch sweep leaves such a meeting for the Retry button, since

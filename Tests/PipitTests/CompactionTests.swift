@@ -2,8 +2,9 @@ import AVFoundation
 import Foundation
 import PipitAudio
 import PipitCore
-import PipitServices
 import Testing
+
+@testable import PipitServices
 
 /// Storage compaction: PCM segments become verified archive files, and the
 /// layout migration that moves old folders under `raw/`.
@@ -556,6 +557,88 @@ struct CompactionTests {
             )
             #expect(!(FileManager.default.fileExists(atPath: store.layout.segments.path)))
         }
+    }
+
+    @Test("a meeting that only lacks its summary has its audio compacted, and Retry still finishes it")
+    func aMeetingThatOnlyLacksItsSummaryHasItsAudioCompacted() async throws {
+        // The models have read the segments by the time the summary is asked
+        // for. A summary the model kept refusing left a 44-minute call holding
+        // 1.4 GB of segments for as long as it stayed failed.
+        let root = try TestPaths.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let meeting = try PipelineFixtures.makeRecordedMeeting(root: root, seconds: 6)
+        let store = meeting.store
+        let backend = FakeAIBackend()
+        backend.failEnrichment = .languageModel(provider: "Ollama", failure: .unexpectedResponse)
+        let pipeline = PipelineFixtures.makePipeline(
+            repository: MeetingRepository(root: root), backend: backend
+        )
+        await pipeline.process(meetingID: meeting.metadata.id)
+        #expect(try store.readMetadata().processing.failedStage == .enriching)
+        // The mixdown is made in the same stage, so a failure can come before it.
+        try FileManager.default.removeItem(at: store.layout.recordingAudio)
+
+        await pipeline.compactPending()
+        let compacted = try store.readMetadata()
+        #expect(compacted.audioArchive != nil)
+        #expect(compacted.processing.state == .failed, "compaction does not hide the failure")
+        #expect(!FileManager.default.fileExists(atPath: store.layout.segments.path))
+        #expect(FileManager.default.fileExists(atPath: store.layout.recordingAudio.path))
+
+        backend.failEnrichment = nil
+        try await pipeline.retry(meetingID: meeting.metadata.id)
+        #expect(try store.readMetadata().processing.state == .complete)
+        #expect(FileManager.default.fileExists(atPath: store.layout.summary.path))
+    }
+
+    @Test("Retry pressed while the launch sweep holds the meeting runs once the sweep lets go")
+    func retryPressedWhileTheLaunchSweepHoldsTheMeetingRunsAfterIt() async throws {
+        // The launch retries a failed summary, posts its Retry button, and then
+        // compacts the same meeting, so the button is there while it is held.
+        let root = try TestPaths.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let meeting = try PipelineFixtures.makeRecordedMeeting(root: root, seconds: 6)
+        let backend = FakeAIBackend()
+        backend.failEnrichment = .languageModel(provider: "Ollama", failure: .unexpectedResponse)
+        let pipeline = PipelineFixtures.makePipeline(
+            repository: MeetingRepository(root: root), backend: backend
+        )
+        await pipeline.process(meetingID: meeting.metadata.id)
+
+        let lock = await pipeline.jobLock
+        await lock.acquire()
+        let sweep = Task { await pipeline.compactPending() }
+        while lock.waitingCount < 1 { await Task.yield() }
+        backend.failEnrichment = nil
+        try await pipeline.retry(meetingID: meeting.metadata.id)
+        lock.release()
+        await sweep.value
+
+        let finished = try meeting.store.readMetadata()
+        #expect(finished.processing.state == .complete, "the press is not lost")
+        #expect(finished.audioArchive != nil)
+    }
+
+    @Test(
+        "a meeting that failed while its audio was still needed keeps its segments",
+        arguments: [ProcessingState.transcribing, .diarizing, .resolvingSpeakers]
+    )
+    func aMeetingThatFailedWhileItsAudioWasStillNeededKeepsItsSegments(stage: ProcessingState) async throws {
+        let root = try TestPaths.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let meeting = try PipelineFixtures.makeRecordedMeeting(root: root, seconds: 6)
+        try meeting.store.updateMetadata {
+            $0.processing.recordFailure(
+                ProcessingFailure(stage: stage, message: "Failed.", isRetryable: false, occurredAt: $0.startedAt),
+                at: $0.startedAt
+            )
+        }
+        let pipeline = PipelineFixtures.makePipeline(
+            repository: MeetingRepository(root: root), backend: FakeAIBackend()
+        )
+        await pipeline.compactPending()
+        #expect(try meeting.store.readMetadata().audioArchive == nil)
+        #expect(FileManager.default.fileExists(atPath: meeting.store.layout.segments.path))
     }
 
     @Test("compaction after complete waits for the recording gate")

@@ -146,7 +146,9 @@ maps a playback position to a recording, a turn, and a word.
 
 Completed source tracks are compacted from CAF segments into AAC after Pipit
 verifies their decoded duration. Segment deletion starts only after the archive
-and metadata are durable. An interrupted compaction resumes during startup.
+and metadata are durable. An interrupted compaction resumes during startup. A
+meeting that failed only at its summary, which is written from the transcript,
+is compacted at the next launch.
 
 ### Trimming
 
