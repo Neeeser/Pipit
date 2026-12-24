@@ -161,7 +161,7 @@ public final class PipitRuntime {
     public private(set) var processingTimes: ProcessingTimeHistory
     /// The time on the clock the step times are measured with, so a view
     /// reading how long a step has run agrees with it.
-    public var now: Date { clock.now }
+    public var now: Double { clock.monotonicSeconds }
     @ObservationIgnored private let processingTimeStore: ProcessingTimeStore
     /// The menu bar opens and closes the prompt from `onStatusChange`, and a
     /// prompt can end on a path that changes nothing else in the status (a
@@ -2420,7 +2420,7 @@ public final class PipitRuntime {
         // archive until the app was relaunched.
         guard !trashedMeetingIDs.contains(progress.meetingID) else { return }
         let previous = processing[progress.meetingID]?.state
-        if let durations = stepClock.observe(progress, at: clock.now) {
+        if let durations = stepClock.observe(progress, at: clock.monotonicSeconds) {
             recordStepTimes(durations, meetingID: progress.meetingID)
         }
         if progress.state == .complete {
