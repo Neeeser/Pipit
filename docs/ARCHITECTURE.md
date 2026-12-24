@@ -293,10 +293,12 @@ or looping transcript, and an unrecognised failure on this Mac. A cancellation,
 a missing key and a failed model install are tried once. The failure also
 records what another attempt would change. A failure that repeats the same
 result (a transcript that loops, a reply that cannot be read, a request the
-service refuses, or any unrecognised failure while enriching, whose paid request
-has already been sent) is counted in the meeting's file, across launches. Once
+service refuses, or an unrecognised failure while enriching after the paid
+request was answered) is counted in the meeting's file, across launches. Once
 three such failures are counted the launch sweep leaves the meeting for the
-Retry button, and Retry gives the stage its attempts back. A failure fixed in
+Retry button, and Retry gives the stage its attempts back. A conversation whose
+first recording reached that cap while enriching is not summarized again on its
+own either; the summary's own button still asks. A failure fixed in
 Settings (a missing key or model) or cleared by waiting (a network outage, a
 download) is started again at every launch and is never counted, so an outage
 neither uses up that cap nor resets it. A success clears the count, and a quit

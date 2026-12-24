@@ -281,7 +281,8 @@ public enum PipelineFixtures {
         reanalyzeDiarization: (@Sendable (String, URL, Int?) async throws -> DiarizationOutput)? = nil,
         settings: AppSettings,
         scratchRoot: URL,
-        onProgress: @escaping @Sendable (ProcessingPipeline.Progress) -> Void = { _ in }
+        onProgress: @escaping @Sendable (ProcessingPipeline.Progress) -> Void = { _ in },
+        onAudioArchived: @escaping @Sendable (String) -> Void = { _ in }
     ) -> ProcessingPipeline {
         ProcessingPipeline(
             repository: repository,
@@ -301,6 +302,7 @@ public enum PipelineFixtures {
             clock: ManualClock(),
             settingsProvider: { settings },
             onProgress: onProgress,
+            onAudioArchived: onAudioArchived,
             wait: { _ in }
         )
     }

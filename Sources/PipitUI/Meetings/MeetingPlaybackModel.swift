@@ -60,16 +60,39 @@ public final class MeetingPlaybackModel {
     /// Takes a fresh read of the meeting. Does nothing when neither the audio
     /// nor the lines changed.
     public func update(recordings: [Recording], lines: [CombinedLine]) {
+        let openPart =
+            player == nil ? nil : playerPart.flatMap { timeline.parts.indices.contains($0) ? timeline.parts[$0] : nil }
         let rebuilt = PlaybackTimeline(
             recordings.map { recording in
-                PlaybackTimeline.Source(
+                let measured = duration(of: recording.audio)
+                // The file the player has open, gone from its path, was moved,
+                // as when the conversation's folder is renamed while this read
+                // was under way. Every recording of the timeline that is gone
+                // then moved with it, and keeps its part until a read gives the
+                // new paths, rather than reading as removed and stopping the
+                // player. A file gone while nothing has one open was removed.
+                // Checked after the read, which a move can also interrupt.
+                let fileGone = { (url: URL) in !FileManager.default.fileExists(atPath: url.path) }
+                if measured == 0, let open = openPart, fileGone(open.audio), fileGone(recording.audio),
+                    let held = timeline.parts.first(where: { $0.recordingID == recording.id })
+                {
+                    return PlaybackTimeline.Source(
+                        recordingID: recording.id, audio: held.audio, duration: held.duration,
+                        timelineOffset: recording.timelineOffset)
+                }
+                return PlaybackTimeline.Source(
                     recordingID: recording.id, audio: recording.audio,
-                    duration: duration(of: recording.audio),
+                    duration: measured,
                     timelineOffset: recording.timelineOffset
                 )
             })
         let timelineChanged = rebuilt != timeline
-        if timelineChanged {
+        if timelineChanged, rebuilt.holdsSameAudio(as: timeline) {
+            // Only the files moved, as when the meeting's folder is renamed.
+            // The player keeps the file it has open, and the next part it opens
+            // comes from the new place.
+            timeline = rebuilt
+        } else if timelineChanged {
             // A part appeared or went away under the player. The file it holds
             // may no longer be the one at this position.
             stop()

@@ -520,6 +520,135 @@ struct PipelineTests {
         #expect(backend.calls.filter { $0.kind == "diarize" }.count == 1)
     }
 
+    @Test("the transcript file and the mixdown are written before the summary request returns")
+    func theArchiveDoesNotWaitForTheSummary() async throws {
+        let root = try TestPaths.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let meeting = try PipelineFixtures.makeRecordedMeeting(root: root)
+        let backend = FakeAIBackend()
+        backend.transcriptionSegments = [
+            RawTranscriptSegment(start: 0, end: 2, text: "I think we change retrieval.", speaker: nil)
+        ]
+        backend.diarizationSegments = [
+            RawTranscriptSegment(start: 0, end: 2, text: "Bryn here, agreed.", speaker: "A")
+        ]
+        let layout = meeting.store.layout
+        let reloads = Mutex(0)
+        let seen = Mutex<(markdown: Bool, mixdownFrames: Int64, summary: Bool, reloads: Int)?>(nil)
+        backend.enrichInterference = {
+            // The request is open: this is what a person sees while the
+            // summary is still being written.
+            let fileManager = FileManager.default
+            let told = reloads.withLock { $0 }
+            // Opened here, while the request is open, the way the player opens it.
+            let frames = (try? AVAudioFile(forReading: layout.recordingAudio))?.length ?? 0
+            seen.withLock {
+                $0 = (
+                    fileManager.fileExists(atPath: layout.transcriptMarkdown.path),
+                    frames,
+                    fileManager.fileExists(atPath: layout.summary.path),
+                    told
+                )
+            }
+        }
+
+        let pipeline = ProcessingPipeline(
+            repository: meeting.repository, backend: backend, clock: ManualClock(),
+            settingsProvider: { AppSettings() },
+            onAudioArchived: { _ in reloads.withLock { $0 += 1 } },
+            wait: { _ in }
+        )
+        await pipeline.process(meetingID: meeting.metadata.id)
+
+        let during = try #require(seen.withLock { $0 }, "the summary request was sent")
+        #expect(during.markdown, "transcript.md is on disk while the summary is being written")
+        // The window reloads a meeting on a stage change or this call, and the
+        // stage does not change until the request returns.
+        #expect(during.reloads > 0, "the window was told to read the meeting again before the request")
+        #expect(during.mixdownFrames > 0, "the mixdown the player reads opens and holds audio during the request")
+        #expect(!during.summary, "the summary itself is what the request is still producing")
+        #expect(try meeting.store.readMetadata().processing.state == .complete)
+    }
+
+    /// A meeting with no title of its own but the timestamp, so a generated one
+    /// is what it is called.
+    private static func makeUntitledMeeting(
+        root: URL
+    ) throws -> (metadata: MeetingMetadata, store: MeetingStore, repository: MeetingRepository) {
+        let meeting = try PipelineFixtures.makeRecordedMeeting(root: root)
+        _ = try meeting.store.updateMetadata { $0.titles.provider = nil }
+        return meeting
+    }
+
+    private static func markdown(of id: String, in repository: MeetingRepository) throws -> String {
+        let found = try #require(repository.findMeeting(id: id, includingMerged: true))
+        return try String(contentsOf: found.store.layout.transcriptMarkdown, encoding: .utf8)
+    }
+
+    @Test("a generated title replaces the timestamp in the transcript written before it")
+    func aGeneratedTitleReachesTheTranscript() async throws {
+        let root = try TestPaths.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let meeting = try Self.makeUntitledMeeting(root: root)
+        let (id, repository) = (meeting.metadata.id, meeting.repository)
+        let backend = FakeAIBackend()
+        backend.transcriptionSegments = Self.sweepRecording
+        backend.diarizationSegments = Self.sweepDiarization
+        let before = Mutex("")
+        backend.enrichInterference = {
+            let text = (try? Self.markdown(of: id, in: repository)) ?? ""
+            before.withLock { $0 = text }
+        }
+
+        await PipelineFixtures.makePipeline(repository: repository, backend: backend).process(meetingID: id)
+
+        #expect(before.withLock { $0 }.contains("fallback"), "written before the title was known")
+        let after = try Self.markdown(of: id, in: repository)
+        #expect(after.contains("Retrieval logic"))
+        #expect(!after.contains("fallback"))
+    }
+
+    @Test("a rename made while the summary is written is the title in the transcript")
+    func aRenameDuringTheSummaryReachesTheTranscript() async throws {
+        let root = try TestPaths.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let meeting = try Self.makeUntitledMeeting(root: root)
+        let (id, repository) = (meeting.metadata.id, meeting.repository)
+        let backend = FakeAIBackend()
+        backend.transcriptionSegments = Self.sweepRecording
+        backend.diarizationSegments = Self.sweepDiarization
+        backend.enrichInterference = {
+            _ = try? repository.findMeeting(id: id)?.store.updateMetadata { $0.titles.human = "Typed by hand" }
+        }
+
+        await PipelineFixtures.makePipeline(repository: repository, backend: backend).process(meetingID: id)
+
+        #expect(try Self.markdown(of: id, in: repository).contains("Typed by hand"))
+        #expect(repository.findMeeting(id: id)?.metadata.displayTitle == "Typed by hand")
+    }
+
+    @Test("a generated title reaches the combined transcript of a meeting in two recordings")
+    func aGeneratedTitleReachesTheCombinedTranscript() async throws {
+        let root = try TestPaths.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let first = try Self.makeUntitledMeeting(root: root)
+        let second = try PipelineFixtures.makeRecordedMeeting(root: root)
+        _ = try first.store.updateMetadata { $0.absorbedMeetingIDs = [second.metadata.id] }
+        _ = try second.store.updateMetadata { $0.mergedIntoMeetingID = first.metadata.id }
+        let backend = FakeAIBackend()
+        backend.transcriptionSegments = Self.sweepRecording
+        backend.diarizationSegments = Self.sweepDiarization
+        let pipeline = PipelineFixtures.makePipeline(repository: first.repository, backend: backend)
+        await pipeline.process(meetingID: second.metadata.id)
+
+        await pipeline.process(meetingID: first.metadata.id)
+
+        #expect(first.repository.logicalMeeting(id: first.metadata.id)?.isSplit == true)
+        let combined = try Self.markdown(of: first.metadata.id, in: first.repository)
+        #expect(combined.contains("Retrieval logic"))
+        #expect(!combined.contains("fallback"))
+    }
+
     @Test("a rename during processing is not overwritten by a stage")
     func aRenameDuringProcessingIsNotOverwrittenByAStage() async throws {
         // The pipeline reads metadata.json, changes its own fields and
@@ -1126,9 +1255,10 @@ struct PipelineTests {
         #expect(backend.calls.count == afterSix, "no request is sent once three repeats are counted")
     }
 
-    /// Runs a meeting to the enriching stage and makes its folder read-only as
-    /// that stage is about to start, so the writes after the stage's work fail
-    /// with an error the pipeline has no mapping for. Returns the failure the
+    /// Runs a meeting to the enriching stage and makes its folder read-only
+    /// once the stage's cloud request is in flight (or as the stage starts, with
+    /// enrichment off, where nothing is sent), so the writes after the paid
+    /// response fail with an error the pipeline has no mapping for. Returns the failure the
     /// pipeline reported when it gave up.
     private func runWithReadOnlyFolderAtEnriching(
         enrichment: Bool
@@ -1149,18 +1279,25 @@ struct PipelineTests {
         let meetingID = meeting.metadata.id
         let reported = Mutex<ProcessingFailure?>(nil)
         let folder = Mutex<URL?>(nil)
+        // The archive is written before the request, so with enrichment on the
+        // folder is locked while the request is open, which leaves the write of
+        // its answer to fail.
+        let lockFolder: @Sendable () -> Void = {
+            guard folder.withLock({ $0 }) == nil, let found = repository.findMeeting(id: meetingID)
+            else { return }
+            folder.withLock { $0 = found.store.layout.root }
+            try? FileManager.default.setAttributes(
+                [.posixPermissions: 0o555], ofItemAtPath: found.store.layout.root.path)
+        }
+        if enrichment { backend.enrichInterference = lockFolder }
         let pipeline = ProcessingPipeline(
             repository: repository, backend: backend, clock: ManualClock(),
             settingsProvider: { chosen },
             onProgress: { progress in
                 // The report that ends the previous stage already says
                 // enriching. The folder is found again, since stages move it.
-                guard progress.state == .enriching, folder.withLock({ $0 }) == nil,
-                    let found = repository.findMeeting(id: meetingID)
-                else { return }
-                folder.withLock { $0 = found.store.layout.root }
-                try? FileManager.default.setAttributes(
-                    [.posixPermissions: 0o555], ofItemAtPath: found.store.layout.root.path)
+                guard !enrichment, progress.state == .enriching else { return }
+                lockFolder()
             },
             onFailure: { _, failure in reported.withLock { $0 = failure } },
             wait: { _ in }
@@ -1174,12 +1311,100 @@ struct PipelineTests {
         return (reported.withLock { $0 }, backend)
     }
 
-    @Test("a write that fails after a paid response repeats, so it is capped")
-    func aWriteThatFailsAfterAPaidResponseRepeatsSoItIsCapped() async throws {
+    @Test("a write that fails after a paid response does not send the request again")
+    func aWriteThatFailsAfterAPaidResponseDoesNotSendTheRequestAgain() async throws {
         let (failure, backend) = try await runWithReadOnlyFolderAtEnriching(enrichment: true)
         #expect(failure?.stage == .enriching)
-        #expect(failure?.cause == .sameResultEachTime)
-        #expect(backend.calls.contains { $0.kind == "enrich" }, "the paid request was sent")
+        // The first attempt pays for the request and cannot write its answer.
+        // Every later attempt fails at the archive, which is written first, so
+        // none of them sends the request again.
+        #expect(backend.calls.filter { $0.kind == "enrich" }.count == 1, "the paid request was sent once")
+    }
+
+    @Test("a summary that cannot be saved after a paid response stops being asked for")
+    func aSummaryThatCannotBeSavedAfterAPaidResponseIsCapped() async throws {
+        let root = try TestPaths.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let meeting = try PipelineFixtures.makeRecordedMeeting(root: root)
+        let backend = FakeAIBackend()
+        backend.transcriptionSegments = Self.sweepRecording
+        backend.diarizationSegments = Self.sweepDiarization
+        let repository = meeting.repository
+        let meetingID = meeting.metadata.id
+        let locked = Mutex<URL?>(nil)
+        @Sendable func setLocked(_ lock: Bool) {
+            guard let folder = repository.findMeeting(id: meetingID)?.store.layout.root ?? locked.withLock({ $0 })
+            else { return }
+            locked.withLock { $0 = lock ? folder : nil }
+            try? FileManager.default.setAttributes(
+                [.posixPermissions: lock ? 0o555 : 0o755], ofItemAtPath: folder.path)
+        }
+        // Locked while the request is open and opened again in the wait before
+        // each retry, so every attempt writes the archive and only the answer
+        // the request paid for cannot be saved.
+        backend.enrichInterference = { setLocked(true) }
+        let reported = Mutex<ProcessingFailure?>(nil)
+        let pipeline = ProcessingPipeline(
+            repository: repository, backend: backend, clock: ManualClock(),
+            settingsProvider: { AppSettings() },
+            onFailure: { _, failure in reported.withLock { $0 = failure } },
+            wait: { _ in setLocked(false) }
+        )
+        await pipeline.process(meetingID: meetingID)
+        setLocked(false)
+
+        let failure = try #require(reported.withLock { $0 })
+        #expect(failure.stage == .enriching)
+        #expect(failure.cause == .sameResultEachTime, "a write that fails after paying is capped")
+        let sent = backend.calls.filter { $0.kind == "enrich" }.count
+        #expect(sent > 1 && sent <= ProcessingStatus.maxAttemptsPerStage, "asked again, but only up to the cap")
+    }
+
+    @Test("a completion that cannot be saved after a paid response stops being asked for")
+    func aCompletionThatCannotBeSavedIsCapped() async throws {
+        let root = try TestPaths.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let meeting = try PipelineFixtures.makeRecordedMeeting(root: root)
+        let backend = FakeAIBackend()
+        backend.transcriptionSegments = Self.sweepRecording
+        backend.diarizationSegments = Self.sweepDiarization
+        let repository = meeting.repository
+        let meetingID = meeting.metadata.id
+        let locked = Mutex<URL?>(nil)
+        let requests = Mutex(0)
+        @Sendable func setLocked(_ lock: Bool) {
+            guard let file = repository.findMeeting(id: meetingID)?.store.layout.metadata ?? locked.withLock({ $0 })
+            else { return }
+            locked.withLock { $0 = lock ? file : nil }
+            try? FileManager.default.setAttributes([.immutable: lock], ofItemAtPath: file.path)
+        }
+        // Only metadata.json is locked, while the request is open: the summary
+        // and the transcript are saved, and the stage's completion is not. The
+        // provider title outranks the generated one, so nothing else is saved
+        // between the request and the completion. Six requests is past any
+        // cap, and stops locking so a run that never stops ends.
+        backend.enrichInterference = {
+            let count = requests.withLock {
+                $0 += 1
+                return $0
+            }
+            if count <= 6 { setLocked(true) }
+        }
+        let reported = Mutex<ProcessingFailure?>(nil)
+        let pipeline = ProcessingPipeline(
+            repository: repository, backend: backend, clock: ManualClock(),
+            settingsProvider: { AppSettings() },
+            onFailure: { _, failure in reported.withLock { $0 = failure } },
+            wait: { _ in setLocked(false) }
+        )
+        await pipeline.process(meetingID: meetingID)
+        setLocked(false)
+
+        let sent = backend.calls.filter { $0.kind == "enrich" }.count
+        #expect(
+            sent <= ProcessingStatus.maxAttemptsPerStage,
+            "the paid request is bought at most \(ProcessingStatus.maxAttemptsPerStage) times, not \(sent)")
+        #expect(reported.withLock { $0 }?.cause == .sameResultEachTime)
     }
 
     @Test("the same write failing with nothing sent is tried again at launch")
