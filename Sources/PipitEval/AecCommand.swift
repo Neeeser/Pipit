@@ -45,10 +45,11 @@ enum AecCommand {
         case "network":
             let models = try EchoModels.modelDirectory()
             return try DTLNCanceller(
-                weights: DTLNCanceller.Weights(directory: models, name: EchoModels.networkModel)
+                weights: DTLNCanceller.Weights(directory: models, name: EchoModels.networkModel),
+                chunkHops: EchoModels.networkChunkHops
             )
         default:
-            return try EchoModels.shippedCanceller(sampleRate: rate)
+            return try EchoModels.shippedCanceller(sampleRate: rate, wholeRecording: true)
         }
     }
 

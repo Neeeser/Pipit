@@ -35,7 +35,7 @@ extension EchoCancellationPass {
     public static func clean(
         microphoneFile: URL, referenceFile: URL, referenceOffset: Double?, to output: URL,
         canceller: @escaping () throws -> any EchoCancelling = {
-            try EchoModels.shippedCanceller(sampleRate: 16_000)
+            try EchoModels.shippedCanceller(sampleRate: 16_000, wholeRecording: true)
         }
     ) throws -> FileRun {
         let microphone = try location(of: microphoneFile, track: .mic)

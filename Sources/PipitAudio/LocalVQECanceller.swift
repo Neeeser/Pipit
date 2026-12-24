@@ -1,3 +1,4 @@
+import Accelerate
 import CLocalVQE
 import Foundation
 
@@ -55,6 +56,24 @@ public final class LocalVQECanceller: EchoCancelling {
 
     deinit { localvqe_free(context) }
 
+    /// How much louder than the microphone a cleaned block may come out
+    /// before it is discarded: 3 dB.
+    ///
+    /// The filter diverges when the person talks while the call audio is
+    /// silent or a faint noise floor: it adapts to that floor, and when the
+    /// call audio returns it subtracts something far louder than the
+    /// microphone. On the AEC Challenge real-device recordings, after 20 s of
+    /// talk over call audio at -120 dBFS, the whole pass added sound 6 dB
+    /// louder than the microphone on 32 of 100 devices, peaking above full
+    /// scale, and on 11 after exact silence. When a block comes out louder than
+    /// this, the microphone is passed on as it was for that block and the
+    /// network after the filter removes the echo alone. With 3 dB no device
+    /// was affected and nothing reached full scale; 6 dB let peaks above full
+    /// scale through. The cost is in double talk, where the filter also makes
+    /// some blocks louder while it learns: Microsoft's AECMOS rating of the
+    /// near-end speech there went from 3.70 to 3.67 on those recordings.
+    static let loudestCleanedRatio: Float = 1.4125
+
     public func process(microphone: inout [Float], reference: [Float]) -> Bool {
         guard microphone.count == blockFrames, reference.count == blockFrames else {
             return false
@@ -70,7 +89,13 @@ public final class LocalVQECanceller: EchoCancelling {
             }
         }
         guard status == 0 else { return false }
-        microphone = output
+        var heard: Float = 0
+        var cleaned: Float = 0
+        vDSP_rmsqv(microphone, 1, &heard, vDSP_Length(blockFrames))
+        vDSP_rmsqv(output, 1, &cleaned, vDSP_Length(blockFrames))
+        // Only the filter alone emits each block with no delay, so only there
+        // does the output block line up with the microphone block it came from.
+        if latencyFrames > 0 || cleaned <= heard * Self.loudestCleanedRatio { microphone = output }
         return true
     }
 }

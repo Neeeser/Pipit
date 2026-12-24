@@ -74,7 +74,10 @@ def synthetic_cases(limit: int | None) -> list[Case]:
 def real_cases(limit: int | None) -> list[Case]:
     root = CACHE / "real/clean"
     cases = []
-    devices = sorted({p.name.split("_")[0] for p in root.glob("*_mic.wav")})
+    # Device ids can hold underscores, so the scenario suffix is cut off rather
+    # than splitting at the first one, which dropped 28 of the 100 devices.
+    scenarios = ("_farend_singletalk_mic.wav", "_nearend_singletalk_mic.wav", "_doubletalk_mic.wav")
+    devices = sorted({p.name[: -len(s)] for p in root.glob("*_mic.wav") for s in scenarios if p.name.endswith(s)})
     for device in devices[:limit]:
         for scenario, talk in (("farend_singletalk", "st"), ("nearend_singletalk", "nst"), ("doubletalk", "dt")):
             mic = root / f"{device}_{scenario}_mic.wav"

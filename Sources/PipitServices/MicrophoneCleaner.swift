@@ -36,7 +36,7 @@ public struct MicrophoneCleaner: Sendable {
     public init(
         clock: any Clock = SystemClock(),
         canceller: @escaping @Sendable () throws -> any EchoCancelling = {
-            try EchoModels.shippedCanceller(sampleRate: 16_000)
+            try EchoModels.shippedCanceller(sampleRate: 16_000, wholeRecording: true)
         }
     ) {
         self.clock = clock

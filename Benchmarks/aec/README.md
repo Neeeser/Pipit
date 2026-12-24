@@ -21,8 +21,8 @@ name, and how many of my own words went missing.
 - `synthetic`: AEC Challenge synthetic validation clips, file ids under 500
   with nonlinear echo, first 200. The clean near-end is known, so echo
   removed, SI-SDR, leaked and lost words are all measured.
-- `real`: AEC Challenge 2021 real-device blind set, clean half, 72 Windows
-  PCs. Remote single talk (echo removed, leaked words), near-end single
+- `real`: AEC Challenge 2021 real-device blind set, clean half, 100
+  devices. Remote single talk (echo removed, leaked words), near-end single
   talk (the user's own level and words), double talk (leaked words, AECMOS).
 - `meetings`: Pipit meeting folders read in place with `--meetings DIR`.
   Private. Decoded excerpts go under `--work` and nowhere else. The user's
@@ -115,6 +115,9 @@ How this run differs from the setup above:
 | `WebRTC AEC3 (previous pass)` | 0.30 | 22.59 | 60.4% | 26.8 | -1.0 | 4.30 | 1.95 |
 
 ### Real: 216 recordings, 41.4 minutes
+
+This run read 72 of the 100 devices: the harness then split device ids at
+their first underscore, and the 28 ids that hold one were dropped.
 
 | candidate | leaked/min | lost/min | kept | echo removed (dB) | AECMOS echo | AECMOS other |
 |---|---|---|---|---|---|---|
