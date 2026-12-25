@@ -201,15 +201,13 @@ struct MergeMeetingsTests {
         }
     }
 
-    /// The request is the first thing to happen; the write and the state that
-    /// follow it come a moment later.
+    /// The request is the first thing to happen, and the summary is written a
+    /// moment later. A rewrite leaves the meeting `complete` throughout, so it
+    /// is the mark it leaves at the end that says it is done.
     @MainActor
-    private static func waitForComplete(_ id: String, in runtime: PipitRuntime) async {
-        let deadline = Date().addingTimeInterval(10)
-        while runtime.repository.findMeeting(id: id)?.metadata.processing.state != .complete,
-            Date() < deadline
-        {
-            try? await Task.sleep(nanoseconds: 20_000_000)
+    private static func waitForRewrite(_ id: String, in runtime: PipitRuntime) async {
+        await waitUntil {
+            runtime.repository.findMeeting(id: id)?.metadata.summaryCoversParts == true
         }
     }
 
@@ -235,7 +233,7 @@ struct MergeMeetingsTests {
         #expect(request.durationSeconds >= 3_600 + 600, "the timeline reaches the end of the last part")
 
         // The primary is written again and finished, and a person's title wins.
-        await Self.waitForComplete(ids[0], in: runtime)
+        await Self.waitForRewrite(ids[0], in: runtime)
         let primary = try #require(runtime.repository.findMeeting(id: ids[0]))
         #expect(primary.store.readSummaryDocument().summary == "Discussed retrieval.")
         let metadata = try primary.store.readMetadata()
@@ -268,7 +266,7 @@ struct MergeMeetingsTests {
         // by the time the request is let go.
         await Self.waitForRequests(1, on: backend)
         gate.release()
-        await Self.waitForComplete(ids[0], in: runtime)
+        await Self.waitForRewrite(ids[0], in: runtime)
         // The rewrite has finished once its summary is on disk and the job's
         // own update has arrived.
         await Self.waitUntil {
