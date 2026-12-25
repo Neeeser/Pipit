@@ -9,10 +9,11 @@ import PipitSpeakers
 /// enrichment.
 ///
 /// Every stage commits its state to disk before the next begins, and every stage
-/// after `audio_safe` is retryable. Until a meeting is `complete`, nothing here
-/// deletes or rewrites source audio: a failure leaves the recording exactly
-/// where it was and the job waiting. After `complete`, compaction replaces the
-/// PCM segments with verified archive files; it never deletes the only copy.
+/// after `audio_safe` is retryable. While a stage still has to read the source
+/// audio, nothing here deletes or rewrites it: a failure leaves the recording
+/// exactly where it was and the job waiting. After `complete`, or at the next
+/// launch after a failure at the summary alone, compaction replaces the PCM
+/// segments with verified archive files; it never deletes the only copy.
 public actor ProcessingPipeline {
     public struct Progress: Sendable, Equatable {
         public var meetingID: String
@@ -132,6 +133,10 @@ public actor ProcessingPipeline {
     private let sensorMode: SensorAttributionMode
 
     private var running: Set<String> = []
+    /// Meetings in `running` only because the launch sweep is compacting them,
+    /// or waiting to, and the ones the person pressed Retry on meanwhile.
+    private var compacting: Set<String> = []
+    private var retriesOwed: Set<String> = []
     /// Meetings whose current attempt has already received a paid response. An
     /// unrecognised error after one repeats the same result, since trying again
     /// sends the request again and pays again.
@@ -1141,6 +1146,9 @@ public actor ProcessingPipeline {
     /// of the launch sweep came back holding audio and no metadata.
     public func compactAudio(meetingID: String) async {
         await compactJob(meetingID: meetingID)
+        if retriesOwed.remove(meetingID) != nil {
+            try? await retry(meetingID: meetingID)
+        }
         // The job holds the recording in `running`, which a rewrite waits out,
         // and nothing else asks again when it ends.
         await payRewriteOwed(afterJobOn: meetingID)
@@ -1151,12 +1159,14 @@ public actor ProcessingPipeline {
         guard AudioCompactor.hasWork(store: found.store, metadata: found.metadata) else { return }
         guard !running.contains(meetingID) else { return }
         running.insert(meetingID)
+        compacting.insert(meetingID)
         // Held as well as counted. It writes the archive files into the folder,
         // so a rename must not move the folder out from under it.
         holdFolder(meetingID)
         await waitForSlot()
         defer {
             running.remove(meetingID)
+            compacting.remove(meetingID)
             releaseFolder(meetingID)
             jobLock.release()
         }
@@ -1169,13 +1179,15 @@ public actor ProcessingPipeline {
         _ = discardIfGone(meetingID, store: found.store)
     }
 
-    /// Compacts every finished meeting that still has PCM audio, one at a
-    /// time. Folded continuations are enumerated explicitly: the archive
-    /// listing hides them, but their folders hold the only copy of the second
-    /// half of a dropped call.
+    /// Compacts every meeting that still has PCM audio nothing will read, one
+    /// at a time: finished ones, and ones that failed only at the summary.
+    /// Those wait for this sweep rather than compacting as they fail, so Retry
+    /// answers at once when the failure appears. Folded continuations are
+    /// enumerated explicitly: the archive listing hides them, but their
+    /// folders hold the only copy of the second half of a dropped call.
     public func compactPending() async {
         var candidates = repository.listMeetings()
-            .filter { $0.processingState == .complete }
+            .filter { $0.processingState == .complete || $0.processingState == .failed }
             .map(\.id)
         candidates.append(contentsOf: repository.mergedMeetingIDs())
         for meetingID in candidates {
@@ -1229,9 +1241,13 @@ public actor ProcessingPipeline {
     /// Retries a failed meeting from the stage that failed.
     ///
     /// A meeting already in flight is left alone: rewriting its stage from here
-    /// would be overwritten by the run that is mid-request anyway.
+    /// would be overwritten by the run that is mid-request anyway. One that is
+    /// only being compacted is retried when that ends.
     public func retry(meetingID: String) async throws {
-        guard !running.contains(meetingID) else { return }
+        guard !running.contains(meetingID) else {
+            if compacting.contains(meetingID) { retriesOwed.insert(meetingID) }
+            return
+        }
         // Same reason as process: a meeting folded into an earlier one is hidden
         // from the archive, and refusing it here made the Retry button on its own
         // failure notification a silent no-op.
