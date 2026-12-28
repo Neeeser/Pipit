@@ -706,6 +706,74 @@ struct SessionControllerTests {
         )
     }
 
+    @Test(
+        "a browser call stopped by hand does not open the microphone again as it ends",
+        arguments: [0.0, 180.0]
+    )
+    func aStoppedBrowserCallDoesNotOpenTheMicrophoneAsItEnds(stayedSeconds: Double) async throws {
+        // The detector holds a browser call as a candidate for 12 seconds
+        // after the microphone is let go, in case the page is only being
+        // refreshed. After a stop by hand that candidate armed capture, and
+        // the microphone ran for about half a minute more.
+        var detector = BrowserMeetingDetector()
+        var controller = SessionController()
+        var now = 100.0
+        var actions: [SessionAction] = []
+        func poll(microphone: Bool, title: String, for seconds: Double) {
+            let native = BrowserMeetingDetector.NativeSignals(
+                browserHoldsMicrophone: microphone, browserProducesOutput: microphone, windowTitles: [title]
+            )
+            let end = now + seconds
+            while now < end {
+                now += 0.5
+                let evidence = detector.update(native: native, at: now)
+                actions += controller.update(
+                    evidence: [evidence], now: now, wallClock: Date(timeIntervalSince1970: 1_787_070_000)
+                )
+            }
+        }
+        poll(microphone: true, title: "Meet - jfp-btbt-owm", for: 60)
+        #expect(controller.snapshot.state == .recording)
+        _ = controller.stop(reason: "user_stopped", now: now)
+
+        actions = []
+        poll(microphone: true, title: "Meet - jfp-btbt-owm", for: stayedSeconds)
+        poll(microphone: false, title: "Meet - jfp-btbt-owm", for: 6)
+        #expect(actions == [], "nothing is armed while the stopped call ends")
+
+        // The next call arms the moment it opens the microphone, so its first
+        // seconds are kept.
+        poll(microphone: true, title: "Meet - abc-defg-hij", for: 0.5)
+        #expect(actions.contains { if case .armCapture = $0 { true } else { false } })
+        poll(microphone: true, title: "Meet - abc-defg-hij", for: 30)
+        #expect(actions.contains { if case .commitRecording = $0 { true } else { false } })
+    }
+
+    @Test("a page refresh during a recorded browser call does not interrupt it")
+    func aPageRefreshDuringARecordedBrowserCallDoesNotInterruptIt() async throws {
+        var detector = BrowserMeetingDetector()
+        var controller = SessionController()
+        var now = 100.0
+        var actions: [SessionAction] = []
+        for (microphone, seconds) in [(true, 60.0), (false, 1.5), (true, 30.0)] {
+            let native = BrowserMeetingDetector.NativeSignals(
+                browserHoldsMicrophone: microphone, browserProducesOutput: microphone,
+                windowTitles: ["Meet - jfp-btbt-owm"]
+            )
+            let end = now + seconds
+            while now < end {
+                now += 0.5
+                actions += controller.update(
+                    evidence: [detector.update(native: native, at: now)], now: now,
+                    wallClock: Date(timeIntervalSince1970: 1_787_070_000)
+                )
+            }
+        }
+        #expect(controller.snapshot.state == .recording)
+        #expect(!actions.contains { if case .pauseCapture = $0 { true } else { false } })
+        #expect(controller.snapshot.runCount == 1)
+    }
+
     @Test("stopping one meeting does not stop the next one recording")
     func stoppingOneMeetingDoesNotStopTheNextOneRecording() async throws {
         // Both meetings run in the same browser, so an identity built

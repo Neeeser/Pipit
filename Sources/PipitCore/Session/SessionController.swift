@@ -328,7 +328,12 @@ public struct SessionController: Sendable {
 
         switch snapshot.state {
         case .idle, .ended:
-            guard let best, best.confidence >= .candidate else { return [] }
+            // A browser that has just let go of the microphone is a call
+            // ending. Arming on it opened the microphone right after the
+            // person stopped that call's recording.
+            guard let best = strongest(of: allEvidence.filter { !$0.microphoneJustReleased }),
+                best.confidence >= .candidate
+            else { return [] }
             let policy = policies.policy(for: best.provider)
             guard policy.autoStart != .never else { return [] }
             evidence = best
