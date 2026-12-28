@@ -4,11 +4,11 @@ import PipitCore
 
 /// Replaces a finished meeting's PCM segments with verified archive files.
 ///
-/// Runs only after a meeting is `complete`, so every model has already read the
-/// audio at full fidelity. Each track's segment chain is transcoded to one AAC
-/// file, the file is decoded again and checked against the manifest duration,
-/// and only then does the metadata record the archive. Deletion is narrower
-/// still: it runs strictly after the metadata record is durable, it re-verifies
+/// Runs only once a meeting is done with its audio (`isDoneWithAudio`), so every
+/// model has already read it at full fidelity. Each track's segment chain is
+/// transcoded to one AAC file, the file is decoded again and checked against
+/// the manifest duration, and only then does the metadata record the archive.
+/// Deletion is narrower still: it runs strictly after the metadata record is durable, it re-verifies
 /// every recorded archive file immediately beforehand, and it removes only the
 /// segment files the manifest accounts for and the archive covered. A crash at
 /// any point either leaves the segments as the source or leaves both
@@ -21,7 +21,7 @@ public struct AudioCompactor: Sendable {
         case compacted
         /// Metadata already records the archive and nothing needed removing.
         case alreadyCompacted
-        /// Nothing to archive: no audio, or the meeting is not complete.
+        /// Nothing to archive: no audio, or a stage still has to read it.
         case nothingToDo
     }
 
@@ -42,7 +42,7 @@ public struct AudioCompactor: Sendable {
     /// Whether a meeting still has compaction work: segments to archive,
     /// leftovers an interrupted run kept, or a mixdown to regenerate.
     public static func hasWork(store: MeetingStore, metadata: MeetingMetadata) -> Bool {
-        guard metadata.processing.state == .complete else { return false }
+        guard metadata.processing.isDoneWithAudio else { return false }
         let fileManager = FileManager.default
         let hasSegments =
             fileManager.fileExists(atPath: store.layout.segments.path)
@@ -63,7 +63,7 @@ public struct AudioCompactor: Sendable {
             return .nothingToDo
         }
         var metadata = try store.readMetadata()
-        guard metadata.processing.state == .complete else { return .nothingToDo }
+        guard metadata.processing.isDoneWithAudio else { return .nothingToDo }
         let timeline = try store.readTimeline()
 
         if metadata.audioArchive == nil {
