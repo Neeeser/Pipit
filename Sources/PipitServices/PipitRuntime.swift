@@ -281,6 +281,9 @@ public final class PipitRuntime {
     @ObservationIgnored private(set) var pipeline: ProcessingPipeline!
     @ObservationIgnored private var powerObserver: PowerEventObserver?
     @ObservationIgnored private var currentMeeting: (metadata: MeetingMetadata, store: MeetingStore)?
+    /// When writing last stopped for a dropped call, and why. A rejoin gives
+    /// the run before it this end.
+    @ObservationIgnored private var lastPause: (at: Date, reason: String)?
     /// Every distinct warning raised since capture was last armed, written into
     /// the meeting when it ends. `status.lastWarning` holds one for the menu
     /// bar; this holds all of them for the folder.
@@ -1684,7 +1687,7 @@ public final class PipitRuntime {
 
     // MARK: - action execution
 
-    private func perform(_ actions: [SessionAction]) async {
+    func perform(_ actions: [SessionAction]) async {
         if !actions.isEmpty {
             // Notice rather than info: these are the session's lifecycle
             // decisions, and they need to survive into `log show`.
@@ -1761,6 +1764,7 @@ public final class PipitRuntime {
                 // a meeting that does not exist.
                 guard await commit(request) else { return }
             case .pauseCapture(let reason):
+                lastPause = (clock.now, reason)
                 await captureEngine.pause(reason: reason)
             case .beginRun(let reason):
                 beginRun(reason: reason)
@@ -1867,6 +1871,8 @@ public final class PipitRuntime {
                 layout: created.store.layout, meetingID: metadata.id, source: request.source
             )
             currentMeeting = (metadata, created.store)
+            // The last meeting may have ended while paused.
+            lastPause = nil
             sensorRecorder = SensorRecorder(anchorMonotonic: clock.monotonicSeconds)
             startLiveTranscript(meetingID: metadata.id, title: metadata.displayTitle)
             diagnostics.record(
@@ -1950,7 +1956,14 @@ public final class PipitRuntime {
             ),
             session: diagnosticSession
         )
+        // The run before this one is closed here and not at the pause. A meeting
+        // that ends or is killed while paused has no next run, and its last run
+        // ends with the meeting.
+        let recordedSeconds = (try? meeting.store.readTimeline())?.duration ?? 0
+        let pause = lastPause ?? (at: clock.now, reason: reason)
+        lastPause = nil
         let updated = try? meeting.store.updateMetadata { metadata in
+            metadata.closeLastRun(at: pause.at, recordedSeconds: recordedSeconds, reason: pause.reason)
             let index = metadata.runs.count + 1
             metadata.runs.append(
                 RecordingRun(
@@ -2023,12 +2036,9 @@ public final class PipitRuntime {
                 metadata.provisionalDecision =
                     metadata.provisionalDecision == .pending
                     ? .kept : metadata.provisionalDecision
-                if var run = metadata.runs.last, run.endedAt == nil {
-                    run.endedAt = self.clock.now
-                    run.durationSeconds = timeline.duration
-                    run.endReason = reason
-                    metadata.runs[metadata.runs.count - 1] = run
-                }
+                metadata.closeLastRun(
+                    at: self.clock.now, recordedSeconds: timeline.duration, reason: reason
+                )
                 // Everything raised during the session, once each, so the
                 // folder says what went wrong long after the notification is
                 // gone. Until this the field was written from the terminal
