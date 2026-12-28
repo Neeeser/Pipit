@@ -367,6 +367,103 @@ struct AudioTests {
         #expect(timeline.firstGapHostTime(track: .mic) == nil)
     }
 
+    @Test("many short rebuilds do not pull a track ahead of the other")
+    func manyShortRebuildsDoNotPullATrackAhead() async throws {
+        // Rebuilding the call audio's tap leaves a hole of 41 to 61 ms, and
+        // only holes of 50 ms or more were filled. One call rebuilt it 88
+        // times, 54 of the holes left no trace, and the call audio ended 2.46 s
+        // ahead of the microphone.
+        let root = try TestPaths.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let layout = MeetingLayout(root: root)
+        try FileManager.default.createDirectory(at: layout.segments, withIntermediateDirectories: true)
+        let manifest = try ManifestWriter(url: layout.manifest)
+        let format = AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 1)!
+        let writer = SegmentWriter(
+            track: .remote, layout: layout, manifest: manifest, format: format, segmentSeconds: 60
+        )
+        let hole = 0.045
+        var hostTime = 100.0
+        for _ in 0..<20 {
+            writer.enqueueSynchronously(
+                AudioBufferPacket(
+                    buffer: AudioFixtures.makeTone(seconds: 0.1, sampleRate: 48_000), hostTime: hostTime
+                ))
+            hostTime += 0.1
+            // The rebuild is reported before the old tap is torn down, so a
+            // packet it had already captured can still arrive after the report.
+            writer.resumeContinuity()
+            writer.enqueueSynchronously(
+                AudioBufferPacket(
+                    buffer: AudioFixtures.makeTone(seconds: 0.1, sampleRate: 48_000), hostTime: hostTime
+                ))
+            hostTime += 0.1 + hole
+        }
+        writer.finish(reason: "test")
+        manifest.close()
+
+        let recorded = try ManifestReader.timeline(contentsOf: layout.manifest).duration(track: .remote)
+        let elapsed = hostTime - hole - 100
+        #expect(abs(recorded - elapsed) <= 0.001, "recorded \(recorded) s of \(elapsed) s")
+    }
+
+    @Test("short losses with no rebuild behind them keep the track's length")
+    func shortLossesWithNoRebuildKeepTheTracksLength() async throws {
+        // One call lost 12 to 33 ms of its call audio 27 times with no rebuild
+        // reported, and the track ended 0.46 s ahead of the microphone.
+        let root = try TestPaths.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let layout = MeetingLayout(root: root)
+        try FileManager.default.createDirectory(at: layout.segments, withIntermediateDirectories: true)
+        let manifest = try ManifestWriter(url: layout.manifest)
+        let format = AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 1)!
+        let writer = SegmentWriter(
+            track: .remote, layout: layout, manifest: manifest, format: format, segmentSeconds: 60
+        )
+        var hostTime = 100.0
+        var elapsed = 0.0
+        for index in 0..<27 {
+            for _ in 0..<3 {
+                writer.enqueueSynchronously(
+                    AudioBufferPacket(
+                        buffer: AudioFixtures.makeTone(seconds: 0.1, sampleRate: 48_000), hostTime: hostTime
+                    ))
+                hostTime += 0.1
+            }
+            elapsed = hostTime - 100
+            hostTime += 0.012 + Double(index % 4) * 0.007
+        }
+        writer.finish(reason: "test")
+        manifest.close()
+
+        let recorded = try ManifestReader.timeline(contentsOf: layout.manifest).duration(track: .remote)
+        #expect(abs(recorded - elapsed) <= 0.001, "recorded \(recorded) s of \(elapsed) s")
+    }
+
+    @Test("packet timing jitter is not written as silence")
+    func packetTimingJitterIsNotWrittenAsSilence() async throws {
+        let root = try TestPaths.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let layout = MeetingLayout(root: root)
+        try FileManager.default.createDirectory(at: layout.segments, withIntermediateDirectories: true)
+        let manifest = try ManifestWriter(url: layout.manifest)
+        let format = AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 1)!
+        let writer = SegmentWriter(
+            track: .mic, layout: layout, manifest: manifest, format: format, segmentSeconds: 60
+        )
+        for index in 0..<20 {
+            writer.enqueueSynchronously(
+                AudioBufferPacket(
+                    buffer: AudioFixtures.makeTone(seconds: 0.1, sampleRate: 48_000),
+                    hostTime: 100 + Double(index) * 0.1 + (index.isMultiple(of: 2) ? 0 : 0.001)
+                ))
+        }
+        writer.finish(reason: "test")
+        manifest.close()
+        let recorded = try ManifestReader.timeline(contentsOf: layout.manifest).duration(track: .mic)
+        #expect(abs(recorded - 2) <= 0.0001, "recorded \(recorded) s")
+    }
+
     @Test("one rebuild never pays for a whole reconnect wait")
     func oneRebuildNeverPaysForAWholeReconnectWait() async throws {
         // A source gone for the whole of a reconnect window leaves a hole as

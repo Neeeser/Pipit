@@ -58,6 +58,8 @@ public final class SegmentWriter: Sendable {
         /// `breakContinuity` was called, so the next packet is not the one that
         /// follows the last in time.
         var seamPending = false
+        /// The last packet began when the one before it ended.
+        var previousPacketWasOnTime = false
     }
 
     private let state: LockedBox<State>
@@ -245,10 +247,14 @@ public final class SegmentWriter: Sendable {
             defer { state.seamPending = false }
             return state.seamPending
         }
-        fillGapIfNeeded(before: hostTime, file: file, format: format)
+        let lateness = expectedHostTime.map { hostTime - $0 }
+        let isShortHole =
+            state.withLock { $0.previousPacketWasOnTime }
+            && lateness.map { $0 >= SegmentWriter.shortHoleSeconds && $0 < SegmentWriter.gapFloorSeconds } ?? false
+        fillGapIfNeeded(before: hostTime, file: file, format: format, isShortHole: isShortHole)
         // Anything that makes this packet's host time unrelated to the frames
         // before it, so the interval ending here is not a measure of the rate.
-        let outOfStep = expectedHostTime.map { abs(hostTime - $0) >= SegmentWriter.gapFloorSeconds } ?? false
+        let outOfStep = isShortHole || lateness.map { abs($0) >= SegmentWriter.gapFloorSeconds } ?? false
         let interrupted = seamPending || outOfStep
 
         do {
@@ -285,6 +291,7 @@ public final class SegmentWriter: Sendable {
             // expectation then would charge the next gap with the whole of the
             // reconnect window that came before it.
             state.suspendedExpectedHostTime = nil
+            state.previousPacketWasOnTime = lateness.map { abs($0) <= SegmentWriter.onTimeSeconds } ?? false
             if state.firstFrameHostTime == nil { state.firstFrameHostTime = hostTime }
             let packetAnchor = TimingAnchor(
                 frame: state.framesInSegment, hostTime: hostTime, interrupted: interrupted
@@ -316,13 +323,32 @@ public final class SegmentWriter: Sendable {
     /// mid-segment rate change is pinned to a few seconds.
     private static let anchorIntervalSeconds = 5.0
 
-    /// Below this a late packet is the clock, not lost audio.
-    ///
-    /// Measured over 34 recordings: 3750 rotation boundaries have a median gap
-    /// of 11 microseconds and none reaches a millisecond. Every real loss on
-    /// disk is at least a second. Fifty milliseconds sits far above the noise
-    /// and far below anything worth recording.
+    /// The space before a packet this late is filled, whatever came before it.
     private static let gapFloorSeconds = 0.05
+
+    /// A packet this late follows lost audio only when the packet before it was
+    /// on time.
+    ///
+    /// Short losses add up. Rebuilding the call audio's tap costs about 50 ms,
+    /// and a call that rebuilt it 88 times ended with its tracks 2.46 s apart
+    /// while holes under `gapFloorSeconds` were ignored. One such hole in the
+    /// microphone puts an echo ahead of the sound that caused it, which the
+    /// canceller cannot remove.
+    ///
+    /// The packet before it has to be on time because a source running below
+    /// its labelled rate makes every packet late: 13 ms each for 320-frame
+    /// packets at 16 kHz under a 48 kHz label. That is not lost audio. Filling
+    /// it would chop the track up with silence and mark every anchor as
+    /// interrupted, and the anchors are how the real rate is found when the
+    /// track is read.
+    private static let shortHoleSeconds = 0.005
+
+    /// How far from its due time a packet can be and still be on time.
+    ///
+    /// Over 39 calls, all on the built-in microphone and a tap on its own
+    /// clock, 20,729 stretches between timing anchors had no rebuild. All but
+    /// 28 were within 0.01 ms, and those 28 were late by 11 ms or more.
+    private static let onTimeSeconds = 0.0005
 
     /// The most silence one gap may write.
     ///
@@ -354,7 +380,9 @@ public final class SegmentWriter: Sendable {
     /// only place that knows both what arrived and when it should have. Doing
     /// it here leaves `leadIn`, the mixdown, compaction and `firstGapHostTime`
     /// correct with no knowledge of gaps at all.
-    private func fillGapIfNeeded(before hostTime: Double, file: AVAudioFile, format: AVAudioFormat) {
+    private func fillGapIfNeeded(
+        before hostTime: Double, file: AVAudioFile, format: AVAudioFormat, isShortHole: Bool
+    ) {
         let (expected, seamCeiling): (Double?, Double?) = state.withLock {
             let values = ($0.nextExpectedHostTime, $0.nextGapCeilingSeconds)
             $0.nextGapCeilingSeconds = nil
@@ -362,7 +390,7 @@ public final class SegmentWriter: Sendable {
         }
         guard let expected, format.sampleRate > 0 else { return }
         let missing = hostTime - expected
-        guard missing >= SegmentWriter.gapFloorSeconds else { return }
+        guard isShortHole || missing >= SegmentWriter.gapFloorSeconds else { return }
         let ceiling = min(SegmentWriter.gapCeilingSeconds, seamCeiling ?? .greatestFiniteMagnitude)
         let seconds = min(missing, ceiling)
         let frames = AVAudioFrameCount((seconds * format.sampleRate).rounded())
