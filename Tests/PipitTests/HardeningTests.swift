@@ -764,6 +764,121 @@ struct CaptureEngineHardeningTests {
         )
     }
 
+    @Test("a stall across the pre-roll seam is written when the rebuild is reported late")
+    func aStallAcrossThePreRollSeamIsWrittenWhenTheRebuildIsReportedLate() async throws {
+        // A built-in microphone switching from one channel to three stops
+        // delivering for well under the watchdog's timeout and comes back on
+        // its own. The configuration change is debounced, so the rebuild it
+        // causes is reported half a second after live audio resumed, and by
+        // then the first live packet has crossed the seam.
+        let root = try TestPaths.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let layout = MeetingLayout(root: root)
+        try FileManager.default.createDirectory(
+            at: layout.segments, withIntermediateDirectories: true
+        )
+
+        let clock = ManualClock()
+        let start = clock.monotonicSeconds
+        let microphone = LockedBox<EmittingMicrophone?>(nil)
+        let configurationChanged = LockedBox<(@Sendable () -> Void)?>(nil)
+        let delegate = SilentDelegate()
+        let engine = CaptureEngine(
+            clock: clock,
+            thresholds: CaptureThresholds(configurationDebounce: 0.02, pollInterval: 0.02),
+            segmentSeconds: 600,
+            makeMicrophone: { sink, onChange in
+                let source = EmittingMicrophone(sink: sink)
+                microphone.withLock { $0 = source }
+                configurationChanged.withLock { $0 = onChange }
+                return source
+            },
+            makeTap: { sink, _ in EmittingTap(sink: sink) },
+            delegate: delegate
+        )
+        await engine.arm(scope: .bundlePrefixes([]), capturesRemote: false)
+        microphone.withLock { $0?.emit(seconds: 0.5, hostTime: start) }
+        // The ring's last frame is 0.37 s old when the recording starts.
+        clock.advance(0.87)
+        try await engine.commit(layout: layout, meetingID: "m", source: .googleMeet)
+
+        // Live audio resumes 0.61 s after the ring's last frame.
+        clock.advance(0.74)
+        microphone.withLock {
+            $0?.format = AudioFormatDescriptor(sampleRate: 48_000, channelCount: 3)
+            $0?.emit(seconds: 0.5, hostTime: start + 1.11)
+        }
+        let restartsBefore = delegate.snapshots.last?.micRestarts ?? 0
+        configurationChanged.withLock { $0 }?()
+        clock.advance(0.05)
+        var waited = 0
+        while (delegate.snapshots.last?.micRestarts ?? 0) == restartsBefore, waited < 300 {
+            try await Task.sleep(nanoseconds: 10_000_000)
+            waited += 1
+        }
+        #expect(
+            (delegate.snapshots.last?.micRestarts ?? 0) > restartsBefore,
+            "the rebuild was never reported, so this proves nothing about its order"
+        )
+        microphone.withLock { $0?.emit(seconds: 0.5, hostTime: start + 1.61) }
+        _ = await engine.stop(reason: "test")
+
+        let timeline = try ManifestReader.timeline(contentsOf: layout.manifest)
+        #expect(
+            abs(timeline.duration(track: .mic) - 2.11) <= 0.01,
+            """
+            expected 2.11 ± 0.01, got \(timeline.duration(track: .mic)) — 1.5 s of audio \
+            plus the 0.61 s the stall cost
+            """
+        )
+    }
+
+    @Test("a call app that was idle for the reconnect window adds no silence")
+    func aCallAppThatWasIdleForTheReconnectWindowAddsNoSilence() async throws {
+        // A tap delivers nothing while its application plays nothing, and no
+        // rebuild is reported for that. The ring then still holds the audio
+        // from the start of the window, and the time between that and the
+        // rejoin is the wait.
+        let root = try TestPaths.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let layout = MeetingLayout(root: root)
+        try FileManager.default.createDirectory(
+            at: layout.segments, withIntermediateDirectories: true
+        )
+
+        let clock = ManualClock()
+        let start = clock.monotonicSeconds
+        let tap = LockedBox<EmittingTap?>(nil)
+        let engine = CaptureEngine(
+            clock: clock,
+            segmentSeconds: 600,
+            makeMicrophone: { sink, _ in EmittingMicrophone(sink: sink) },
+            makeTap: { sink, _ in
+                let source = EmittingTap(sink: sink)
+                source.setTargets([makeTarget(pid: 42, bundle: "com.example.app", producing: false)])
+                tap.withLock { $0 = source }
+                return source
+            },
+            delegate: SilentDelegate()
+        )
+        await engine.arm(scope: .bundlePrefixes(["com.example.app"]), capturesRemote: true)
+        try await engine.commit(layout: layout, meetingID: "m", source: .googleMeet)
+        tap.withLock { $0?.emit(seconds: 1, hostTime: start) }
+        clock.advance(1)
+        await engine.pause(reason: "provider_evidence_gone")
+        tap.withLock { $0?.emit(seconds: 0.5, hostTime: start + 1) }
+        clock.advance(30)
+        await engine.resume()
+        tap.withLock { $0?.emit(seconds: 0.5, hostTime: start + 31) }
+        _ = await engine.stop(reason: "test")
+
+        let timeline = try ManifestReader.timeline(contentsOf: layout.manifest)
+        #expect(
+            abs(timeline.duration(track: .remote) - 2) <= 0.01,
+            "expected 2 ± 0.01, got \(timeline.duration(track: .remote)) — only the audio delivered"
+        )
+    }
+
     @Test("the stop snapshot counts every run, not only the last")
     func theStopSnapshotCountsEveryRunNotOnlyTheLast() async throws {
         // A pause closes the writers and a resume opens fresh ones, so the

@@ -396,14 +396,10 @@ public final class CaptureEngine: Sendable {
                     seconds += packet.seconds
                     micWriter.enqueue(packet)
                 }
-                // Live capture resumes at whatever moment it resumed at, which
-                // across a reconnect is deliberately later than the ring ends.
-                micWriter.breakContinuity()
-                // Unless the source was rebuilt after the ring's last packet and
-                // has delivered nothing since: then the space before its next
-                // packet is audio it lost, and the writer is told so exactly as
-                // it would be for a rebuild after the flush.
-                if state.stalledWhileArmed.contains(.mic) { micWriter.resumeContinuity() }
+                self.crossSeam(
+                    on: micWriter, after: micPackets.last,
+                    rebuiltSince: state.stalledWhileArmed.contains(.mic)
+                )
                 summaries.append((.mic, frames, seconds, earliest))
             }
             if let remoteWriter {
@@ -416,8 +412,10 @@ public final class CaptureEngine: Sendable {
                         seconds += packet.seconds
                         remoteWriter.enqueue(packet)
                     }
-                    remoteWriter.breakContinuity()
-                    if state.stalledWhileArmed.contains(.remote) { remoteWriter.resumeContinuity() }
+                    self.crossSeam(
+                        on: remoteWriter, after: remotePackets.last,
+                        rebuiltSince: state.stalledWhileArmed.contains(.remote)
+                    )
                     summaries.append((.remote, frames, seconds, earliest))
                 }
             }
@@ -449,6 +447,31 @@ public final class CaptureEngine: Sendable {
                 hostTime: clock.monotonicSeconds, wallClock: clock.now
             )
         }
+    }
+
+    /// Tells a writer what the space between the ring's last packet and the
+    /// first live one is.
+    ///
+    /// It is audio the source lost when the source was rebuilt after that
+    /// packet and has delivered nothing since, or when the packet is recent
+    /// enough that a stall which began with it could not have been reported
+    /// yet. The second case cannot wait for the report: a microphone that
+    /// changes format can stall for under a second and deliver again before its
+    /// rebuild is reported, and the first live packet settles the matter.
+    ///
+    /// An older packet with no rebuild after it is from a source with nothing
+    /// to deliver, such as a call app that went idle early in a reconnect wait.
+    /// The space after it can be that wait, so nothing is written for it.
+    private func crossSeam(
+        on writer: SegmentWriter, after last: AudioBufferPacket?, rebuiltSince: Bool
+    ) {
+        writer.breakContinuity()
+        guard let last else { return }
+        let age = clock.monotonicSeconds - (last.hostTime + last.seconds)
+        // The longest a stalled microphone goes unreported. See
+        // `SegmentWriter.resumeContinuity`.
+        let unreported = thresholds.micCallbackTimeout + thresholds.pollInterval + thresholds.rebuildGrace
+        if rebuiltSince || age <= unreported { writer.resumeContinuity() }
     }
 
     /// Stops capture and closes the manifest. Safe to call from any state.
