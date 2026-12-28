@@ -8,13 +8,16 @@ import PipitCore
 /// relaunch starts partway through a step, and that step's time would be too
 /// short to learn from. Time spent waiting for a recording or another meeting
 /// is left out, since it says nothing about how fast this Mac is.
+///
+/// Every time here is `Clock.monotonicSeconds`, which stops while the Mac
+/// sleeps, so a sleep during a step is not counted as work either.
 public struct ProcessingStepClock: Sendable, Equatable {
     public struct Running: Sendable, Equatable {
         public var step: ProcessingStep
-        public var startedAt: Date
+        public var startedAt: Double
         /// Waiting already over within this step.
         public var waitedSeconds: Double
-        public var waitingSince: Date?
+        public var waitingSince: Double?
         /// The furthest the step's own progress has reached. A fraction that
         /// goes back, as alignment's after the words, never moves the bar back.
         public var reached: Double?
@@ -22,9 +25,9 @@ public struct ProcessingStepClock: Sendable, Equatable {
         var timedFromStart: Bool
 
         /// Seconds of work in the current step, waiting left out.
-        public func secondsInStep(at now: Date) -> Double {
-            let waiting = waitingSince.map { now.timeIntervalSince($0) } ?? 0
-            return max(now.timeIntervalSince(startedAt) - waitedSeconds - waiting, 0)
+        public func secondsInStep(at now: Double) -> Double {
+            let waiting = waitingSince.map { now - $0 } ?? 0
+            return max(now - startedAt - waitedSeconds - waiting, 0)
         }
     }
 
@@ -34,7 +37,7 @@ public struct ProcessingStepClock: Sendable, Equatable {
 
     /// Takes one report. Returns the meeting's step times when the report
     /// says it completed and the whole run was timed.
-    public mutating func observe(_ progress: ProcessingPipeline.Progress, at now: Date) -> [ProcessingStep: Double]? {
+    public mutating func observe(_ progress: ProcessingPipeline.Progress, at now: Double) -> [ProcessingStep: Double]? {
         let id = progress.meetingID
         if progress.state == .complete {
             guard let entry = running.removeValue(forKey: id), entry.timedFromStart else { return nil }
@@ -64,7 +67,7 @@ public struct ProcessingStepClock: Sendable, Equatable {
         if progress.isWaiting {
             if entry.waitingSince == nil { entry.waitingSince = now }
         } else if let since = entry.waitingSince {
-            entry.waitedSeconds += now.timeIntervalSince(since)
+            entry.waitedSeconds += now - since
             entry.waitingSince = nil
         }
         if let fraction = Self.fraction(of: progress) {

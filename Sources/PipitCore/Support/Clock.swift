@@ -61,4 +61,12 @@ public final class ManualClock: Clock, @unchecked Sendable {
         _monotonic += seconds
         _now = _now.addingTimeInterval(seconds)
     }
+
+    /// Time passes with the Mac asleep: the wall clock moves and the mach clock
+    /// does not.
+    public func sleep(_ seconds: Double) {
+        lock.lock()
+        defer { lock.unlock() }
+        _now = _now.addingTimeInterval(seconds)
+    }
 }
