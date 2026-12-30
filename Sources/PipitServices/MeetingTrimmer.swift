@@ -190,6 +190,8 @@ public struct MeetingTrimmer: Sendable {
         // A mix left by a check that stopped part way is the whole recording.
         staging.remove(layout.recordingCheck)
         staging.remove(layout.recordingCheckPartial)
+        // Uncut tracks left by a move to the Trash that stopped part way.
+        staging.remove(layout.arrivingRawFiles)
         // Raw segments kept for a mislabelled track are cut audio too.
         staging.remove(layout.segments)
         // The folder suggestion quotes the speech it was made from.

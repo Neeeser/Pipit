@@ -62,7 +62,7 @@ extension MeetingLayout {
             var folder = folder
             try? folder.setResourceValues(excluded)
 
-            let target = Self.unusedFolder(named: name, in: folder)
+            let target = Self.newFolder(for: name, in: folder)
             try manager.createDirectory(at: target, withIntermediateDirectories: false)
             do {
                 try link(to: target)
@@ -91,14 +91,11 @@ extension MeetingLayout {
         }
     }
 
-    private static func unusedFolder(named name: String, in folder: URL) -> URL {
-        var target = folder.appendingPathComponent(name, isDirectory: true)
-        var suffix = 2
-        while FileManager.default.fileExists(atPath: target.path) {
-            target = folder.appendingPathComponent("\(name)-\(suffix)", isDirectory: true)
-            suffix += 1
-        }
-        return target
+    /// Never a name another Mac could have made for the same call: with a synced
+    /// meetings folder, its link would lead to this Mac's files.
+    private static func newFolder(for meeting: String, in folder: URL) -> URL {
+        let suffix = String(format: "%08x", UInt32.random(in: 0...UInt32.max))
+        return folder.appendingPathComponent("\(meeting)-\(suffix)", isDirectory: true)
     }
 
     // MARK: whose they are
@@ -106,7 +103,7 @@ extension MeetingLayout {
     /// The `.pipit` folder that separate files were made for: its number on its
     /// volume, which renaming or filing the meeting keeps and a copy does not
     /// share, and the volume, because two drives can give out the same number.
-    private struct Owner: Codable, Equatable {
+    struct Owner: Codable, Equatable {
         var folder: UInt64
         var volume: String
     }
@@ -122,7 +119,7 @@ extension MeetingLayout {
 
     private static func ownerFile(in target: URL) -> URL { target.appendingPathComponent(".owner") }
 
-    private func owner() throws -> Owner {
+    func owner() throws -> Owner {
         let attributes = try FileManager.default.attributesOfItem(atPath: raw.path)
         guard let number = (attributes[.systemFileNumber] as? NSNumber)?.uint64Value else {
             throw StorageError.fileReadFailed(path: raw.path, underlying: "no file number")
@@ -145,26 +142,27 @@ extension MeetingLayout {
 
     /// Whether the marked folder no longer exists anywhere on its volume,
     /// whatever it is called now. False whenever that cannot be told: the volume
-    /// is not connected, or it is of a kind that cannot be asked by number.
-    private static func isGone(_ owner: Owner) -> Bool {
+    /// is not connected, it is of a kind that cannot be asked by number, or two
+    /// volumes share its identifier, as a drive and a clone of it do.
+    static func isGone(_ owner: Owner, volumes: [URL]? = nil) -> Bool {
         let keys: Set<URLResourceKey> = [.volumeUUIDStringKey, .volumeSupportsPersistentIDsKey]
-        let volumes = FileManager.default.mountedVolumeURLs(includingResourceValuesForKeys: Array(keys)) ?? []
-        for volume in volumes {
-            guard let values = try? volume.resourceValues(forKeys: keys),
-                values.volumeUUIDString == owner.volume, !owner.volume.isEmpty
-            else { continue }
-            guard values.volumeSupportsPersistentIDs == true else { return false }
-            var info = stat()
-            guard stat(volume.path, &info) == 0 else { return false }
-            // The system's own path to a file by number. The volume's root is
-            // asked for first, so that a volume which does not answer this way is
-            // not taken for one where the folder is gone.
-            let byNumber = "/.vol/\(info.st_dev)/"
-            var found = stat()
-            guard stat(byNumber + "\(info.st_ino)", &found) == 0 else { return false }
-            return stat(byNumber + "\(owner.folder)", &found) != 0 && errno == ENOENT
+        let mounted =
+            volumes ?? FileManager.default.mountedVolumeURLs(includingResourceValuesForKeys: Array(keys)) ?? []
+        let matching = mounted.filter {
+            !owner.volume.isEmpty && (try? $0.resourceValues(forKeys: keys))?.volumeUUIDString == owner.volume
         }
-        return false
+        guard matching.count == 1, let volume = matching.first,
+            (try? volume.resourceValues(forKeys: keys))?.volumeSupportsPersistentIDs == true
+        else { return false }
+        var info = stat()
+        guard stat(volume.path, &info) == 0 else { return false }
+        // The system's own path to a file by number. The volume's root is asked
+        // for first, so that a volume which does not answer this way is not
+        // taken for one where the folder is gone.
+        let byNumber = "/.vol/\(info.st_dev)/"
+        var found = stat()
+        guard stat(byNumber + "\(info.st_ino)", &found) == 0 else { return false }
+        return stat(byNumber + "\(owner.folder)", &found) != 0 && errno == ENOENT
     }
 
     /// Makes sure the separate files are this meeting's own, so that nothing
@@ -179,7 +177,7 @@ extension MeetingLayout {
         case .ours: return
         case .leftToUs: try mark(target)
         case .anothers:
-            let own = Self.unusedFolder(named: target.lastPathComponent, in: target.deletingLastPathComponent())
+            let own = Self.newFolder(for: target.lastPathComponent, in: target.deletingLastPathComponent())
             do {
                 try FileManager.default.copyItem(at: target, to: own)
                 try link(to: own)
@@ -192,6 +190,10 @@ extension MeetingLayout {
     }
 
     // MARK: removing
+
+    /// Where separate files are on their way into the meeting. A stop part way
+    /// can leave them here, whole.
+    public var arrivingRawFiles: URL { raw.appendingPathComponent("tracks.arriving", isDirectory: true) }
 
     /// Deletes a hidden meeting's raw files and then the link to them. A copy of
     /// a meeting loses only its link.
@@ -221,7 +223,7 @@ extension MeetingLayout {
         else { return }
         let manager = FileManager.default
         // Into the meeting first, so a stop part way leaves them in it.
-        let arriving = raw.appendingPathComponent("tracks.arriving", isDirectory: true)
+        let arriving = arrivingRawFiles
         try? manager.removeItem(at: arriving)
         try manager.moveItem(at: target, to: arriving)
         try manager.removeItem(at: rawFiles)

@@ -538,12 +538,14 @@ struct RawFileRemovalTests {
         default:
             // A check that stopped part way left the whole recording.
             try FileManager.default.copyItem(at: moved.layout.recordingAudio, to: moved.layout.recordingCheck)
+            try FileManager.default.copyItem(at: moved.layout.trackArchiveDirectory, to: moved.layout.arrivingRawFiles)
             let range = try #require(TrimRange(start: 10, end: 20, duration: 30))
             try MeetingTrimmer().trim(store: moved, to: range, at: Date())
             #expect(try Self.names(in: Self.tracks(root)).count == 1, "no uncut set is left behind")
             let mic = try AudioFileInspector().decode(url: moved.layout.trackArchiveFile(track: .mic))
             #expect(abs(mic.seconds - 10) < 0.2)
             #expect(!Self.exists(moved.layout.recordingCheck))
+            #expect(!Self.exists(moved.layout.arrivingRawFiles))
         }
     }
 
@@ -559,6 +561,21 @@ struct RawFileRemovalTests {
         try FileManager.default.copyItem(at: renamed, to: copy)
         #expect(try Self.removeNow(MeetingStore(layout: MeetingLayout(root: copy))) == .removed)
         #expect(try !Self.names(in: MeetingLayout(root: renamed).segments).isEmpty)
+    }
+
+    @Test("a folder is only taken for gone when the one drive it was on says so")
+    func goneOnlyWhenCertain() throws {
+        let root = try TestPaths.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let layout = MeetingLayout(root: root.appendingPathComponent("Meeting"), appFolder: .hidden)
+        try FileManager.default.createDirectory(at: layout.raw, withIntermediateDirectories: true)
+        let owner = try layout.owner()
+        let volume = try #require(try root.resourceValues(forKeys: [.volumeURLKey]).volume)
+        #expect(!MeetingLayout.isGone(owner, volumes: [volume]), "it is there")
+        try FileManager.default.removeItem(at: layout.root)
+        #expect(MeetingLayout.isGone(owner, volumes: [volume]))
+        #expect(!MeetingLayout.isGone(owner, volumes: []), "its drive is not connected")
+        #expect(!MeetingLayout.isGone(owner, volumes: [volume, volume]), "a clone answers to the same identifier")
     }
 
     @Test("a meeting still to be processed waits for the Mac that has its tracks")

@@ -148,7 +148,7 @@ meeting/
 ├── summary.md
 └── .pipit/
     ├── metadata.json, transcript.json, speakers.map.json, ...
-    └── tracks -> ~/Library/Application Support/Pipit/Tracks/<meeting id>/
+    └── tracks -> ~/Library/Application Support/Pipit/Tracks/<meeting id>-<random>/
 ```
 
 `tracks` holds what the meeting can be rebuilt from and does not need
@@ -188,8 +188,9 @@ folder it was made for, by file number and volume. Anything that would change or
 delete tracks first makes sure they are the meeting's own
 (`MeetingLayout.ownRawFiles`). A copy is given its own. When the folder they were
 made for no longer exists, the meeting was moved to another drive, and it takes
-them over. When that cannot be told, because the drive is not connected, it
-counts as a copy.
+them over. When that cannot be told, because the drive is not connected or
+cannot look a folder up by number (exFAT), it counts as a copy, and the set it
+came with stays under `Tracks`, uncut by a later trim.
 
 A link that leads nowhere, in a meeting synced from another Mac or restored from
 a backup, means only that the tracks are not on this Mac. Nothing is recorded,
