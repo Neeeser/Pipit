@@ -1,0 +1,59 @@
+name: Desktop
+
+on:
+  push:
+    branches: [windows]
+    paths: &desktop-files
+      - Desktop/**
+      - .github/workflows/desktop.yml
+      - extension/**
+      - Assets/Pipit/AppIcons/**
+      - Sources/PipitAudio/Resources/EchoModels/**
+      - VERSION
+      - LICENSE
+  pull_request:
+    branches: [windows, main]
+    paths: *desktop-files
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  desktop:
+    name: Desktop on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, ubuntu-latest]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/setup-node@v7
+        if: runner.os == 'Linux'
+        with:
+          node-version: '22'
+      - name: Install media tools
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+      - name: Test recording, speech, files, CLI and the desktop window
+        shell: bash
+        run: |
+          unset DOTNET_ROOT
+          ./Desktop/test.sh
+      - name: Build and check both portable packages
+        if: runner.os == 'Linux'
+        run: |
+          ./Desktop/build-windows.sh
+          ./Desktop/build-linux.sh linux-x64
+          .build/desktop/linux-x64/Pipit/cli/pipit --version

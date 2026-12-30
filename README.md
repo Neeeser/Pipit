@@ -12,7 +12,10 @@ automatically records and transcribes all your meetings.
 Pipit is built with privacy in mind and runs completely offline, with local
 models, by default.
 
-## Install
+The [Windows and Linux preview](Desktop/README.md) uses the same meetings layout
+with a downloadable speech engine. The instructions below cover the Mac app.
+
+## Install on Mac
 
 Pipit requires macOS 15 or later on a Mac with Apple Silicon.
 

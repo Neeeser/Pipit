@@ -1,0 +1,38 @@
+Pipit for Windows 11 (x64)
+
+Extract the whole ZIP and open Pipit.exe. Keep the files together.
+To transcribe on this computer, download the speech models in Pipit.
+You can start recording while the models download.
+
+Before recording, tell everyone on the call. If you record a browser,
+other tabs playing audio in that browser may be included. To connect
+the extension, open Settings > Browsers in Pipit.
+
+If the microphone is silent, open Windows Settings > Privacy & security
+> Microphone. Turn on microphone access for desktop apps.
+
+Install for this account
+
+Quit Pipit from the system tray. Open PowerShell in the extracted
+folder and run .\Install.ps1. If your computer blocks scripts,
+you can still open Pipit.exe directly.
+
+Setup copies the app to %LOCALAPPDATA%\Programs\Pipit and adds a Start
+menu shortcut if one doesn't already exist. To update, quit Pipit and
+run .\Install.ps1 from a newly extracted ZIP. If Setup still sees
+Pipit running, close browsers using the extension and try again.
+Your settings and meetings carry over.
+
+Command line
+
+Open a terminal in the Pipit folder and run .\cli\pipit.exe --help.
+Setup leaves your existing commands and PATH alone.
+
+Remove Pipit
+
+To remove downloaded models first, open Settings > Transcription.
+Quit Pipit from the system tray.
+To remove the installed app, open PowerShell in the Pipit folder and
+run .\Uninstall.ps1. You can delete an extracted copy by deleting its
+folder. Your meetings, settings, saved voices and any remaining models
+stay on your computer.

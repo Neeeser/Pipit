@@ -175,6 +175,7 @@ internal static class DesignChecks
             if (window.OwnedWindows.Any(w => w.IsVisible) || Named<TextBox>("Add a summary")?.Text != typed ||
                 archive.ReadSummary(archive.List().First()) != typed)
                 throw new Exception("A late suggestion was offered over a newer edit.");
+            await Click("Dismiss");
             await Click("Next turn by Marcus Lee");
             Position(36);
             if (Named<Button>("Speaker options") == null) throw new Exception("Missing transcript after speaker jump.");
