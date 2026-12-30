@@ -13,6 +13,7 @@ a binary was built:
 
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 from pathlib import Path
@@ -41,13 +42,16 @@ def write(path: Path, audio: np.ndarray) -> None:
     sf.write(path, audio.astype(np.float32), RATE, subtype="FLOAT")
 
 
-def shipped(mic: Path, ref: Path, out: Path, offset: float | None = None) -> None:
+def shipped(mic: Path, ref: Path, out: Path, offset: float | None = None) -> str:
     """Pipit's shipped pass, whatever it is on this checkout, through
     `pipit-eval aec`: the envelope alignment, the lead, and the canceller."""
     command = [str(PIPIT_EVAL), "aec", "--mic", str(mic), "--reference", str(ref), "--out", str(out)]
     if offset is not None:
         command += ["--offset", str(offset)]
-    subprocess.run(command, check=True, capture_output=True)
+    report = out.with_suffix(".decision.json")
+    report.unlink(missing_ok=True)
+    subprocess.run([*command, "--json", str(report)], check=True, capture_output=True)
+    return json.loads(report.read_text())["decision"]
 
 
 class DTLN:
