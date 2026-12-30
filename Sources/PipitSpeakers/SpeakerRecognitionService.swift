@@ -28,6 +28,21 @@ public struct SpeakerClusterInput: Sendable, Equatable {
     /// a chance to disagree with a fact.
     public var knownIdentityID: IdentityID?
 
+    public static func remoteClusters(from output: DiarizationOutput) -> [SpeakerClusterInput] {
+        output.clusters.map { cluster in
+            SpeakerClusterInput(
+                clusterID: cluster.id, track: .remote, speechSeconds: cluster.speechSeconds,
+                centroid: VoiceVector.centroid(
+                    output.chunkEmbeddings.filter { $0.clusterID == cluster.id }.map(\.vector)
+                ),
+                quality: cluster.quality,
+                spans: output.intervals.filter { $0.clusterID == cluster.id }.map {
+                    AudioSpan(start: $0.start, end: $0.end)
+                }
+            )
+        }
+    }
+
     public init(
         clusterID: String, track: CaptureTrack, speechSeconds: Double,
         centroid: [Float], quality: Double = 1,
@@ -111,8 +126,13 @@ public struct UnnamedVoiceMatch: Sendable, Equatable {
 public actor SpeakerRecognitionService {
     private let store: SpeakerStore
     private let policy: SpeakerResolutionPolicy
+    private let replayMeetings: Set<String>
 
-    public init(store: SpeakerStore, policy: SpeakerResolutionPolicy = .shipping) {
+    public init(
+        store: SpeakerStore, policy: SpeakerResolutionPolicy = .shipping,
+        replayMeetings: Set<String> = []
+    ) {
+        self.replayMeetings = replayMeetings
         self.store = store
         self.policy = policy
     }
@@ -190,8 +210,13 @@ public actor SpeakerRecognitionService {
         model: EmbeddingModelIdentifier = .fluidAudioOffline
     ) async throws -> [String: String] {
         guard settings.recognizeKnownVoices else { return [:] }
-        var profiles = try await store.searchableProfiles(model: model, excludingSeededIn: meetingID)
-        profiles.removeAll { !$0.identity.isNamed }
+        let profiles: [SpeakerProfile]
+        if replayMeetings.isEmpty {
+            profiles = try await store.searchableProfiles(model: model, excludingSeededIn: meetingID)
+                .filter { $0.identity.isNamed }
+        } else {
+            profiles = try await store.replayProfiles(model: model, excluding: replayMeetings.union([meetingID]))
+        }
         guard !profiles.isEmpty else { return [:] }
         var names: [String: String] = [:]
         var claimed: [IdentityID: [AudioSpan]] = [:]

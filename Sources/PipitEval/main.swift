@@ -13,6 +13,7 @@ import PipitSpeakers
 //   pipit-eval diarize   --audio FILE [--fa 0.07 --fa 0.20] [--speakers N]
 //   pipit-eval diarize   --audio FILE --diarizer nemotron3 [--embed] [--json OUT]
 //   pipit-eval identity  --audio FILE [--audio FILE ...]
+//   pipit-eval voice-bench [--live-only] [--out FILE]
 //   pipit-eval voices
 //   pipit-eval gate      --meeting DIR
 //   pipit-eval echo      --meeting DIR [--json OUT] [--offset SECONDS] [--full-id]
@@ -30,6 +31,7 @@ import PipitSpeakers
 struct Arguments {
     var command: String
     var audio: [URL] = []
+    var liveVoicesOnly = false
     var acousticScalings: [Double] = []
     var speakerCount: Int?
     var engine = "whisper"
@@ -86,7 +88,16 @@ struct Arguments {
     }
 
     /// Flags of the other commands that take no value.
-    static let switches: Set<String> = ["--full-id", "--recognize", "--show-text", "--cleaned-mic", "--embed"]
+    static let switches: Set<String> = [
+        "--full-id", "--recognize", "--show-text", "--cleaned-mic", "--embed", "--live-only",
+    ]
+
+    /// The voice benchmark needs disjoint recordings and a fixed enrolment
+    /// roster. Reject input overrides rather than silently ignoring them.
+    private static func validVoiceFlag(_ flag: String, command: String) -> Bool {
+        guard command == "voice-bench" else { return flag != "--live-only" }
+        return ["--out", "--support", "--audio-dir", "--live-only"].contains(flag)
+    }
 
     /// The commands that act on `--attribution`.
     static let attributionCommands: Set<String> = ["bench", "reprocess"]
@@ -177,6 +188,7 @@ struct Arguments {
         while index < raw.count {
             let flag = raw[index]
             index += 1
+            guard Self.validVoiceFlag(flag, command: command) else { return nil }
             // Flags that take no value, read before the value is demanded: a
             // trailing --keep-scratch would otherwise fall off the end and be
             // dropped without a word.
@@ -248,6 +260,7 @@ struct Arguments {
         recognize = switchedOn.contains("--recognize")
         showText = switchedOn.contains("--show-text")
         cleanedMic = switchedOn.contains("--cleaned-mic")
+        liveVoicesOnly = switchedOn.contains("--live-only")
         embedVectors = switchedOn.contains("--embed")
         Self.refuseMisplacedEmbed(embedVectors, command: command, diarizer: benchOptions.diarizer)
         // `bench` takes engines repeatably; the single-engine commands read the
@@ -296,6 +309,7 @@ func usage() -> Never {
           pipit-eval diarize  --audio FILE [--fa 0.07 --fa 0.20] [--speakers N]
           pipit-eval diarize  --audio FILE --diarizer nemotron3 [--embed] [--json OUT]
           pipit-eval identity --audio FILE [--audio FILE ...]
+          pipit-eval voice-bench [--live-only] [--out FILE] [--audio-dir DIR] [--support DIR]
           pipit-eval voices
           pipit-eval gate     --meeting MEETING_FOLDER
           pipit-eval echo     --meeting MEETING_FOLDER [--json OUT] [--offset SECONDS]
@@ -552,6 +566,14 @@ case "identity":
         "  thresholds: name at >= \(SpeakerResolutionPolicy.shipping.namedHighScore) with margin"
             + " >= \(SpeakerResolutionPolicy.shipping.namedHighMargin) and"
             + " >= \(Int(SpeakerResolutionPolicy.shipping.namedHighSpeechSeconds))s of speech")
+
+case "voice-bench":
+    do {
+        try await VoiceBenchCommand.run(arguments.bench, manager: manager, liveOnly: arguments.liveVoicesOnly)
+    } catch {
+        note("voice-bench: \(error)")
+        exit(1)
+    }
 
 case "voices":
     let store = try SpeakerStore(

@@ -13,9 +13,8 @@ import PipitSpeakers
 /// fast as the machine allows. The report says whether the session kept up:
 /// how far its processed audio fell behind the audio fed, and how many
 /// buffers it dropped. The speaker store is opened only with `--recognize`,
-/// read-only in effect: live naming looks voices up and writes nothing. It
-/// skips profiles first learned from this meeting, so a replay is not named
-/// from its own voices.
+/// which scores named voices using only samples traceable to other meetings.
+/// Replaying a meeting leaves the stored profiles intact.
 enum LiveSessionCommand {
     struct Options {
         var meeting: URL
@@ -60,18 +59,23 @@ enum LiveSessionCommand {
         var meetingID = "replay"
         if options.recognize {
             do {
+                struct Recording: Decodable {
+                    let id: String
+                    let absorbedMeetingIDs: [String]?
+                }
+                let metadata = options.meeting.appendingPathComponent("raw/metadata.json")
+                let recording = try JSONDecoder().decode(Recording.self, from: Data(contentsOf: metadata))
+                guard !recording.id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                    note("live-session: --recognize needs a meeting ID to exclude the recording under test")
+                    return 1
+                }
+                meetingID = recording.id
                 let store = try SpeakerStore(
                     url: SpeakerStore.defaultURL(applicationSupport: options.applicationSupport))
-                speakers = SpeakerRecognitionService(store: store)
-                let metadata = options.meeting.appendingPathComponent("raw/metadata.json")
-                if let data = try? Data(contentsOf: metadata),
-                    let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                    let id = object["id"] as? String
-                {
-                    meetingID = id
-                }
+                speakers = SpeakerRecognitionService(
+                    store: store, replayMeetings: Set([meetingID] + (recording.absorbedMeetingIDs ?? [])))
             } catch {
-                note("live-session: speaker store unavailable: \(error)")
+                note("live-session: cannot prepare voice recognition: \(error)")
                 return 1
             }
         }
