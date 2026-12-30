@@ -26,6 +26,42 @@ struct SpeakerAlignmentTests {
         #expect(statistics.straddled == 1, "a boundary word is counted, not special-cased")
     }
 
+    @Test("a speaker keeps the word when their turn is split into two intervals")
+    func splitTurn() {
+        let (clusters, statistics) = SpeakerAlignment.assign(
+            spans: [TimedSpan(start: 0, end: 1)],
+            to: [interval(0.6, 1, "A"), interval(0.2, 0.8, "B"), interval(0, 0.4, "A")])
+        #expect(clusters == ["A"])
+        #expect(statistics.straddled == 1)
+    }
+
+    @Test("duplicate intervals count once for both overlap and speaker changes")
+    func duplicateIntervals() {
+        let (clusters, statistics) = SpeakerAlignment.assign(
+            spans: [TimedSpan(start: 0, end: 1), TimedSpan(start: 0, end: 0.1)],
+            to: [interval(0, 0.4, "A"), interval(0, 0.4, "A"), interval(0.2, 0.8, "B")])
+        #expect(clusters == ["B", "A"])
+        #expect(statistics.straddled == 1)
+    }
+
+    @Test("a turn that only touches a word cannot claim it when the fallback is off")
+    func touchingTurn() {
+        let spans = [TimedSpan(start: 1, end: 2)]
+        let turns = [interval(0, 1, "A"), interval(2, 3, "B")]
+        let strict = SpeakerAlignment.assign(spans: spans, to: turns, nearestWithinSeconds: 0)
+        #expect(strict.clusters == [nil])
+        #expect(strict.statistics.unassigned == 1)
+        #expect(SpeakerAlignment.assign(spans: spans, to: turns).clusters == ["A"])
+    }
+
+    @Test("equal coverage goes to the first turn regardless of dictionary order")
+    func tiedCoverage() {
+        let (clusters, _) = SpeakerAlignment.assign(
+            spans: [TimedSpan(start: 0, end: 1)],
+            to: [interval(0.25, 0.75, "A"), interval(0, 0.25, "B"), interval(0.75, 1, "B")])
+        #expect(clusters == ["B"])
+    }
+
     @Test("a word in a gap adopts the nearest cluster within half a second")
     func aWordInAGapAdoptsTheNearestClusterWithinHalfASecond() async throws {
         let intervals = [interval(0, 5, "S1"), interval(8, 12, "S2")]

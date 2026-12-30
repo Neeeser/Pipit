@@ -248,13 +248,8 @@ public struct TranscriptAssembler: Sendable {
 
     /// Splits each transcript segment at speaker changes and labels the pieces.
     ///
-    /// Every word goes to the diarization interval it overlaps most, then to the
-    /// nearest interval within half a second, then nowhere. Measured over a
-    /// 15-minute call: 96.3% landed by overlap, 1.2% by the fallback and 2.5%
-    /// went unattributed, those last being backchannels spoken over someone
-    /// else, which the diarizer drops and the transcriber keeps. An unattributed
-    /// run stays with the words around it rather than being invented into a
-    /// speaker or dropped.
+    /// The cluster covering the most of a word wins. An unattributed run
+    /// stays with the words around it.
     private func attribute(
         _ chunks: [RawTranscriptChunk], using run: DiarizationRun?,
         sensors: SensorAttribution.WordSources = .none
@@ -297,7 +292,7 @@ public struct TranscriptAssembler: Sendable {
     ) -> [String?] {
         var assigned: [String?] = Array(repeating: nil, count: spans.count)
 
-        /// Gives each span still unlabelled to the interval it overlaps most.
+        /// Gives each unlabelled span to the cluster covering the most time.
         func fill(from intervals: [DiarizationInterval], nearestWithinSeconds: Double) {
             guard !intervals.isEmpty else { return }
             let open = spans.indices.filter { assigned[$0] == nil }
