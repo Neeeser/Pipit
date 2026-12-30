@@ -32,6 +32,7 @@ public struct LocalDiarizationBackend: DiarizationBackend {
     public enum Reason: String, Sendable {
         case speakerCountRequested
         case modelNotInstalled
+        case modelBusy
         case modelFailed
         /// Nemotron ran and its answer was kept.
         case preferred
@@ -94,6 +95,9 @@ public struct LocalDiarizationBackend: DiarizationBackend {
             }
         } catch is CancellationError {
             throw CancellationError()
+        } catch is Nemotron3RunQueue.Busy {
+            try Task.checkCancellation()
+            reason = .modelBusy
         } catch LocalModelError.notInstalled {
             reason = .modelNotInstalled
         } catch {

@@ -118,12 +118,9 @@ extension LocalModelManager {
         else {
             return try await fallback.diarize(audio: audio) { _ in }
         }
-        // Do not queue a live update behind a meeting still being processed.
-        if !waitForModel, await Self.nemotron3Runs.isBusy {
-            return try await fallback.diarize(audio: audio) { _ in }
-        }
-        let backend = LocalDiarizationBackend(
-            primary: Nemotron3DiarizationBackend(models: self), fallback: fallback)
+        var primary = Nemotron3DiarizationBackend(models: self)
+        primary.onlyIfIdle = !waitForModel
+        let backend = LocalDiarizationBackend(primary: primary, fallback: fallback)
         var output = try await backend.diarize(audio: audio) { _ in }
         guard matchVoices, output.configuration["diarizer"] == "nemotron3" else { return output }
         try Task.checkCancellation()

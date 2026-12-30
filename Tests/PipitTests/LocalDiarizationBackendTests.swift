@@ -99,6 +99,14 @@ struct LocalDiarizationBackendTests {
         #expect(result.configuration["diarizerReason"] == "modelNotInstalled")
     }
 
+    @Test("a busy model sends live speakers to the clusterer without reporting a model failure")
+    func liveFallbackWhileBusy() async throws {
+        let result = try await Self.backend(primary: .failure(Nemotron3RunQueue.Busy()))
+            .diarize(audio: Self.audio, progress: { _ in })
+        #expect(result.configuration["diarizer"] == "vbx")
+        #expect(result.configuration["diarizerReason"] == "modelBusy")
+    }
+
     @Test("a Nemotron failure uses the clusterer and says so")
     func aNemotronFailureUsesTheClustererAndSaysSo() async throws {
         let result = try await Self.backend(primary: .failure(Unrelated()))
@@ -308,6 +316,28 @@ struct LocalDiarizationBackendTests {
     }
 
     // MARK: the run queue
+
+    @Test("a live pass falls back if another meeting takes the model before the pass starts")
+    func livePassSkipsOccupiedQueue() async throws {
+        let queue = Nemotron3RunQueue()
+        let (starts, signal) = AsyncStream<Void>.makeStream()
+        let meeting = Task {
+            try await queue.run {
+                signal.yield()
+                // Bound the wait so a live pass that queues by mistake fails the test.
+                try await Task.sleep(for: .seconds(2))
+            }
+        }
+        defer { meeting.cancel() }
+        for await _ in starts { break }
+        await #expect(throws: Nemotron3RunQueue.Busy.self) {
+            try await queue.run(onlyIfIdle: true) { 1 }
+        }
+        meeting.cancel()
+        _ = await meeting.result
+        let next = try await queue.run(onlyIfIdle: true) { 2 }
+        #expect(next == 2)
+    }
 
     @Test("two Nemotron runs never overlap", .timeLimit(.minutes(1)))
     func twoNemotronRunsNeverOverlap() async throws {
