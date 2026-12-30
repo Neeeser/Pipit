@@ -233,11 +233,12 @@ extension LocalModelManager {
         startNemotronPreparation()
     }
 
-    /// Start warming the installed model on the first live pass. Use the
-    /// clusterer until preparation succeeds, even after a previous launch
-    /// compiled this checkpoint.
+    /// Core ML can serialize compilations on the Neural Engine. Loading
+    /// Nemotron before the clusterer can delay the first labels by minutes.
     public func prepareLiveSpeakers() {
-        guard !nemotronReadyForLive, receipts[.nemotronDiarizer] != nil else { return }
+        guard loadedUnits.contains(.diarizer), !nemotronReadyForLive, receipts[.nemotronDiarizer] != nil else {
+            return
+        }
         startNemotronPreparation()
     }
 

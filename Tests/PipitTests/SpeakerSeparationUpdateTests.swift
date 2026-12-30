@@ -140,6 +140,22 @@ struct SpeakerSeparationUpdateTests {
         #expect(source.events.withLock { $0 } == ["download", "prepare"])
     }
 
+    @Test("a fresh launch leaves the Neural Engine free for the first live speaker pass")
+    func firstLivePassLoadsClustererBeforePreparation() async throws {
+        let source = FakeSource()
+        let installer = try Self.manager(source: source)
+        _ = try await installer.install(units: [.nemotronDiarizer])
+        await installer.waitForNemotronPreparation()
+
+        let cold = LocalModelManager(
+            applicationSupport: installer.locations.root.deletingLastPathComponent(), nemotron: source)
+        #expect(await cold.receipts[.nemotronDiarizer] != nil)
+        await cold.prepareLiveSpeakers()
+        await cold.waitForNemotronPreparation()
+        #expect(source.events.withLock { $0 } == ["download", "prepare"])
+        #expect(await !cold.nemotronReadyForLive)
+    }
+
     @Test("live preparation only warms an installed model once and forgets it on removal")
     func livePreparation() async throws {
         let source = FakeSource()
