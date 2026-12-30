@@ -293,6 +293,99 @@ struct CohereTranscribe2Tests {
 
     // MARK: - Windows and the loop guard
 
+    private static let rate = 16_000
+
+    private static func replySamples(at times: [Int], duration: Double = 0.26) -> [Float] {
+        var samples = [Float](repeating: 0.0001, count: 40 * rate)
+        for second in times {
+            for i in 0..<Int(duration * Double(rate)) {
+                samples[second * rate + i] = 0.012 * sin(Float(i) * 0.08)
+            }
+        }
+        return samples
+    }
+
+    @Test("one brief reply in an empty window gets a second pass at its original time")
+    func isolatedReply() throws {
+        let span = (5 * Self.rate)..<(40 * Self.rate)
+        var calls: [Range<Int>] = []
+        let result = try CohereTranscribe2Engine.transcribeGuarded(
+            Self.replySamples(at: [18]), span: span, rate: Self.rate
+        ) { range in
+            calls.append(range)
+            if range == span { return ("", []) }
+            return ("Sure.", [.init(text: "Sure.", start: 18.01, end: 18.25)])
+        }
+        #expect(calls.count == 2)
+        let retry = try #require(calls.last)
+        let halfSecond = Self.rate / 2
+        #expect(retry.lowerBound <= 18 * Self.rate - halfSecond)
+        #expect(retry.upperBound >= Int(18.26 * Double(Self.rate)) + halfSecond)
+        #expect(retry.count < 2 * Self.rate)
+        #expect(result.map(\.text) == ["Sure."])
+        #expect(result.flatMap(\.words).map(\.start) == [18.01])
+    }
+
+    @Test("incidental sounds do not hide a sustained reply", arguments: [1, 2, 3])
+    func noisyReply(knockFrames: Int) throws {
+        var samples = Self.replySamples(at: [18])
+        for second in [6, 27] {
+            for i in 0..<(Self.rate / 25) { samples[second * Self.rate + i] = 0.002 }
+        }
+        for index in 0..<(knockFrames * Self.rate / 50) {
+            samples[9 * Self.rate + index] = 0.08 * sin(Float(index) * 0.06)
+        }
+        var attempts = 0
+        let result = try CohereTranscribe2Engine.transcribeGuarded(
+            samples, span: samples.indices, rate: Self.rate
+        ) { _ in
+            attempts += 1
+            if attempts == 1 { return ("", []) }
+            return ("Sure.", [.init(text: "Sure.", start: 18.01, end: 18.25)])
+        }
+        #expect(attempts == 2)
+        #expect(result.map(\.text) == ["Sure."])
+    }
+
+    @Test("a retry cannot introduce a sentence or a word timed outside the sound")
+    func unreliableReply() throws {
+        let samples = Self.replySamples(at: [8])
+        let word = CtcForcedAlignment.AlignedWord(text: "No.", start: 8.03, end: 8.21)
+        let early = CtcForcedAlignment.AlignedWord(text: "No.", start: 7.62, end: 7.72)
+        for retry in [[word, word], [early], []] {
+            var attempts = 0
+            let result = try CohereTranscribe2Engine.transcribeGuarded(
+                samples, span: samples.indices, rate: Self.rate
+            ) { _ in
+                attempts += 1
+                return attempts == 1 ? ("", []) : ("No.", retry)
+            }
+            #expect(attempts == 2)
+            #expect(result.allSatisfy { $0.text.isEmpty })
+        }
+    }
+
+    @Test("silence, clicks, multiple bursts and nonempty results skip the retry")
+    func skipReplyRetry() throws {
+        let quiet = Self.replySamples(at: [])
+        let reply = Self.replySamples(at: [18])
+        for (samples, text) in [
+            (quiet, ""), (Self.replySamples(at: [18], duration: 0.04), ""),
+            (Self.replySamples(at: [6, 31]), ""), (Self.replySamples(at: [8], duration: 1.9), ""),
+            (reply, "Right."), (Array(reply[(17 * Self.rate)..<(19 * Self.rate)]), ""),
+        ] {
+            var attempts = 0
+            let result = try CohereTranscribe2Engine.transcribeGuarded(
+                samples, span: samples.indices, rate: Self.rate
+            ) { _ in
+                attempts += 1
+                return (text, [])
+            }
+            #expect(attempts == 1)
+            #expect(result.map(\.text) == [text])
+        }
+    }
+
     @Test("one 8-word run three times is a loop, twice is not")
     func loopGuard() {
         let run = "send the notes to the team before friday"
