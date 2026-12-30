@@ -59,6 +59,16 @@ internal sealed partial class ArchiveTests(string root)
         return archive.SetState(meeting, "complete");
     }
 
+    private void CancelSearch()
+    {
+        var archive = Archive(nameof(CancelSearch));
+        archive.Create("New recording");
+        var cancelled = new CancellationToken(true);
+        Expect<OperationCanceledException>(() => archive.List("old query", cancellationToken: cancelled));
+        Expect<OperationCanceledException>(() => archive.People(cancellationToken: cancelled));
+        Check(archive.List("New recording").Count == 1, "A cancelled search blocked the next query.");
+    }
+
     public async Task RunAsync()
     {
         var failures = 0;
@@ -68,7 +78,7 @@ internal sealed partial class ArchiveTests(string root)
             InterruptedMerge, InvalidTrimJournal, DamagedRecording, ConcurrentEdits, OwnFolderRenamed, InterruptedTrim,
             HeldPart, LocalParticipant, CorrectBeforeSplit, DamagedVersion, MissingTranscript, DefaultStorage,
             LegacyTrash, ReadOnlyRecovery, MacStorageBoundaries, HiddenMacFiles, MixedPeople, MixedParts,
-            SeparateWithoutTranscript, InterruptedAfterLink, DuplicatePart, ActiveRecovery, MixedRecovery
+            SeparateWithoutTranscript, InterruptedAfterLink, DuplicatePart, ActiveRecovery, MixedRecovery, CancelSearch
         };
         foreach (var check in checks)
         {

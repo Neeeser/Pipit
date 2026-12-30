@@ -66,7 +66,7 @@ public sealed partial class MeetingArchive(string root)
     }
 
     public partial IReadOnlyList<Meeting> List(string? search = null, bool includeArchived = false,
-        bool includeParts = false);
+        bool includeParts = false, CancellationToken cancellationToken = default);
     public partial Meeting Get(string id);
     public partial IReadOnlyList<Meeting> Interrupted();
     public partial Meeting SetState(Meeting meeting, string state, double? durationSeconds = null, string? error = null);
@@ -86,7 +86,7 @@ public sealed partial class MeetingArchive(string root)
     public partial void SaveNotes(Meeting meeting, string text);
     public partial string ReadSummary(Meeting meeting);
     public partial void SaveSummary(Meeting meeting, string text);
-    public partial IReadOnlyList<Person> People(bool includeArchived = false);
+    public partial IReadOnlyList<Person> People(bool includeArchived = false, CancellationToken cancellationToken = default);
     public partial void RenamePerson(string oldName, string newName);
 
     public partial bool CanTrim(Meeting meeting);

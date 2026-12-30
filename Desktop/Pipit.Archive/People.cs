@@ -4,15 +4,16 @@ namespace Pipit.Archive;
 
 public sealed partial class MeetingArchive
 {
-    public partial IReadOnlyList<Person> People(bool includeArchived)
+    public partial IReadOnlyList<Person> People(bool includeArchived, CancellationToken cancellationToken)
     {
         lock (Gate)
         {
-            var meetings = List(includeArchived: includeArchived, includeParts: true);
+            var meetings = List(includeArchived: includeArchived, includeParts: true, cancellationToken: cancellationToken);
             var owners = meetings.ToLookup(m => m.Id);
             var people = new Dictionary<string, Dictionary<string, DateTimeOffset>>(Names);
             foreach (var meeting in meetings)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 var owner = meeting.MergedInto ?? meeting.Id;
                 if (!owners.Contains(owner)) continue;
                 IEnumerable<string> names = meeting.Participants;

@@ -77,7 +77,7 @@ public sealed partial class MeetingArchive
         Add("session_start", 0, new
         {
             meetingID = meeting.Id, meeting.Source, segmentSeconds = total,
-            appVersion = typeof(MeetingArchive).Assembly.GetName().Version?.ToString() ?? "desktop",
+            appVersion = DesktopBuild.Version,
             processID = Environment.ProcessId
         });
         foreach (var audio in tracks)

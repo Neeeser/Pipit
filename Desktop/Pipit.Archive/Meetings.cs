@@ -154,10 +154,12 @@ public sealed partial class MeetingArchive
     }
 
     // A single damaged meeting should not make the rest of the archive disappear.
-    private IEnumerable<Meeting> Scan()
+    private IEnumerable<Meeting> Scan(CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         foreach (var path in MeetingDirectories())
         {
+            cancellationToken.ThrowIfCancellationRequested();
             Meeting meeting;
             try { meeting = Load(path); }
             catch (Exception error) when (Unreadable(error)) { continue; }
@@ -165,9 +167,13 @@ public sealed partial class MeetingArchive
         }
     }
 
-    private bool Matches(Meeting meeting, string query)
+    private bool Matches(Meeting meeting, string query, CancellationToken cancellationToken)
     {
-        bool Match(string text) => text.Contains(query, StringComparison.OrdinalIgnoreCase);
+        bool Match(string text)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return text.Contains(query, StringComparison.OrdinalIgnoreCase);
+        }
         if (Match(meeting.Title) || Match(meeting.Source) || Match(meeting.Folder ?? "") ||
             meeting.Participants.Any(Match)) return true;
         foreach (var path in new[] { meeting.NotesPath, meeting.SummaryPath, meeting.TranscriptPath })
@@ -178,21 +184,23 @@ public sealed partial class MeetingArchive
         return false;
     }
 
-    public partial IReadOnlyList<Meeting> List(string? search, bool includeArchived, bool includeParts)
+    public partial IReadOnlyList<Meeting> List(string? search, bool includeArchived, bool includeParts, CancellationToken cancellationToken)
     {
         lock (Gate)
         {
-            var meetings = Scan().ToArray();
+            var meetings = Scan(cancellationToken).ToArray();
             var query = search?.Trim();
             var byId = meetings.ToLookup(m => m.Id);
             var list = new List<Meeting>();
             foreach (var m in meetings)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 if (!includeArchived && m.IsArchived) continue;
                 if (!includeParts && m.MergedInto != null && byId[m.MergedInto].Any(owner => owner.Parts!.Contains(m.Id)))
                     continue;
                 var linked = m.Parts!.SelectMany(id => byId[id]).Where(part => part.MergedInto == m.Id).ToArray();
-                if (!string.IsNullOrEmpty(query) && !Matches(m, query) && !linked.Any(part => Matches(part, query)))
+                if (!string.IsNullOrEmpty(query) && !Matches(m, query, cancellationToken) &&
+                    !linked.Any(part => Matches(part, query, cancellationToken)))
                     continue;
                 list.Add(includeParts || linked.Length == 0 ? m : m with
                 {

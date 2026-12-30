@@ -1,4 +1,3 @@
-using System.Reflection;
 using System.Text.Json;
 using Pipit.Archive;
 
@@ -27,7 +26,7 @@ internal static class Commands
             string output = request.Command switch
             {
                 Command.Help => Usage + "\n",
-                Command.Version => $"pipit {Version()}\n",
+                Command.Version => $"pipit {DesktopBuild.Version}\n",
                 _ => new MeetingReport(MeetingArchive.OpenMeetingsDirectory(FindRoot(request, profile, defaultRoot))).Render(request)
             };
             return new(0, output, "");
@@ -46,9 +45,6 @@ internal static class Commands
             return new(1, "", Plain(error.Message) + "\n");
         }
     }
-
-    private static string Version() => typeof(Commands).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()
-        ?.InformationalVersion.Split('+')[0] ?? "development build";
 
     // Keep the CLI independent of the desktop's speech models and credential storage.
     private sealed record Settings(string? StorageRoot);
