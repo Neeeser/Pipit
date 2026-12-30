@@ -95,23 +95,22 @@ final class PlacedReferenceReader {
     private let location: TrackAudioLocation
     private let format: AudioFormatDescriptor
     private let placements: [EchoCancellationPass.Placement]
-    private let leadSeconds: Double
+    private let forCancellation: Bool
     /// The microphone frame each placement begins at.
     private let starts: [Int]
     private var position = 0
     private var current = 0
     private var reader: RunReferenceReader?
 
-    /// - Parameter leadSeconds: seconds the call audio is handed over early, on
-    ///   top of wherever each placement put it.
+    /// Apply the lead only to the filter input. Measure levels on the original clock.
     init(
         location: TrackAudioLocation, format: AudioFormatDescriptor,
-        placements: [EchoCancellationPass.Placement], leadSeconds: Double
+        placements: [EchoCancellationPass.Placement], forCancellation: Bool
     ) throws {
         self.location = location
         self.format = format
         self.placements = placements.isEmpty ? [.init(startSeconds: 0, offsetSeconds: 0)] : placements
-        self.leadSeconds = leadSeconds
+        self.forCancellation = forCancellation
         var starts = self.placements.map { Int(($0.startSeconds * format.sampleRate).rounded()) }
         // The first placement governs from the microphone's first frame.
         starts[0] = 0
@@ -152,7 +151,8 @@ final class PlacedReferenceReader {
             let opened = RunReferenceReader(
                 location: location, format: format,
                 micStartSeconds: index == 0 ? 0 : placement.startSeconds,
-                offsetSeconds: offset, leadSeconds: leadSeconds, remoteSpan: placement.remoteSpan
+                offsetSeconds: offset, leadSeconds: forCancellation ? placement.leadSeconds : 0,
+                remoteSpan: placement.remoteSpan
             )
         else {
             throw ProcessingError.audioUnreadable(path: location.directory.lastPathComponent)

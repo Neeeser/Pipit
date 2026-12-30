@@ -33,14 +33,17 @@ extension EchoCancellationPass {
         /// before it was recorded in an earlier run and the audio after it in a
         /// later one, and neither was playing here.
         let remoteSpan: ClosedRange<Double>
+        let leadSeconds: Double
 
         init(
             startSeconds: Double, offsetSeconds: Double?,
-            remoteSpan: ClosedRange<Double> = 0...Double.infinity
+            remoteSpan: ClosedRange<Double> = 0...Double.infinity,
+            leadSeconds: Double = EchoCancellationPass.standardLeadSeconds
         ) {
             self.startSeconds = startSeconds
             self.offsetSeconds = offsetSeconds
             self.remoteSpan = remoteSpan
+            self.leadSeconds = leadSeconds
         }
     }
 
@@ -100,7 +103,10 @@ extension EchoCancellationPass {
         }
 
         var placement: Placement {
-            Placement(startSeconds: startSeconds, offsetSeconds: offsetSeconds, remoteSpan: remoteSpan)
+            Placement(
+                startSeconds: startSeconds, offsetSeconds: offsetSeconds, remoteSpan: remoteSpan,
+                leadSeconds: measured.leadSeconds(at: offsetSeconds)
+            )
         }
     }
 

@@ -75,7 +75,12 @@ extension EchoCancellationPass {
         }
 
         let result = try run(
-            microphone: microphone, reference: reference, referenceOffset: offset,
+            microphone: microphone, reference: reference,
+            placements: [
+                Placement(
+                    startSeconds: 0, offsetSeconds: offset,
+                    leadSeconds: referenceOffset == nil ? alignment.leadSeconds(at: offset) : standardLeadSeconds)
+            ],
             canceller: canceller
         ) { samples in
             guard

@@ -23,6 +23,7 @@ public final class LiveEchoRemover {
 
     private let canceller: any EchoCancelling
     private let block: Int
+    private let leadFrames: Int
     /// Microphone samples not cleaned yet, starting at `micStart`.
     private var mic: [Float] = []
     private var micStart = 0
@@ -31,18 +32,25 @@ public final class LiveEchoRemover {
     private var reference: [Float] = []
     private var referenceStart = 0
 
-    public init(canceller: any EchoCancelling) {
+    public init(canceller: any EchoCancelling, leadFrames: Int = 0) {
+        self.leadFrames = leadFrames
         self.canceller = canceller
         block = canceller.blockFrames
     }
 
     /// The shipped canceller at the live sample rate.
     public convenience init() throws {
-        self.init(canceller: try EchoModels.shippedCanceller(sampleRate: Int(LiveTrackResampler.sampleRate)))
+        self.init(
+            canceller: try EchoModels.shippedCanceller(sampleRate: Int(LiveTrackResampler.sampleRate)),
+            leadFrames: Int(EchoModels.referenceLeadSeconds * LiveTrackResampler.sampleRate)
+        )
     }
 
     /// Adds remote samples starting at timeline index `start`.
     public func addReference(_ samples: [Float], start: Int) {
+        // Wait for the next bit of call audio within the existing timeout.
+        // Microphone timestamps stay on the capture clock.
+        let start = start - leadFrames
         if reference.isEmpty || start - (referenceStart + reference.count) > Self.restartGap {
             reference = []
             referenceStart = start
