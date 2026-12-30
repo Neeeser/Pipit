@@ -1,5 +1,6 @@
 import Foundation
 import PipitCore
+import PipitServices
 import Testing
 
 @testable import PipitEval
@@ -83,5 +84,51 @@ struct EvalReprocessEngineTests {
                     "\(command) must not run another engine for \"\(engine)\"")
             }
         }
+    }
+}
+
+@Suite("Reprocessing copies of a meeting")
+struct EvalReprocessTests {
+    @Test("Discarding one replay leaves the other replay's audio intact")
+    func separateAudioForTheSameMeeting() throws {
+        let files = FileManager.default
+        let support = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? files.removeItem(at: support) }
+        let first = ReprocessCommand.makeScratch(applicationSupport: support)
+        let second = ReprocessCommand.makeScratch(applicationSupport: support)
+        let id = UUID().uuidString
+        let directory = second.directory(for: id)
+        let app = ProcessingScratch(root: ProcessingScratch.defaultRoot())
+        #expect(first.directory(for: id) != app.directory(for: id))
+        try #require(first.directory(for: id) != directory)
+
+        for replay in [first, second] {
+            let folder = replay.directory(for: id)
+            try files.createDirectory(at: folder, withIntermediateDirectories: true)
+            try Data([1]).write(to: folder.appendingPathComponent("remote.wav"))
+        }
+        first.discard(meetingID: id)
+        #expect(!files.fileExists(atPath: first.directory(for: id).path))
+        #expect(files.fileExists(atPath: directory.appendingPathComponent("remote.wav").path))
+    }
+
+    @Test("The replay reports the finished meeting after its folder moves")
+    func movedMeeting() throws {
+        let root = try TestPaths.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let repository = MeetingRepository(root: root)
+        let now = Date()
+        let meeting = try repository.createMeeting(
+            source: .googleMeet, provider: .googleMeet, startedAt: now,
+            titles: TitleCandidates(provider: "Weekly sync", timestampFallback: "fallback"), now: now)
+        _ = try meeting.store.updateMetadata {
+            $0.processing = ProcessingStatus(state: .complete, updatedAt: now)
+        }
+        try MeetingFolderStore(archive: MeetingArchiveLayout(root: root)).create(name: "Team")
+        _ = try repository.move(meetingID: meeting.metadata.id, toFolder: "Team")
+
+        let result = try #require(
+            ReprocessCommand.resultStore(id: meeting.metadata.id, repository: repository))
+        #expect(try result.readMetadata().processing.state == .complete)
     }
 }

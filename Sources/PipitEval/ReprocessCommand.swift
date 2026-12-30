@@ -43,6 +43,18 @@ enum ReprocessCommand {
             + "\(archive.path); reprocess a copy kept in another folder"
     }
 
+    static func makeScratch(applicationSupport: URL) -> ProcessingScratch {
+        // Copies keep the meeting ID. Sharing the app's cache lets one
+        // replay reuse or delete another run's decoded audio.
+        let root = applicationSupport.appendingPathComponent("reprocess", isDirectory: true)
+        return ProcessingScratch(root: root.appendingPathComponent(UUID().uuidString, isDirectory: true))
+    }
+
+    static func resultStore(id: String, repository: MeetingRepository) -> MeetingStore? {
+        // Finishing a meeting can rename its folder. Only the ID stays fixed.
+        repository.findMeeting(id: id, includingMerged: true)?.store
+    }
+
     static func run(
         meeting: URL, applicationSupport: URL, backups: URL, recognize: Bool,
         attribution: SensorAttributionMode = .current, engine: LocalTranscriptionModel? = nil
@@ -151,8 +163,11 @@ enum ReprocessCommand {
             prepareAligner: { _ = try await manager.install(units: [.ctcAligner]) },
             prepareDiarizer: { _ = try await manager.install(units: [.diarizer]) }
         )
+        let scratch = makeScratch(applicationSupport: applicationSupport)
+        defer { try? FileManager.default.removeItem(at: scratch.root) }
         let pipeline = ProcessingPipeline(
             repository: repository, backend: cloud, backends: backends,
+            scratch: scratch,
             settingsProvider: { settings },
             sensorMode: attribution
         )
@@ -160,7 +175,11 @@ enum ReprocessCommand {
         let started = Date()
         await pipeline.process(meetingID: original.id)
         let elapsed = Date().timeIntervalSince(started)
-        let after = summary(store: store, backup: nil)
+        guard let result = resultStore(id: original.id, repository: repository) else {
+            note("Cannot find the meeting after processing.")
+            return 1
+        }
+        let after = summary(store: result, backup: nil)
 
         print("meeting         \(original.id)")
         print("source          \(original.source.rawValue)")
