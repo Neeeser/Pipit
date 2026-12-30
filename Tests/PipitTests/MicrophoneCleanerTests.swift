@@ -2,8 +2,9 @@ import AVFoundation
 import Foundation
 import PipitAudio
 import PipitCore
-import PipitServices
 import Testing
+
+@testable import PipitServices
 
 /// The cleaned microphone track: what comes out of it, what it is called, and
 /// the meetings it must refuse to touch.
@@ -747,4 +748,79 @@ struct MicrophoneCleanerTests {
         )
     }
 
+}
+
+extension MicrophoneCleanerTests {
+    @Test("only a near or early echo needs extra reference audio")
+    func leadByRun() {
+        func lead(_ shift: Double, measuredSeconds: Double = 30, moved: Bool = false) -> Double {
+            let alignment = EchoCancellationPass.Alignment(
+                offsetSeconds: 2 + shift, correlation: 0.75, correlationAtTimeline: 0.5,
+                isUsable: moved, measuredSeconds: measuredSeconds,
+                nearbyLag: measuredSeconds > 0 ? Int((shift / 0.01).rounded()) : nil)
+            return alignment.leadSeconds
+        }
+        #expect(lead(-0.03) > 0.03)
+        #expect(lead(0) > 0.03)
+        #expect(lead(0.07) == 0.01)
+        #expect(lead(-0.12) == 0.01)
+        #expect(lead(0, measuredSeconds: 0) == 0.01)
+        #expect(lead(-0.5, moved: true) == 0.01)
+    }
+
+    @Test("an early echo is removed without moving the microphone timeline")
+    func earlyEcho() async throws {
+        let root = try TestPaths.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let meeting = try MicrophoneCleaningFixtures.makeCallOnSpeakers(
+            root: root, echoDelaySeconds: -0.03)
+        let store = meeting.store
+        let timeline = try store.readTimeline()
+        var metadata = meeting.metadata
+        let outcome = try MicrophoneCleaner().clean(store: store, metadata: &metadata, timeline: timeline)
+        #expect(outcome == .cleaned)
+        let (raw, clean) = try Self.rawAndClean(store: store, timeline: timeline)
+        let removed = MicrophoneCleaningFixtures.dropDB(before: raw, after: clean, from: 20, to: 30)
+        let lost = MicrophoneCleaningFixtures.dropDB(before: raw, after: clean, from: 12, to: 16)
+        #expect(removed > 15)
+        #expect(abs(lost) < 1.5)
+        #expect(clean.count == raw.count)
+    }
+
+    @Test("live echo removal handles a late tap while preserving a local reply")
+    func earlyEchoLive() throws {
+        let rate = Int(MicrophoneCleaningFixtures.rate)
+        let remote = MicrophoneCleaningFixtures.talking(
+            voice: MicrophoneCleaningFixtures.farVoice, texts: MicrophoneCleaningFixtures.farText,
+            count: 20 * rate)
+        let reply = MicrophoneCleaningFixtures.talking(
+            voice: MicrophoneCleaningFixtures.userVoice, texts: MicrophoneCleaningFixtures.userText,
+            count: 4 * rate)
+        for delay in [-30, 70] {
+            let remover = try LiveEchoRemover()
+            var played = remote
+            for index in 6 * rate..<10 * rate { played[index] = 0 }
+            var mic = [Float](repeating: 0, count: played.count)
+            for index in mic.indices {
+                let source = index - delay * rate / 1000
+                if played.indices.contains(source) { mic[index] = 0.35 * played[source] }
+            }
+            for index in reply.indices { mic[6 * rate + index] += reply[index] }
+            var clean: [Float] = []
+            let packet = rate / 100
+            for start in stride(from: 0, to: mic.count, by: packet) {
+                let range = start..<(start + packet)
+                remover.addReference(Array(played[range]), start: start)
+                if let result = remover.addMicrophone(Array(mic[range]), start: start) {
+                    clean += result.samples
+                }
+            }
+            if let tail = remover.flush() { clean += tail.samples }
+            #expect(mic.count == clean.count)
+            let removed = MicrophoneCleaningFixtures.dropDB(before: mic, after: clean, from: 14, to: 19)
+            let lost = MicrophoneCleaningFixtures.dropDB(before: mic, after: clean, from: 7, to: 9)
+            #expect(removed > 15, "delay \(delay) ms")
+            #expect(abs(lost) < 2, "delay \(delay) ms")
+        }
+    }
 }
