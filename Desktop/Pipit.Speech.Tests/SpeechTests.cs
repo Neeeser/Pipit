@@ -100,6 +100,12 @@ internal static class SpeechTests
         Require(result.Select(turn => turn.Speaker).SequenceEqual(["Speaker 1", "You", "Guest"]));
         Require(result[0].StartSeconds == 1 && result[2].EndSeconds == 3 && result[2].Text == "yes.");
         Require(result[2].Words.Count == 2 && result[1].SpeakerId == "local");
+        foreach (var (track, id) in new[] { (SpeechTrack.Microphone, "mic-0"), (SpeechTrack.System, "remote-0") })
+        {
+            var unassigned = SpeechTimeline.Label([new("Test", 0, 0.5)], track, 0, null, [],
+                new Dictionary<int, string>()).Single();
+            Require(unassigned.Id == id && unassigned.Speaker == "Unattributed");
+        }
         var spans = SpeechTimeline.Passages([new(100, 5000), new(8000, 12000), new(60000, 75000)], 75000).ToArray();
         Require(spans.Length == 2 && spans[0].First == 0 && spans[1].End == 75000);
         var audio = Enumerable.Repeat(0.1f, 96000).ToArray();

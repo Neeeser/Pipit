@@ -30,11 +30,13 @@ internal sealed class TranscriptionResponse
     public string? Text { get; init; }
     public Segment[]? Segments { get; init; }
     public TimedWord[]? Words { get; init; }
+    public JsonElement? Error { get; init; }
 
     private static readonly JsonSerializerOptions Options = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase, MaxDepth = 16 };
 
     public static TranscriptionResponse Parse(ReadOnlySpan<byte> data) =>
-        JsonSerializer.Deserialize<TranscriptionResponse>(data, Options) ?? throw Invalid();
+        JsonSerializer.Deserialize<TranscriptionResponse>(data, Options) is { Error: null } response
+            ? response : throw Invalid();
 
     internal static OpenAISpeechException Invalid() =>
         new("OpenAI returned an incomplete transcript. Your recording is safe. Try again or transcribe offline.");
@@ -63,7 +65,7 @@ internal sealed class TranscriptionResponse
         var words = new List<SpeechWord>?[segments.Length];
         if (model == OpenAISpeechModel.Whisper)
         {
-            if (Words == null || Words.Any(w => w == null)) throw Invalid();
+            if (Words is not { Length: > 0 } || Words.Any(w => w == null)) throw Invalid();
             int index = 0;
             foreach (var word in Words.OrderBy(w => w.Start))
             {

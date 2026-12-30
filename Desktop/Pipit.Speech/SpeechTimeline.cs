@@ -88,8 +88,8 @@ internal static class SpeechTimeline
                 best = score;
                 label = span.Speaker;
             }
-            if (speakers.Count == 0) label = 1;
-            string name = label == 0 ? "Unknown speaker" : names.GetValueOrDefault(label) ?? $"Speaker {label}";
+            // An empty result can contain several voices. Don't train a voice from an entire track.
+            string name = label == 0 ? "Unattributed" : names.GetValueOrDefault(label) ?? $"Speaker {label}";
             string id = track == SpeechTrack.Microphone ? $"mic-{label}" : $"remote-{label}";
             yield return new(shifted, name, id, track);
         }

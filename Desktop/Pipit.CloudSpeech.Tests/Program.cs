@@ -213,6 +213,17 @@ internal static class CloudChecks
 
     private static async Task RejectInvalidReplies()
     {
+        foreach (var (model, body) in new[]
+        {
+            (OpenAISpeechModel.Transcribe, """{"text":"partial","error":{"message":"must-never-appear-in-errors"}}"""),
+            (OpenAISpeechModel.Whisper, """{"segments":[{"start":0,"end":1,"text":"Test"}],"words":[]}""")
+        })
+        {
+            using var mock = new Mock((_, _, _) => Task.FromResult(Json(body)));
+            using var client = new HttpClient(mock);
+            await Refused(() => new OpenAITranscriber(TestToken, model, client).TranscribeAsync(new(Mic)));
+            Require(mock.Count == 1);
+        }
         foreach (string body in new[]
         {
             """{"text":"must-never-appear-in-errors"}""",
