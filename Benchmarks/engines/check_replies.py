@@ -85,6 +85,14 @@ def generate(directory):
         add("interruptions", np.zeros(RATE // 4), background=background)
         add("reply-over-noise", speak(Path(scratch), "Samantha", "Yes."), peak=-23,
             expected="Yes.", background=background)
+        # A louder handling noise should neither suppress a reply nor earn
+        # a word of its own.
+        knock = np.zeros(35 * RATE)
+        time = np.arange(3 * RATE // 50)
+        knock[11 * RATE : 11 * RATE + len(time)] = 0.08 * np.sin(time * 2 * np.pi * 150 / RATE) * np.hanning(len(time))
+        add("knock", np.zeros(RATE // 4), background=knock)
+        add("reply-with-knock", speak(Path(scratch), "Daniel", "Hey."), peak=-23,
+            expected="Hey.", background=knock)
 
     (directory / "truth.json").write_text(json.dumps(cases, indent=2) + "\n")
     print(f"Generated {len(cases)} windows in {directory}")

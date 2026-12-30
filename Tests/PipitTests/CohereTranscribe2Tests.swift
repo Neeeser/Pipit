@@ -190,13 +190,15 @@ struct CohereTranscribe2Tests {
         #expect(result.flatMap(\.words).map(\.start) == [18.01])
     }
 
-    @Test("quieter incidental sounds do not hide a sustained reply")
-    func noisyReply() throws {
+    @Test("incidental sounds do not hide a sustained reply", arguments: [1, 2, 3])
+    func noisyReply(knockFrames: Int) throws {
         var samples = Self.replySamples(at: [18])
         for second in [6, 27] {
             for i in 0..<(Self.rate / 25) { samples[second * Self.rate + i] = 0.002 }
         }
-        samples[9 * Self.rate] = 0.8
+        for index in 0..<(knockFrames * Self.rate / 50) {
+            samples[9 * Self.rate + index] = 0.08 * sin(Float(index) * 0.06)
+        }
         var attempts = 0
         let result = try CohereTranscribe2Engine.transcribeGuarded(
             samples, span: samples.indices, rate: Self.rate

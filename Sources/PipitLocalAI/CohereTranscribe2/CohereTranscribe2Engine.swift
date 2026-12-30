@@ -351,12 +351,14 @@ final class CohereTranscribe2Engine {
         let sustained = sorted[sorted.count - minimumFrames]
         let floor = sorted[sorted.count / 2]
         // Stay within 8 dB of that level, above -58 dBFS and 15 dB above
-        // the background. Ignore a spike with no adjacent active frame.
+        // the background.
         let threshold = max(sustained / powf(10, 0.8), powf(10, -5.8), floor * powf(10, 1.5))
         let active = power.indices.filter { index in
             guard power[index] >= threshold else { return false }
-            return (index > 0 && power[index - 1] >= threshold)
-                || (index + 1 < power.count && power[index + 1] >= threshold)
+            // An isolated knock can last three frames. Keep a short sound
+            // only when there is more activity in the surrounding 60 ms.
+            let nearby = max(0, index - 3)...min(power.count - 1, index + 3)
+            return power[nearby].count(where: { $0 >= threshold }) >= 4
         }
         guard active.count >= minimumFrames, let first = active.first, let last = active.last,
             last - first + 1 <= 40
