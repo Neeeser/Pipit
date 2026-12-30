@@ -24,7 +24,7 @@ public struct VoiceBenchScore: Encodable, Sendable {
             if !known {
                 unknown += 1
                 if !given.isEmpty { unknownNamed += 1 }
-            } else if given.contains(speaker) {
+            } else if given == [speaker] {
                 correct += 1
             } else if given.isEmpty {
                 missed += 1
@@ -120,8 +120,9 @@ public struct VoiceBenchScore: Encodable, Sendable {
             falseNameFrames += given.subtracting(active).count
             guard active.count == 1, let speaker = active.first else { continue }
             bySpeaker[speaker]?.solo += 1
-            if given.contains(speaker) { bySpeaker[speaker]?.correctlyNamed += 1 }
-            if !given.isEmpty && !given.contains(speaker) {
+            if given == [speaker] {
+                bySpeaker[speaker]?.correctlyNamed += 1
+            } else if !given.isEmpty {
                 bySpeaker[speaker]?.wronglyNamed += 1
                 if bySpeaker[speaker]?.firstWrongSecond == nil {
                     bySpeaker[speaker]?.firstWrongSecond = Double(index) * frameSeconds

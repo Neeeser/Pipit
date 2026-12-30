@@ -79,6 +79,24 @@ struct VoiceBenchmarkTests {
         #expect(score.bySpeaker["guest"]?.firstWrongSecond == 3)
     }
 
+    @Test("A correct name alongside a false name counts as wrong on solo speech")
+    func mixedNames() {
+        let score = VoiceBenchScore(
+            turns: [.init(speaker: "A", start: 0, end: 2)],
+            detected: [
+                .init(speaker: "1", start: 0, end: 2),
+                .init(speaker: "2", start: 1, end: 2),
+            ],
+            seconds: 2, enrolled: ["A", "B"], names: ["1": "A", "2": "B"])
+        #expect(score.soloNames.correct == 100)
+        #expect(score.soloNames.wrong == 100)
+        #expect(score.soloNames.missed == 0)
+        #expect(score.bySpeaker["A"]?.correctlyNamed == 100)
+        #expect(score.bySpeaker["A"]?.wronglyNamed == 100)
+        #expect(score.bySpeaker["A"]?.firstWrongSecond == 1)
+        #expect(score.falseNameFrames == 100)
+    }
+
     @Test("A single label cannot cover two voices during overlap or hide missed speech")
     func overlap() {
         let score = VoiceBenchScore(

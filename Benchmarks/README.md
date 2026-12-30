@@ -77,7 +77,9 @@ diarizer and matcher. Both rows record which diarizer actually ran. Use
 
 - **Voice matching** uses speech with one reference speaker. For a known
   speaker, Pipit can give the correct name, give a wrong name or miss the
-  name entirely. For strangers, the error is giving them any name.
+  name entirely. If Pipit gives both the right and a wrong name while only
+  one person speaks, the frame counts as wrong. For strangers, the error
+  is giving them any name.
   `falseNameFrames` also counts names that belong to nobody speaking during
   overlap or silence.
 - **Separation** pairs each detected voice with at most one reference speaker
