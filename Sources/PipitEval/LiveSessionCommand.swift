@@ -27,6 +27,8 @@ enum LiveSessionCommand {
         var limitSeconds: Double?
         /// Looks remote voices up in the person's speaker store.
         var recognize = false
+        var truth: URL?
+        var showText = false
     }
 
     /// Frames per buffer at 16 kHz: the microphone tap delivers about 85 ms,
@@ -35,27 +37,18 @@ enum LiveSessionCommand {
     private static let remoteFrames = 160
 
     static func run(_ options: Options) async -> Int32 {
-        let audio = options.meeting.appendingPathComponent("raw/audio", isDirectory: true)
-        var tracks: [(CaptureTrack, [Float])] = []
-        for (track, name) in [(CaptureTrack.mic, "mic.m4a"), (.remote, "system.m4a")] {
-            let file = audio.appendingPathComponent(name)
-            guard FileManager.default.fileExists(atPath: file.path) else { continue }
-            guard var samples = try? MonoAudioDecoder.loadMono16k(file) else {
-                note("live-session: cannot decode \(name)")
-                return 1
-            }
-            if let limit = options.limitSeconds { samples = Array(samples.prefix(Int(limit * 16_000))) }
-            tracks.append((track, samples))
-        }
-        guard !tracks.isEmpty else {
-            note("live-session: no raw/audio tracks in \(options.meeting.path)")
+        let replay: LiveReplay
+        do {
+            replay = try LiveReplay(options)
+        } catch {
+            note("live-session: \(error)")
             return 1
         }
-        let seconds = Double(tracks.map(\.1.count).max() ?? 0) / 16_000
+        let seconds = replay.seconds
 
         let models = LocalModelManager(applicationSupport: options.applicationSupport)
         let model = await LiveTranscriptModel()
-        let scratch = options.applicationSupport.appendingPathComponent("live-replay", isDirectory: true)
+        let scratch = options.applicationSupport.appendingPathComponent("live-replay/\(UUID())", isDirectory: true)
         var speakers: SpeakerRecognitionService?
         var meetingID = "replay"
         if options.recognize {
@@ -86,18 +79,22 @@ enum LiveSessionCommand {
         let clock = LockedBox<Date?>(nil)
         await MainActor.run {
             model.onUpdate = { update, track in
-                guard let start = clock.withLock({ $0 }), !update.text.isEmpty else { return }
+                guard let start = clock.withLock({ $0 }), options.pace == 1 else { return }
                 let now = Date().timeIntervalSince(start)
                 delays.withLock { state in
-                    // The first reading of a line, timed from when its
-                    // speaker began: how long the person waits to see words.
-                    if !state.open.contains(track) { state.first.append(now - update.start) }
-                    if update.isFinal {
-                        state.final.append(now - update.end)
-                        state.open.remove(track)
-                    } else {
-                        state.open.insert(track)
+                    defer {
+                        if update.isFinal || update.text.isEmpty { state.open.remove(track) }
                     }
+                    guard !update.text.isEmpty else { return }
+                    let bounds: (start: Double, end: Double)
+                    if let reference = replay.reference {
+                        guard let measured = reference.bounds(update, track: track) else { return }
+                        bounds = measured
+                    } else {
+                        bounds = (update.start, update.end)
+                    }
+                    if state.open.insert(track).inserted { state.first.append(now - bounds.start) }
+                    if update.isFinal { state.final.append(now - bounds.end) }
                 }
             }
         }
@@ -133,24 +130,23 @@ enum LiveSessionCommand {
         let feedStart = Date()
         clock.withLock { $0 = feedStart }
         let origin = 1_000.0
-        var positions = Dictionary(uniqueKeysWithValues: tracks.map { ($0.0, 0) })
-        while true {
-            // The track that is furthest behind goes next, so the two arrive
-            // interleaved the way the sources deliver them.
-            let pending = tracks.filter { positions[$0.0, default: 0] < $0.1.count }
-            guard
-                let next = pending.min(by: {
-                    positions[$0.0, default: 0] < positions[$1.0, default: 0]
-                })
-            else { break }
-            let (track, samples) = next
-            let start = positions[track, default: 0]
-            let count = min(track == .mic ? micFrames : remoteFrames, samples.count - start)
-            guard let packet = packet(samples[start..<start + count], hostTime: origin + Double(start) / 16_000)
-            else { break }
-            session.queue.push(packet, track: track)
-            positions[track] = start + count
-            let fed = Double(positions.values.min() ?? 0) / 16_000
+        var tracks = replay.tracks
+        while let index = tracks.indices.filter({ tracks[$0].position < tracks[$0].samples.count })
+            .min(by: { tracks[$0].nextFrame < tracks[$1].nextFrame })
+        {
+            let next = tracks[index]
+            let start = next.position
+            let count = min(next.track == .mic ? micFrames : remoteFrames, next.samples.count - start)
+            let hostTime = origin + Double(next.nextFrame) / 16_000
+            guard let packet = packet(next.samples[start..<start + count], hostTime: hostTime) else {
+                await session.stop()
+                monitor.cancel()
+                note("live-session: cannot create an audio buffer")
+                return 1
+            }
+            session.queue.push(packet, track: next.track)
+            tracks[index].position += count
+            let fed = Double(LiveReplayTrack.fedFrames(tracks)) / 16_000
             fedBox.withLock { $0 = fed }
             if options.pace == 0 {
                 // As fast as the session drains, never faster, so the number
@@ -187,15 +183,24 @@ enum LiveSessionCommand {
                 speech.count, speech.filter { $0.kind == .speech(.mic) }.count,
                 speech.filter { $0.kind == .speech(.remote) }.count, labelled.count, passes
             ))
+        if options.showText {
+            for line in speech {
+                guard case .speech(let track) = line.kind else { continue }
+                print(String(format: "%7.2f-%7.2f  ", line.start, line.end) + track.rawValue + "  " + line.text)
+            }
+        }
+        if let reference = replay.reference {
+            for track in CaptureTrack.allCases {
+                let label = track == .mic ? "microphone       " : "remote           "
+                print(label + reference.score(speech, track: track).report)
+            }
+        }
         if options.pace == 1 {
             let measured = delays.withLock { $0 }
-            print(
-                String(
-                    format: "first words      %.1f s median, %.1f s at the 90th percentile, after the speaker began\n"
-                        + "line settles     %.1f s median, %.1f s at the 90th percentile, after the speaker stopped",
-                    percentile(measured.first, 0.5), percentile(measured.first, 0.9),
-                    percentile(measured.final, 0.5), percentile(measured.final, 0.9)
-                ))
+            let timing = replay.reference == nil ? "engine boundaries" : "reference speech"
+            print("line timing      from \(timing)")
+            print("first words      " + summary(measured.first) + " after start")
+            print("line settles     " + summary(measured.final) + " after end")
         }
         // How the call audio's lines were labelled when the call ended: a
         // recognised name, a numbered speaker, or nothing yet.
@@ -210,10 +215,15 @@ enum LiveSessionCommand {
         return dropped == 0 ? 0 : 3
     }
 
-    private static func percentile(_ values: [Double], _ fraction: Double) -> Double {
+    private static func summary(_ values: [Double]) -> String {
         let sorted = values.sorted()
-        guard !sorted.isEmpty else { return .nan }
-        return sorted[min(sorted.count - 1, Int(Double(sorted.count) * fraction))]
+        guard !sorted.isEmpty else { return "no timed lines" }
+        func percentile(_ fraction: Double) -> Double {
+            sorted[Int(ceil(Double(sorted.count) * fraction)) - 1]
+        }
+        return String(
+            format: "%d lines, %.2f s median, %.2f s at the 90th percentile",
+            sorted.count, percentile(0.5), percentile(0.9))
     }
 
     private static func packet(_ samples: ArraySlice<Float>, hostTime: Double) -> AudioBufferPacket? {

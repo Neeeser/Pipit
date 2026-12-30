@@ -6,6 +6,28 @@ import Testing
 
 @Suite("BenchEngines")
 struct BenchEngineTests {
+    @Test("a live replay without reference words cannot report a perfect score")
+    func emptyLiveReference() {
+        let report = LiveCommand.wordError(reference: [], live: ["test"])
+        #expect(!report.contains("%"))
+        #expect(report.contains("1 live word"))
+    }
+
+    @Test("a live replay stops at the requested word boundary inside a turn")
+    func liveReferenceCutoff() {
+        var segment = RawTranscriptSegment(
+            start: 0, end: 2, text: "before after", speaker: nil,
+            words: [
+                RawTranscriptWord(start: 0, end: 1, text: "before"),
+                RawTranscriptWord(start: 1, end: 2, text: "after"),
+            ])
+        #expect(LiveCommand.referenceText([segment], before: 1) == ["before"])
+        #expect(LiveCommand.referenceText([segment], before: 1.2) == ["before"])
+        segment.words = nil
+        #expect(LiveCommand.referenceText([segment], before: 1) == nil)
+        #expect(LiveCommand.referenceText([segment], before: 2) == ["before after"])
+    }
+
     @Test("every local engine is reachable by its raw value, Parakeet Ultra included")
     func everyLocalEngineIsReachableByItsRawValue() {
         for model in LocalTranscriptionModel.allCases {

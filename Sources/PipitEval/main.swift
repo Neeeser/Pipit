@@ -258,6 +258,11 @@ struct Arguments {
         summaries.meetings = benchOptions.meetings
         summaries.out = benchOptions.out
         summaries.benchmarks = benchOptions.benchmarks.appendingPathComponent("summaries", isDirectory: true)
+        if command == "live-session",
+            benchOptions.truthFiles.count > 1 || (recognize && !benchOptions.truthFiles.isEmpty)
+        {
+            return nil
+        }
         guard readEngine(command: command, named: engines.last) else { return nil }
     }
 }
@@ -331,7 +336,9 @@ func usage() -> Never {
                                  # replays a meeting through the live transcript;
                                  # --show-text and --json carry meeting text
           pipit-eval live-session --meeting MEETING_FOLDER --engine ENGINE[-clean] [--pace 1]
-                                 [--seconds N] [--recognize] [--support DIR]
+                                 [--seconds N] [--recognize] [--support DIR] [--show-text]
+          pipit-eval live-session --meeting CALL_CASE_FOLDER --truth REFERENCE.json --engine ENGINE[-clean]
+                                 [--seconds N] [--pace 1] [--show-text]
                                  # ENGINE is apple, parakeet, cohere-2-nano or cohere-2;
                                  # -clean leaves out hesitations (Cohere only).
                                  # Replays a meeting through the app's live session
@@ -657,7 +664,8 @@ case "live-session":
             meeting: folder, applicationSupport: arguments.applicationSupport,
             engine: arguments.liveSessionEngine,
             wording: arguments.liveSessionWording,
-            pace: arguments.pace, limitSeconds: arguments.limitSeconds, recognize: arguments.recognize
+            pace: arguments.pace, limitSeconds: arguments.limitSeconds, recognize: arguments.recognize,
+            truth: arguments.bench.truthFiles.first, showText: arguments.showText
         ))
     if code != 0 { exit(code) }
 

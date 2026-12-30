@@ -90,7 +90,7 @@ public actor LiveTranscriptSession {
     public func start() async {
         do {
             for track in CaptureTrack.allCases {
-                engines[track] = try await models.liveEngine(engineChoice, wording: wording)
+                engines[track] = try await models.liveEngine(engineChoice, wording: wording, track: track)
             }
         } catch {
             Log.processing.notice(

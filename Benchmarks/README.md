@@ -24,6 +24,7 @@ by default. See [Meeting audit](audit/README.md).
 | `summaries/human/*.json` | The summaries the AMI annotators wrote, kept for comparison |
 | `results/` | Dated benchmark runs kept as records, with commit, versions and transcripts. See [Recorded results](results/README.md) |
 | `synthetic/` | Generator for invented meetings voiced by Gemini text to speech. See [Synthetic meetings](synthetic/README.md) |
+| [Live transcription](live/README.md) | Replay a two-track call to check displayed words, short replies and the delay before text appears. |
 | `engines/` | Runs other speech engines on single tracks, scores their words and word timings, and serves `--engine external:<name>` |
 
 Audio is downloaded into `~/Library/Caches/pipit-bench`. The repository contains

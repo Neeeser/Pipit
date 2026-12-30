@@ -93,8 +93,6 @@ enum LiveCommand {
         }
         guard !tracks.isEmpty else { return 1 }
 
-        // Cohere Transcribe 2 has no live path in the app yet. Here it reads
-        // the same phrases Parakeet would, so it can be measured as one.
         let cohere = options.engine == .cohere2 || options.engine == .cohere2Nano
         let support = options.engine.liveTranscription
         guard support != .none else {
@@ -175,7 +173,7 @@ enum LiveCommand {
         for track in tracks {
             do {
                 let output = try await backend.transcribe(audio: track.file) { _ in }
-                afterCall[track.name] = output.segments.filter { $0.start < audioSeconds }.map(\.text)
+                afterCall[track.name] = referenceText(output.segments, before: options.limitSeconds ?? .infinity)
             } catch {
                 note("live: after-call pass on \(track.name) failed: \(error)")
             }
@@ -183,7 +181,7 @@ enum LiveCommand {
 
         report(
             records: records, tracks: tracks, meeting: options.meeting, afterCall: afterCall,
-            audioSeconds: audioSeconds, wall: wall, processor: processor,
+            audioSeconds: audioSeconds, cutoff: options.limitSeconds ?? .infinity, wall: wall, processor: processor,
             delaysMeaningful: options.pace > 0 || support == .phrases,
             mode: options.pace > 0
                 ? "real time x\(options.pace)"
@@ -420,10 +418,28 @@ enum LiveCommand {
         String(format: "%02d:%02d", Int(seconds) / 60, Int(seconds) % 60)
     }
 
-    private static func wordError(reference: [String], live: [String]) -> String {
+    static func referenceText(_ segments: [RawTranscriptSegment], before end: Double) -> [String]? {
+        var text: [String] = []
+        for segment in segments where segment.start < end {
+            if segment.end <= end {
+                text.append(segment.text)
+            } else {
+                // Without word times we cannot tell which words the replay reached.
+                guard let words = segment.words, !words.isEmpty else { return nil }
+                text.append(contentsOf: words.filter { $0.end <= end }.map(\.text))
+            }
+        }
+        return text
+    }
+
+    static func wordError(reference: [String], live: [String]) -> String {
         let reference = BenchScorer.normalise(reference.joined(separator: " "))
+        guard !reference.isEmpty else {
+            let unit = live.count == 1 ? "word" : "words"
+            return "unscored (no reference words, \(live.count) live \(unit))"
+        }
         let distance = BenchScorer.editDistance(reference: reference, hypothesis: live)
-        let wer = reference.isEmpty ? 0 : Double(distance.distance) / Double(reference.count)
+        let wer = Double(distance.distance) / Double(reference.count)
         return String(
             format: "%5.1f%% of %d (sub %d, ins %d, del %d)", 100 * wer, reference.count,
             distance.substitutions, distance.insertions, distance.deletions)
@@ -431,10 +447,11 @@ enum LiveCommand {
 
     private static func report(
         records: [PhraseRecord], tracks: [TrackAudio], meeting: URL, afterCall: [String: [String]],
-        audioSeconds: Double, wall: Double, processor: Double, delaysMeaningful: Bool, mode: String
+        audioSeconds: Double, cutoff: Double, wall: Double, processor: Double, delaysMeaningful: Bool, mode: String
     ) {
         let final = finalTranscript(meeting: meeting)
         print("mode            \(mode)")
+        print("These scores compare engine outputs. Use live-session --truth for an independent reference.")
         print(String(format: "audio           %.0fs per track, %d tracks", audioSeconds, tracks.count))
         print(String(format: "wall            %.1fs", wall))
         print(
@@ -461,12 +478,12 @@ enum LiveCommand {
                 String(
                     format: "%-7@ %7d   %@   %4.2f / %4.2f s   %6d", track.name, mine.count, delays,
                     percentile(model, 0.5), percentile(model, 0.9), live.count))
-            let sameEngine = wordError(reference: afterCall[track.name] ?? [], live: live)
+            let unavailable = "unscored (reference unavailable for the replayed audio)"
+            let sameEngine = afterCall[track.name].map { wordError(reference: $0, live: live) } ?? unavailable
             print("        vs same engine after the call  \(sameEngine)")
-            // Only the words inside the replayed span count, so a `--seconds`
-            // run is scored against the same stretch of the call.
-            let saved = (final[track.reference] ?? []).filter { $0.start < audioSeconds }.map(\.text)
-            print("        vs saved meeting transcript    \(wordError(reference: saved, live: live))")
+            let saved = referenceText(final[track.reference] ?? [], before: cutoff)
+            let savedScore = saved.map { wordError(reference: $0, live: live) } ?? unavailable
+            print("        vs saved meeting transcript    \(savedScore)")
         }
         let guesses = records.filter { !$0.isFinal }.map(\.delayAfterSpeech).sorted()
         if !guesses.isEmpty {
@@ -484,8 +501,10 @@ enum LiveCommand {
 
     private struct FinalUtterance: Decodable {
         var start: Double
+        var end: Double
         var text: String
         var track: String
+        var words: [RawTranscriptWord]?
     }
 
     private struct FinalTranscript: Decodable {
@@ -493,7 +512,7 @@ enum LiveCommand {
     }
 
     /// The post-call transcript's utterances, by track, in time order.
-    private static func finalTranscript(meeting: URL) -> [String: [FinalUtterance]] {
+    private static func finalTranscript(meeting: URL) -> [String: [RawTranscriptSegment]] {
         let file = meeting.appendingPathComponent("raw/transcript.json")
         guard let data = try? Data(contentsOf: file),
             let decoded = try? JSONDecoder().decode(FinalTranscript.self, from: data)
@@ -502,6 +521,11 @@ enum LiveCommand {
             return [:]
         }
         return Dictionary(grouping: decoded.utterances.sorted { $0.start < $1.start }, by: \.track)
+            .mapValues { turns in
+                turns.map {
+                    RawTranscriptSegment(start: $0.start, end: $0.end, text: $0.text, speaker: nil, words: $0.words)
+                }
+            }
     }
 
     private static func processorSeconds() -> Double {
