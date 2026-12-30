@@ -154,11 +154,42 @@ struct VoiceBenchmarkTests {
                 .init(start: 0, end: 1, text: "one", speaker: "A", truncated: false),
                 .init(start: 2, end: 3, text: "two", speaker: "B", truncated: false),
             ],
+            turns: [
+                .init(speaker: "B", start: 2, end: 3),
+                .init(speaker: "A", start: 0, end: 2.1),
+            ],
             output: DiarizationOutput(
                 intervals: [.init(start: 0, end: 3, clusterID: "1")], clusters: []),
             enrolled: ["A"], names: ["1": "A"])
-        #expect(names.correct == 1)
-        #expect(names.unknownNamed == 1)
+        #expect(names.all.correct == 1)
+        #expect(names.all.unknownNamed == 1)
+        #expect(names.overlap.correct == 0)
+        #expect(names.overlap.unknownNamed == 1)
+        #expect(names.overlap.unknown == 1)
+    }
+
+    @Test("Count a known voice once even when several people talk over part of a word")
+    func liveNamesDuringOverlap() {
+        let names = VoiceBenchCommand.liveWordNames(
+            words: [
+                .init(start: 0, end: 1, text: "yes", speaker: "A", truncated: false),
+                .init(start: 1, end: 2, text: "no", speaker: "A", truncated: false),
+            ],
+            turns: [
+                .init(speaker: "A", start: 0, end: 2),
+                .init(speaker: "B", start: 1, end: 1.1),
+                .init(speaker: "C", start: 1, end: 1.2),
+            ],
+            output: DiarizationOutput(
+                intervals: [
+                    .init(start: 0, end: 1, clusterID: "1"),
+                    .init(start: 1, end: 2, clusterID: "2"),
+                ], clusters: []),
+            enrolled: ["A", "B"], names: ["1": "A", "2": "B"])
+        #expect(names.all.correct == 1)
+        #expect(names.overlap.correct == 0)
+        #expect(names.overlap.wrong == 1)
+        #expect(names.overlap.missed == 0)
     }
 
     @Test("An extra cluster cannot force a worse pairing of the real speakers")

@@ -31,6 +31,7 @@ enum VoiceBenchCommand {
         var livePassSeconds: Double?
         let score: VoiceBenchScore
         let liveWordNames: VoiceBenchScore.Names?
+        let liveOverlapWordNames: VoiceBenchScore.Names?
     }
 
     struct Report: Encodable {
@@ -177,8 +178,9 @@ enum VoiceBenchCommand {
     /// Hold word times fixed to separate speaker mistakes from recognition
     /// errors. Give the live transcript one word per line, including overlap.
     static func liveWordNames(
-        words: [BenchTruth.Word], output: DiarizationOutput, enrolled: Set<String>, names: [String: String]
-    ) -> VoiceBenchScore.Names {
+        words: [BenchTruth.Word], turns: [BenchTruth.Turn], output: DiarizationOutput,
+        enrolled: Set<String>, names: [String: String]
+    ) -> (all: VoiceBenchScore.Names, overlap: VoiceBenchScore.Names) {
         let intervals = output.intervals.map {
             LiveSpeakerLabels.Interval(start: $0.start, end: $0.end, cluster: $0.clusterID)
         }
@@ -187,14 +189,21 @@ enum VoiceBenchCommand {
         for (cluster, label) in stable.labels { labels[label] = names[cluster] }
         var transcript = LiveTranscript()
         transcript.label(turns: stable.turns, names: labels)
-        var result = VoiceBenchScore.Names()
+        let overlapping = VoiceBenchScore.overlappingWordIndices(words, turns: turns)
+        var all = VoiceBenchScore.Names()
+        var overlap = VoiceBenchScore.Names()
         for (index, word) in words.enumerated() {
             let line = LiveTranscriptLine(
                 id: index, kind: .speech(.remote), start: word.start, end: word.end, text: word.text, isFinal: true)
             let name = transcript.speaker(of: line).flatMap { labels[$0] }
-            result.add(speaker: word.speaker, known: enrolled.contains(word.speaker), given: name.map { [$0] } ?? [])
+            let known = enrolled.contains(word.speaker)
+            let given: Set<String> = name.map { [$0] } ?? []
+            all.add(speaker: word.speaker, known: known, given: given)
+            if overlapping.contains(index) {
+                overlap.add(speaker: word.speaker, known: known, given: given)
+            }
         }
-        return result
+        return (all, overlap)
     }
 
     private static func score(
@@ -209,7 +218,8 @@ enum VoiceBenchCommand {
             enrolled: enrolled, names: names)
         let byWord =
             pass == .live
-            ? liveWordNames(words: truth.words, output: output, enrolled: enrolled, names: names) : nil
+            ? liveWordNames(
+                words: truth.words, turns: truth.turns, output: output, enrolled: enrolled, names: names) : nil
         let diarizer = output.configuration["diarizer"] ?? "unknown"
         func share(_ count: Int, _ total: Int) -> String {
             guard total > 0 else { return "n/a" }
@@ -226,9 +236,12 @@ enum VoiceBenchCommand {
                 + "  overlap \(share(score.overlap.separated, score.overlap.reference))"
         )
         print("  Solo speech      \(summary(score.soloNames))")
-        if let byWord { print("  Reference words  \(summary(byWord))") }
+        if let byWord {
+            print("  Reference words  \(summary(byWord.all))")
+            print("  During overlap   \(summary(byWord.overlap))")
+        }
         return Row(
             meeting: truth.meeting, pass: pass, diarizer: diarizer, audioSeconds: truth.windowSeconds, score: score,
-            liveWordNames: byWord)
+            liveWordNames: byWord?.all, liveOverlapWordNames: byWord?.overlap)
     }
 }

@@ -97,8 +97,11 @@ speaker pass, so it cannot tell you when a name first appeared on screen.
   score excludes. At each word's midpoint, `overlapWords` counts one correct
   label, one wrong label, multiple possible labels or no label.
   `liveWordNames` puts every reference word on its own line and asks the live
-  transcript which name it would show. These checks hold word timing fixed
-  to isolate speaker errors. Use `bench` to measure transcription errors.
+  transcript which name it would show. `liveOverlapWordNames` reports the
+  same counts just for words that overlap another speaker. A word counts
+  once even if several other people speak during it. These checks hold word
+  timing fixed to isolate speaker errors. Use `bench` to measure transcription
+  errors.
 
 For a spot check, `bySpeaker` gives the first wrong name on solo speech in
 seconds from the clip start. Add the reference file's `windowStart` (zero

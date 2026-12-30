@@ -81,12 +81,8 @@ public struct VoiceBenchScore: Encodable, Sendable {
             counts: counts, referenceSpeakers: speakers, hypothesisKeys: clusters
         ).injective
 
-        // Use the same overlap test as transcript attribution, which skips
-        // these words. A word can have competing labels at its midpoint.
-        let ordered = turns.sorted { $0.start < $1.start }
-        let starts = ordered.map(\.start)
-        let longest = ordered.map { $0.end - $0.start }.max() ?? 0
-        for word in words where BenchScorer.overlapped(word: word, turns: ordered, starts: starts, longest: longest) {
+        for position in Self.overlappingWordIndices(words, turns: turns) {
+            let word = words[position]
             let index = Int((word.start + word.end) / 2 / frameSeconds)
             let heard = hypothesis.indices.contains(index) ? hypothesis[index] : []
             if heard.count > 1 {
@@ -130,6 +126,18 @@ public struct VoiceBenchScore: Encodable, Sendable {
             }
             soloNames.add(speaker: speaker, known: enrolled.contains(speaker), given: given)
         }
+    }
+
+    /// Keep the same words in the name and coverage scores, including
+    /// words that overlap another speaker for only part of their duration.
+    public static func overlappingWordIndices(_ words: [BenchTruth.Word], turns: [BenchTruth.Turn]) -> IndexSet {
+        let ordered = turns.sorted { $0.start < $1.start }
+        let starts = ordered.map(\.start)
+        let longest = ordered.map { $0.end - $0.start }.max() ?? 0
+        return IndexSet(
+            words.indices.filter {
+                BenchScorer.overlapped(word: words[$0], turns: ordered, starts: starts, longest: longest)
+            })
     }
 
     private static func frames(_ turns: [BenchTruth.Turn], seconds: Double) -> [Set<String>] {
