@@ -42,7 +42,10 @@ public enum LiveSpeakerLabels {
         for (cluster, labels) in overlap {
             for (label, seconds) in labels where seconds > 0 { pairs.append((cluster, label, seconds)) }
         }
-        pairs.sort { $0.seconds == $1.seconds ? $0.cluster < $1.cluster : $0.seconds > $1.seconds }
+        pairs.sort {
+            if $0.seconds != $1.seconds { return $0.seconds > $1.seconds }
+            return ($0.cluster, $0.label) < ($1.cluster, $1.label)
+        }
         var labels: [String: String] = [:]
         var taken: Set<String> = []
         for pair in pairs where labels[pair.cluster] == nil && !taken.contains(pair.label) {
@@ -50,7 +53,7 @@ public enum LiveSpeakerLabels {
             taken.insert(pair.label)
         }
         var allUsed = used.union(taken)
-        let clusters = intervals.sorted { $0.start < $1.start }.map(\.cluster)
+        let clusters = intervals.sorted { ($0.start, $0.cluster) < ($1.start, $1.cluster) }.map(\.cluster)
         var next = 1
         for cluster in clusters where labels[cluster] == nil {
             while allUsed.contains("live-\(next)") { next += 1 }
@@ -61,6 +64,6 @@ public enum LiveSpeakerLabels {
             guard let label = labels[interval.cluster], interval.end > interval.start else { return nil }
             return LiveSpeakerTurn(start: interval.start, end: interval.end, speaker: label)
         }
-        return (turns.sorted { $0.start < $1.start }, labels)
+        return (turns.sorted { ($0.start, $0.speaker) < ($1.start, $1.speaker) }, labels)
     }
 }

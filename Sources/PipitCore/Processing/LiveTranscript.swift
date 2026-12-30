@@ -156,6 +156,11 @@ public struct LiveTranscript: Sendable, Equatable {
         let middle = (line.start + line.end) / 2
         let nearest = turns.min { distance(middle, $0) < distance(middle, $1) }
         guard let nearest, distance(middle, nearest) <= 1 else { return nil }
+        let bestDistance = distance(middle, nearest)
+        if turns.contains(where: { $0.speaker != nearest.speaker && distance(middle, $0) - bestDistance < 1.0 / 16_000 }
+        ) {
+            return nil
+        }
         return nearest.speaker
     }
 

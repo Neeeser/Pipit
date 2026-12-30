@@ -117,6 +117,35 @@ struct LiveTranscriptTests {
         #expect(transcript.speaker(of: transcript.lines[0]) == nil)
     }
 
+    @Test("A line midway between two speakers has no name")
+    func gapTie() {
+        var transcript = LiveTranscript()
+        transcript.apply(.init(text: "hello", isFinal: true, start: 2, end: 3), track: .remote)
+        let left = LiveSpeakerTurn(start: 0, end: 2, speaker: "live-1")
+        let right = LiveSpeakerTurn(start: 3, end: 4, speaker: "live-2")
+        transcript.label(turns: [left, right], names: [:])
+        #expect(transcript.speaker(of: transcript.lines[0]) == nil)
+        transcript.label(turns: [left, .init(start: 3, end: 4, speaker: "live-1")], names: [:])
+        #expect(transcript.speaker(of: transcript.lines[0]) == "live-1")
+    }
+
+    @Test("Tied speaker passes keep their numbers when the order of input turns changes")
+    func stableTie() {
+        let a = LiveSpeakerLabels.Interval(start: 1, end: 3, cluster: "a")
+        let b = LiveSpeakerLabels.Interval(start: 1, end: 4, cluster: "b")
+        let earlier = [
+            LiveSpeakerTurn(start: 1, end: 3, speaker: "live-2"),
+            LiveSpeakerTurn(start: 1, end: 3, speaker: "live-1"),
+        ]
+        let expected = ["a": "live-1", "b": "live-2"]
+        for intervals in [[b, a], [a, b]] {
+            #expect(LiveSpeakerLabels.stabilize(previous: [], intervals: intervals, used: []).labels == expected)
+            let result = LiveSpeakerLabels.stabilize(
+                previous: earlier, intervals: intervals, used: Set(expected.values))
+            #expect(result.labels == expected)
+        }
+    }
+
     @Test("labels carry over to the next pass by overlap, and new voices get new labels")
     func labelsStayStable() {
         let first = LiveSpeakerLabels.stabilize(
