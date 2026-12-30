@@ -27,6 +27,8 @@ enum VoiceBenchCommand {
         let meeting: String
         let pass: Pass
         let diarizer: String
+        let audioSeconds: Double
+        var livePassSeconds: Double?
         let score: VoiceBenchScore
         let liveWordNames: VoiceBenchScore.Names?
     }
@@ -36,7 +38,9 @@ enum VoiceBenchCommand {
         var rows: [Row] = []
     }
 
-    static func run(_ options: BenchCommand.Options, manager: LocalModelManager, liveOnly: Bool) async throws {
+    static func run(_ options: BenchCommand.Options, manager: LocalModelManager, liveOnly: Bool, limit: Double? = nil)
+        async throws
+    {
         let cases = try recordings(options)
         let scratch = BenchCommand.keepDirectory(options)
             .appendingPathComponent("voices-\(UUID().uuidString)", isDirectory: true)
@@ -52,17 +56,21 @@ enum VoiceBenchCommand {
         let enrolled = Set(enrolments.values.joined())
         var report = Report(enrolments: enrolments)
         for item in cases {
-            let audio = try excerpt(item, scratch: scratch)
-            let truth = item.truth
+            let truth = prefix(item.truth, seconds: limit)
+            let audio = try excerpt(item.audio, truth: truth, scratch: scratch)
             if let people = enrolments[truth.meeting] {
                 try await enrol(people, truth: truth, audio: audio, extractor: extractor, store: store)
                 continue
             }
+            let start = Date()
             let live = try await manager.diarizeLive(audio: audio)
             let names = try await service.liveNames(
                 meetingID: truth.meeting, clusters: SpeakerClusterInput.remoteClusters(from: live),
                 settings: SpeakerRecognitionSettings())
-            report.rows.append(score(live, pass: .live, truth: truth, enrolled: enrolled, names: names))
+            let elapsed = Date().timeIntervalSince(start)
+            var row = score(live, pass: .live, truth: truth, enrolled: enrolled, names: names)
+            row.livePassSeconds = elapsed
+            report.rows.append(row)
             if liveOnly { continue }
             let finished = try await afterCall(audio: audio, manager: manager, extractor: extractor)
             let resolved = try await service.resolve(
@@ -102,13 +110,30 @@ enum VoiceBenchCommand {
         return cases
     }
 
-    private static func excerpt(_ item: BenchCommand.Case, scratch: URL) throws -> URL {
-        guard let start = item.truth.windowStart else { return item.audio }
-        let file = scratch.appendingPathComponent("\(item.truth.meeting).wav")
+    /// Restrict only the test recording. Changing the reference profiles
+    /// between passes would make a change in identification hard to interpret.
+    static func prefix(_ original: BenchTruth, seconds: Double?) -> BenchTruth {
+        guard enrolments[original.meeting] == nil, let seconds, seconds < original.windowSeconds else {
+            return original
+        }
+        var truth = original
+        truth.windowStart = original.windowStart ?? 0
+        truth.windowSeconds = seconds
+        truth.words = original.words.filter { $0.end <= seconds }
+        truth.turns = original.turns.filter { $0.start < seconds }.map {
+            .init(speaker: $0.speaker, start: $0.start, end: min($0.end, seconds))
+        }
+        truth.overlapRatio = nil
+        return truth
+    }
+
+    private static func excerpt(_ source: URL, truth: BenchTruth, scratch: URL) throws -> URL {
+        guard let start = truth.windowStart else { return source }
+        let file = scratch.appendingPathComponent("\(truth.meeting).wav")
         let seconds = try AudioExcerptCutter().cut(
-            source: item.audio, startSeconds: start, seconds: item.truth.windowSeconds, to: file)
-        guard seconds > item.truth.windowSeconds - 1 else {
-            throw BenchCommand.BenchFailure("Incomplete audio for \(item.truth.meeting)")
+            source: source, startSeconds: start, seconds: truth.windowSeconds, to: file)
+        guard abs(seconds - truth.windowSeconds) < 0.01 else {
+            throw BenchCommand.BenchFailure("Incomplete audio for \(truth.meeting)")
         }
         return file
     }
@@ -202,6 +227,8 @@ enum VoiceBenchCommand {
         )
         print("  Solo speech      \(summary(score.soloNames))")
         if let byWord { print("  Reference words  \(summary(byWord))") }
-        return Row(meeting: truth.meeting, pass: pass, diarizer: diarizer, score: score, liveWordNames: byWord)
+        return Row(
+            meeting: truth.meeting, pass: pass, diarizer: diarizer, audioSeconds: truth.windowSeconds, score: score,
+            liveWordNames: byWord)
     }
 }

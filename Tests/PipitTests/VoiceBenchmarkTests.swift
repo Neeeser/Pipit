@@ -178,8 +178,28 @@ struct VoiceBenchmarkTests {
         #expect(score.all.separated == 1800)
     }
 
+    @Test("A shorter replay clips turns and excludes cut words without changing enrolment")
+    func prefix() {
+        var truth = BenchTruth(
+            meeting: "probe", source: "file", windowStart: 45, windowSeconds: 90,
+            speakers: ["A"], agentToSpeaker: [:],
+            words: [.init(start: 19, end: 21, text: "word", speaker: "A", truncated: false)],
+            turns: [.init(speaker: "A", start: 18, end: 22)])
+        let part = VoiceBenchCommand.prefix(truth, seconds: 20)
+        #expect(part.windowStart == 45 && part.windowSeconds == 20)
+        #expect(part.turns.first?.end == 20)
+        #expect(part.words.isEmpty)
+        truth.windowStart = nil
+        #expect(VoiceBenchCommand.prefix(truth, seconds: 20).windowStart == 0)
+        truth.meeting = "EN2002a"
+        #expect(VoiceBenchCommand.prefix(truth, seconds: 20) == truth)
+    }
+
     @Test("The public voice benchmark has a fixed split and accepts no recording overrides")
     func separateMeetings() {
+        #expect(Arguments(["voice-bench", "--live-only", "--seconds", "60"])?.limitSeconds == 60)
+        #expect(Arguments(["voice-bench", "--seconds", "60"]) == nil)
+        #expect(Arguments(["voice-bench", "--live-only", "--seconds", "inf"]) == nil)
         #expect(Set(VoiceBenchCommand.enrolments.keys).isDisjoint(with: VoiceBenchCommand.probes))
         #expect(Arguments(["voice-bench", "--out", "scores.json"]) != nil)
         #expect(Arguments(["voice-bench", "--truth", "other.json"]) == nil)

@@ -73,7 +73,12 @@ temporary store when it finishes.
 Each meeting gets two rows. The live row runs a single speaker pass on the
 whole clip and measures the final labels. The finished row runs the after-call
 diarizer and matcher. Both rows record which diarizer actually ran. Use
-`--live-only` to skip the finished pass.
+`--live-only` to skip the finished pass. Add `--seconds 60` to test the
+first minute of each scored clip with the same enrolment audio. The scorer
+cuts the recording and reference turns together and drops words cut in
+half. Each row includes the audio duration and actual model used.
+`livePassSeconds` includes model loading and naming. It measures one
+speaker pass, so it cannot tell you when a name first appeared on screen.
 
 - **Voice matching** uses speech with one reference speaker. For a known
   speaker, Pipit can give the correct name, give a wrong name or miss the

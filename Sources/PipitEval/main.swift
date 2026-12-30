@@ -13,7 +13,7 @@ import PipitSpeakers
 //   pipit-eval diarize   --audio FILE [--fa 0.07 --fa 0.20] [--speakers N]
 //   pipit-eval diarize   --audio FILE --diarizer nemotron3 [--embed] [--json OUT]
 //   pipit-eval identity  --audio FILE [--audio FILE ...]
-//   pipit-eval voice-bench [--live-only] [--out FILE]
+//   pipit-eval voice-bench [--live-only [--seconds N]] [--out FILE]
 //   pipit-eval voices
 //   pipit-eval gate      --meeting DIR
 //   pipit-eval echo      --meeting DIR [--json OUT] [--offset SECONDS] [--full-id]
@@ -96,7 +96,7 @@ struct Arguments {
     /// roster. Reject input overrides rather than silently ignoring them.
     private static func validVoiceFlag(_ flag: String, command: String) -> Bool {
         guard command == "voice-bench" else { return flag != "--live-only" }
-        return ["--out", "--support", "--audio-dir", "--live-only"].contains(flag)
+        return ["--out", "--support", "--audio-dir", "--live-only", "--seconds"].contains(flag)
     }
 
     /// The commands that act on `--attribution`.
@@ -261,6 +261,9 @@ struct Arguments {
         showText = switchedOn.contains("--show-text")
         cleanedMic = switchedOn.contains("--cleaned-mic")
         liveVoicesOnly = switchedOn.contains("--live-only")
+        if command == "voice-bench", let limitSeconds, !liveVoicesOnly || !limitSeconds.isFinite || limitSeconds < 1 {
+            return nil
+        }
         embedVectors = switchedOn.contains("--embed")
         Self.refuseMisplacedEmbed(embedVectors, command: command, diarizer: benchOptions.diarizer)
         // `bench` takes engines repeatably; the single-engine commands read the
@@ -309,7 +312,7 @@ func usage() -> Never {
           pipit-eval diarize  --audio FILE [--fa 0.07 --fa 0.20] [--speakers N]
           pipit-eval diarize  --audio FILE --diarizer nemotron3 [--embed] [--json OUT]
           pipit-eval identity --audio FILE [--audio FILE ...]
-          pipit-eval voice-bench [--live-only] [--out FILE] [--audio-dir DIR] [--support DIR]
+          pipit-eval voice-bench [--live-only [--seconds N]] [--out FILE] [--audio-dir DIR] [--support DIR]
           pipit-eval voices
           pipit-eval gate     --meeting MEETING_FOLDER
           pipit-eval echo     --meeting MEETING_FOLDER [--json OUT] [--offset SECONDS]
@@ -569,7 +572,8 @@ case "identity":
 
 case "voice-bench":
     do {
-        try await VoiceBenchCommand.run(arguments.bench, manager: manager, liveOnly: arguments.liveVoicesOnly)
+        try await VoiceBenchCommand.run(
+            arguments.bench, manager: manager, liveOnly: arguments.liveVoicesOnly, limit: arguments.limitSeconds)
     } catch {
         note("voice-bench: \(error)")
         exit(1)
