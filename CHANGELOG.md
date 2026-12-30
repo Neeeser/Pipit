@@ -7,6 +7,36 @@ adds a thanks line for contributors and a link to the full comparison below it,
 and holds the notes for releases before 0.1.9. See [docs/RELEASING.md](docs/RELEASING.md) for
 how a section gets written.
 
+## 0.1.15
+
+Pipit can now record calls automatically in more apps. The live transcript keeps more short replies and does a better job of telling speakers apart when they talk over each other.
+
+### New
+- Pipit recognizes calls in the Zoom, Microsoft Teams and Discord apps. It can also detect Teams and Discord calls in your browser.
+- Pipit recognizes FaceTime calls on your Mac and Slack huddles in your browser.
+- When you leave a call, a countdown shows how long you have to rejoin the same recording.
+- The live transcript shows each speaker’s words as a chat in a window you can resize.
+- You can download Cohere Transcribe 2 or the smaller Cohere Transcribe 2 Nano to transcribe on your Mac. Choose whether to keep filler words like “um.”
+- You can download, choose and remove transcription models from one list in Settings.
+- You can play the recording and read the transcript while Pipit writes the summary.
+
+### Fixes
+- Pipit picks up more one-word replies after long pauses.
+- The live transcript is less likely to add words during silence or miss the last reply.
+- When two people speak for the same amount of time on a live transcript line, Pipit leaves the name blank.
+- Google Meet microphone controls no longer show up as speaker names.
+- Pipit can remove echo even when it receives your microphone audio slightly ahead of the call audio.
+- Both sides of a call stay in sync if the microphone starts late or the audio cuts out briefly.
+- Pipit waits until you’re admitted to a Google Meet call to start recording.
+- In a browser call, Pipit is less likely to switch to the microphone built into your headphones when the call is using a different one.
+- Pipit no longer turns the microphone back on after you stop recording a browser call.
+- If Apple Intelligence cuts a summary short, Pipit retries just that part.
+- Command-F puts the cursor in the transcript search field. Option-Command-F searches your meetings.
+
+### If you used a retired model
+- If you used Whisper or Cohere Transcribe 03-2026 on your Mac, Pipit switches to Apple Speech on macOS 26 or later and Parakeet on earlier versions.
+- If you used gpt-transcribe in the cloud, Pipit switches to gpt-4o-transcribe-diarize.
+
 ## 0.1.14
 
 Pipit records you and the call correctly with any headphones or microphone, and the meetings list can be grouped by day, week or meeting name.
