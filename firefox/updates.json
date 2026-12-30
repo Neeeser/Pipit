@@ -53,6 +53,10 @@
         {
           "version": "0.1.14.107",
           "update_link": "https://github.com/Neeeser/Pipit/releases/download/v0.1.14/pipit-sensor.xpi"
+        },
+        {
+          "version": "0.1.15.190",
+          "update_link": "https://github.com/Neeeser/Pipit/releases/download/v0.1.15/pipit-sensor.xpi"
         }
       ]
     }
