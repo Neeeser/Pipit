@@ -449,6 +449,23 @@ class CaseTests(unittest.TestCase):
         self.assertGreater(local["otherSpeechSecondsInGate"], local["otherSpeechSecondsKept"])
         self.assertEqual(callsim.problems(info), [])
 
+    def test_local_speech_in_a_remote_pause_is_not_scored_as_a_remote_insertion(self):
+        bursts = {"A": [(4.0, 4.4), (10.0, 14.0)], "B": [(2.0, 4.0), (4.5, 8.0)], "C": [(16.0, 22.0)], "D": [(24.0, 28.0)]}
+        with tempfile.TemporaryDirectory() as scratch:
+            truth, channels = synthetic_meeting(Path(scratch), bursts=bursts)
+            prepared = callsim.prepare_meeting(11, "SYN", truth, "A", channels)
+            variant = callsim.render_variant(prepared, "headphones", None)
+            info = callsim.write_case(Path(scratch) / "out", prepared, variant, 11, truth)
+        pause = prepared.remote[int(4.08 * RATE) : int(4.28 * RATE)]
+        self.assertLess(np.max(np.abs(pause)), 0.0001)
+        self.assertGreater(np.max(np.abs(prepared.remote[3 * RATE : 4 * RATE])), 0.01)
+        self.assertEqual(set(info["remoteChannels"]), {"B", "C", "D"})
+        self.assertEqual(callsim.problems(info), [])
+        old = {key: value for key, value in info.items() if key != "remoteChannels"}
+        self.assertTrue(any("regenerate" in p for p in callsim.problems(old)))
+        info["remoteChannels"]["B"]["ownerWordSamplesMuted"] = 1
+        self.assertTrue(any("own words" in p for p in callsim.problems(info)))
+
     def test_a_case_whose_mute_cut_the_owners_words_or_that_predates_the_mute_is_a_problem(self):
         with tempfile.TemporaryDirectory() as scratch:
             scratch = Path(scratch)

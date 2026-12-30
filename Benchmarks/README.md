@@ -65,21 +65,15 @@ headset channels of five held-out AMI meetings (`ami-eval` or `clean`):
 - Each headset channel is gated to its owner's reference speech: it is silent
   more than 0.25 s from the owner's words, and a pause shorter than 0.6 s is
   kept. A headset also hears the other people in the room, at 7 dB to 32 dB
-  below its owner when they speak alone in these meetings, so the local
-  channel is muted as well wherever another participant has a word and the
-  local person has none within 0.1 s. That margin keeps word edges that the
-  corpus alignment places slightly off; at 0.05 s about half as much
-  others-only speech would stay. The mute never touches the local person's
-  annotated words, so other voices that overlap those words stay: across the
-  five meetings, 34 s to 135 s of other participants' speech falls under the
-  local person's words, against 2.7 s to 6.2 s left where they speak alone
-  (7.3 s to 17.6 s before the mute). A least-squares subtraction of the other
-  headsets from the local one, fitted on half of each meeting, took at most
-  4 dB off the other voices in the other half, so the generator does not
-  subtract. `case.json` records these seconds under `localChannel`, and
-  generation exits with an error if the mute silenced a sample of the local
-  person's words or a case has no such record. The remote track is the sum of
-  the other participants, passed through an Opus voice-call round trip.
+  below its owner when they speak alone in these meetings. Generator version 3
+  mutes each headset where another participant has a word and its owner has
+  none within 0.1 s. Earlier versions applied this extra mute only to the
+  local headset. The margin protects word edges when annotations are slightly
+  off. The generator checks that the mute leaves every annotated owner sample
+  intact. The remote track mixes the other headsets through Opus.
+  `case.json` reports the other speakers' time before and after the mute
+  separately for `localChannel` and each headset in `remoteChannels`. These
+  times count exposure to other voices. They do not measure audibility.
 - The microphone track is the local channel plus the remote track played
   through a simulated laptop speaker: a high-pass and soft clip, a playback
   delay, and a synthetic room impulse response.
@@ -196,7 +190,24 @@ ffmpeg for the codec cases and skip those without it):
 
 ```sh
 uv run --with numpy --with scipy --with soundfile python -m unittest discover -s Benchmarks/calls
+python3 -m unittest discover -s Benchmarks/engines -p test_call_inputs.py
 ```
+
+### Comparing engines after the remix
+
+Regenerate the calls and use a fresh `ENGINE_RUN` directory for
+`Benchmarks/engines/make_inputs.py` and the engine runners. To use a separate
+audio cache, set `PIPIT_BENCH_AUDIO` to the directory containing `calls/`.
+The input builder checks the call files against their recorded hashes and
+refuses to reuse old transcripts when the inputs change. The scorer checks
+each audio hash again. Compare engines on the same generation of audio.
+
+Overlapping voices can still leak between headsets. For AMI tracks with word
+times, `score.py` lists positions to listen to in `possibleBleedSeconds` in
+`scores.json`. A word of at least three letters matches the opposite track
+within half a second and has no such match on the expected track. A null
+value means the run supplied no usable word times. A match can be a
+coincidence. The word error rate still counts all errors.
 
 Two numbers are added for each call case, both per minute of the scored
 window. They follow `Benchmarks/aec/metrics.py`:
