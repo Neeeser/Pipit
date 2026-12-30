@@ -183,8 +183,9 @@ struct CohereTranscribe2Tests {
         }
         #expect(calls.count == 2)
         let retry = try #require(calls.last)
-        #expect(retry.lowerBound < 18 * Self.rate)
-        #expect(retry.upperBound > Int(18.26 * Double(Self.rate)))
+        let halfSecond = Self.rate / 2
+        #expect(retry.lowerBound <= 18 * Self.rate - halfSecond)
+        #expect(retry.upperBound >= Int(18.26 * Double(Self.rate)) + halfSecond)
         #expect(retry.count < 2 * Self.rate)
         #expect(result.map(\.text) == ["Sure."])
         #expect(result.flatMap(\.words).map(\.start) == [18.01])

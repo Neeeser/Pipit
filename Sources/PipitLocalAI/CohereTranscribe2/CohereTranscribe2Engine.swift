@@ -131,9 +131,10 @@ final class CohereTranscribe2Engine {
         let first = try decode(span)
         if first.text.isEmpty, let burst = isolatedBurst(in: samples, span: span, rate: rate) {
             // Keep the original sample indices so the retry returns meeting
-            // times. Include room for soft consonants on either side.
+            // times. With less than half a second of context the model
+            // mistook a laugh for a reply in an AMI call.
             try Task.checkCancellation()
-            let pad = rate * 4 / 10
+            let pad = rate / 2
             let start = max(span.lowerBound, burst.lowerBound - pad)
             let end = min(span.upperBound, burst.upperBound + pad)
             let reply = try decode(start..<end)
