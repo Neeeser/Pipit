@@ -1,6 +1,7 @@
 import Foundation
-import PipitBench
 import Testing
+
+@testable import PipitBench
 
 /// Controls on the meter itself.
 ///
@@ -542,8 +543,22 @@ struct BenchScorerTests {
         )
     }
 
-    @Test("the greedy branch decides its ties by name")
-    func theGreedyBranchDecidesItsTiesByName() async throws {
+    @Test("An extra speaker cannot change how word errors are counted for everyone else")
+    func exactStreamCost() {
+        func tokens(_ words: String...) -> [BenchScorer.TimedToken] {
+            words.map { .init(text: $0, start: 0, end: 1) }
+        }
+        let otherSpeakers = (0..<17).map { tokens(String($0)) }
+        // Match A with AA (one insertion), B with C (one substitution).
+        // Taking A with C first would leave B with AA and charge three edits.
+        let edits = BenchScorer.streamAssignmentCost(
+            reference: [tokens("a"), tokens("b")] + otherSpeakers,
+            hypothesis: [tokens("c"), tokens("a", "a")] + otherSpeakers, collar: nil)
+        #expect(edits == 2)
+    }
+
+    @Test("matching breaks equal scores in speaker order")
+    func deterministicSpeakerPairing() async throws {
         // Eight clusters over four speakers, ten words each, so every
         // count ties and only the tiebreakers decide the mapping.
         let ties = Self.tiesCase()
@@ -559,7 +574,7 @@ struct BenchScorerTests {
         for mapping in seen {
             #expect(
                 mapping.injective == expected,
-                "count desc, reference asc, hypothesis asc decides every tie"
+                "equal scores must give the same pairing on every run"
             )
             #expect(mapping.strictCorrect == 40)
             #expect(mapping.mergedCorrect == 80)

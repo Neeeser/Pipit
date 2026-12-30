@@ -275,18 +275,7 @@ public actor LiveTranscriptSession {
             usedLabels.formUnion(stable.labels.values)
             var names: [String: String] = [:]
             if let speakers {
-                let clusters = output.clusters.map { cluster in
-                    SpeakerClusterInput(
-                        clusterID: cluster.id, track: .remote, speechSeconds: cluster.speechSeconds,
-                        centroid: VoiceVector.centroid(
-                            output.chunkEmbeddings.filter { $0.clusterID == cluster.id }.map(\.vector)
-                        ),
-                        quality: cluster.quality,
-                        spans: output.intervals.filter { $0.clusterID == cluster.id }.map {
-                            AudioSpan(start: $0.start, end: $0.end)
-                        }
-                    )
-                }
+                let clusters = SpeakerClusterInput.remoteClusters(from: output)
                 let byCluster = try await speakers.liveNames(
                     meetingID: meetingID, clusters: clusters, settings: speakerSettings
                 )

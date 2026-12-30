@@ -5,6 +5,9 @@ meeting output with published reference transcripts. The benchmark covers
 transcription, speaker separation, attribution, chunking, and transcript
 assembly together.
 
+`pipit-eval voice-bench` checks whether Pipit recognises people across meetings
+and keeps overlapping speakers separate. See [Voice matching](#voice-matching).
+
 `pipit-eval summaries` scores the summary and notes a language model writes
 from a transcript. See [Summary evaluation](#summary-evaluation).
 
@@ -50,6 +53,60 @@ suites can detect a regression in one fixed configuration, but they cannot
 support a fair model ranking. `manifest.json` records each case as `ami-train`,
 `ami-dev`, `ami-eval`, `excluded`, or `clean`. Tests restrict `deciding` to
 `ami-eval` and `clean` cases.
+
+## Voice matching
+
+Run both speaker passes locally on the same recordings.
+
+```sh
+scripts/fetch-bench-audio.sh deciding
+scripts/eval.sh voice-bench --out bench-scratch/voices.json
+```
+
+The command builds five voice profiles in a temporary store. It uses solo
+speech from the annotated turns of `EN2002a` and `IS1009a`. Each person has
+at least 45 seconds of speech. The test uses later meetings `EN2002b`,
+`EN2002d` and `IS1009c`, where three other speakers have no profile. All
+speakers in the five NOTSOFAR meetings are strangers. The command checks
+the recording hashes, learns nothing from test audio and removes the
+temporary store when it finishes.
+
+Each meeting gets two rows. The live row runs a single speaker pass on the
+whole clip and measures the final labels. The finished row runs the after-call
+diarizer and matcher. Both rows record which diarizer actually ran. Use
+`--live-only` to skip the finished pass. Add `--seconds 60` to test the
+first minute of each scored clip with the same enrolment audio. The scorer
+cuts the recording and reference turns together and drops words cut in
+half. Each row includes the audio duration and actual model used.
+`livePassSeconds` includes model loading and naming. It measures one
+speaker pass, so it cannot tell you when a name first appeared on screen.
+
+- **Voice matching** uses speech with one reference speaker. For a known
+  speaker, Pipit can give the correct name, give a wrong name or miss the
+  name entirely. If Pipit gives both the right and a wrong name while only
+  one person speaks, the frame counts as wrong. For strangers, the error
+  is giving them any name.
+  `falseNameFrames` also counts names that belong to nobody speaking during
+  overlap or silence.
+- **Separation** pairs each detected voice with at most one reference speaker
+  and vice versa. The JSON counts 10 ms frames per speaker. If two people
+  speak for a second and Pipit detects one, it covers 100 of 200 frames.
+  `separated` counts how many frames also match the paired speaker. `extra`
+  counts voices beyond the reference count. `all` includes the entire clip
+  and `overlap` isolates the times when at least two people spoke.
+- **Overlapping words** use the same words that the transcript attribution
+  score excludes. At each word's midpoint, `overlapWords` counts one correct
+  label, one wrong label, multiple possible labels or no label.
+  `liveWordNames` puts every reference word on its own line and asks the live
+  transcript which name it would show. `liveOverlapWordNames` reports the
+  same counts just for words that overlap another speaker. A word counts
+  once even if several other people speak during it. These checks hold word
+  timing fixed to isolate speaker errors. Use `bench` to measure transcription
+  errors.
+
+For a spot check, `bySpeaker` gives the first wrong name on solo speech in
+seconds from the clip start. Add the reference file's `windowStart` (zero
+for a full meeting) to find the same point in the downloaded audio.
 
 ## Simulated calls
 

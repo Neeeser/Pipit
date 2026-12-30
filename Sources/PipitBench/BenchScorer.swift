@@ -451,46 +451,8 @@ public enum BenchScorer {
                 }
             }
         }
-        if n <= 18 {
-            // Exact assignment over column subsets: table[mask] is the best
-            // cost of pairing the first popcount(mask) rows with the columns
-            // in mask.
-            var table = [Int](repeating: .max, count: 1 << n)
-            table[0] = 0
-            for mask in 0..<(1 << n) where table[mask] != .max {
-                let row = mask.nonzeroBitCount
-                guard row < n else { continue }
-                for column in 0..<n where mask & (1 << column) == 0 {
-                    let candidate = table[mask] + cost[row][column]
-                    let next = mask | (1 << column)
-                    if candidate < table[next] { table[next] = candidate }
-                }
-            }
-            return table[(1 << n) - 1]
-        }
-        // Past eighteen streams the mask no longer fits; a diarizer that
-        // over-split that badly is being measured, not ranked, so a greedy
-        // pairing with deterministic ties is enough.
-        var pairs: [(row: Int, column: Int)] = []
-        for i in 0..<n {
-            for j in 0..<n { pairs.append((i, j)) }
-        }
-        pairs.sort { left, right in
-            if cost[left.row][left.column] != cost[right.row][right.column] {
-                return cost[left.row][left.column] < cost[right.row][right.column]
-            }
-            if left.row != right.row { return left.row < right.row }
-            return left.column < right.column
-        }
-        var usedRows: Set<Int> = []
-        var usedColumns: Set<Int> = []
-        var total = 0
-        for pair in pairs where !usedRows.contains(pair.row) && !usedColumns.contains(pair.column) {
-            usedRows.insert(pair.row)
-            usedColumns.insert(pair.column)
-            total += cost[pair.row][pair.column]
-        }
-        return total
+        let assignment = minimumCostAssignment(cost)
+        return assignment.indices.reduce(0) { $0 + cost[$1][assignment[$1]] }
     }
 
     /// `cpWer` and `tcpWer` for one case.
@@ -572,7 +534,7 @@ public enum BenchScorer {
     }
 
     /// Whether another speaker is talking across this word.
-    private static func overlapped(
+    static func overlapped(
         word: BenchTruth.Word, turns: [BenchTruth.Turn], starts: [Double], longest: Double
     ) -> Bool {
         var index = indexBefore(starts, word.start - longest)
@@ -597,16 +559,9 @@ public enum BenchScorer {
 
     /// Assigns hypothesis keys to reference speakers to maximise correct words.
     ///
-    /// Exhaustive while the permutations stay cheap, greedy once a diarizer has
-    /// over-split badly, which is exactly when the mapping matters most.
-    /// Falling through to no mapping at all scored a ten-cluster run as worse
-    /// than silence.
-    ///
-    /// Both branches produce the same two numbers: the injective mapping is
-    /// scored on its own, and the fill of leftover clusters is scored
-    /// separately. Scoring only after the fill rewards over-splitting, because
-    /// every extra cluster lands on the speaker it mostly covers and counts as
-    /// correct.
+    /// A one-to-one assignment measures how well the system kept voices
+    /// separate. The merged score also credits clusters a user could fold
+    /// back into their most frequent speaker.
     public static func bestMapping(
         pairs: [(reference: String, hypothesis: String?)],
         referenceSpeakers: [String],
@@ -617,60 +572,30 @@ public enum BenchScorer {
             guard let hypothesis = pair.hypothesis else { continue }
             counts[hypothesis, default: [:]][pair.reference, default: 0] += 1
         }
-        guard !hypothesisKeys.isEmpty else {
-            return Mapping(injective: [:], merged: [:], strictCorrect: 0, mergedCorrect: 0)
-        }
+        return bestMapping(counts: counts, referenceSpeakers: referenceSpeakers, hypothesisKeys: hypothesisKeys)
+    }
 
+    static func bestMapping(
+        counts: [String: [String: Int]], referenceSpeakers: [String], hypothesisKeys: [String]
+    ) -> Mapping {
+        // Maximise agreement by minimising its negative. Put the shorter
+        // side in rows so a badly split meeting needs no dummy speakers.
+        let speakersInRows = referenceSpeakers.count <= hypothesisKeys.count
+        let rows = speakersInRows ? referenceSpeakers : hypothesisKeys
+        let columns = speakersInRows ? hypothesisKeys : referenceSpeakers
+        let costs = rows.map { row in
+            columns.map { column in
+                let (key, speaker) = speakersInRows ? (column, row) : (row, column)
+                return -(counts[key]?[speaker] ?? 0)
+            }
+        }
         var injective: [String: String] = [:]
-        if hypothesisKeys.count <= 7 && referenceSpeakers.count <= 7 {
-            var bestScore = -1
-            let keys = hypothesisKeys
-            let refs = referenceSpeakers
-            let keysAreLonger = keys.count >= refs.count
-            let longer = keysAreLonger ? keys : refs
-            let shorter = keysAreLonger ? refs : keys
-            permutations(of: longer, taking: shorter.count) { arrangement in
-                var candidate: [String: String] = [:]
-                for (offset, element) in arrangement.enumerated() {
-                    // The arrangement runs over whichever list is longer, and
-                    // the mapping always reads hypothesis key to reference.
-                    if keysAreLonger {
-                        candidate[element] = shorter[offset]
-                    } else {
-                        candidate[shorter[offset]] = element
-                    }
-                }
-                let score = scoreMapping(candidate, counts: counts)
-                if score > bestScore {
-                    bestScore = score
-                    injective = candidate
-                }
-            }
-        } else {
-            var flattened: [(hypothesis: String, reference: String, count: Int)] = []
-            for (hypothesis, byReference) in counts {
-                for (reference, count) in byReference {
-                    flattened.append((hypothesis, reference, count))
-                }
-            }
-            // A Swift dictionary iterates in a per-process random order and
-            // count ties are common, so the comparator decides every tie
-            // itself: without the names in it the same input scores two
-            // different mappings on two runs.
-            flattened.sort { left, right in
-                if left.count != right.count { return left.count > right.count }
-                if left.reference != right.reference { return left.reference < right.reference }
-                return left.hypothesis < right.hypothesis
-            }
-            var usedKeys: Set<String> = []
-            var usedRefs: Set<String> = []
-            for entry in flattened {
-                guard !usedKeys.contains(entry.hypothesis), !usedRefs.contains(entry.reference) else {
-                    continue
-                }
-                injective[entry.hypothesis] = entry.reference
-                usedKeys.insert(entry.hypothesis)
-                usedRefs.insert(entry.reference)
+        for (index, column) in minimumCostAssignment(costs).enumerated() where costs[index][column] < 0 {
+            let (row, other) = (rows[index], columns[column])
+            if speakersInRows {
+                injective[other] = row
+            } else {
+                injective[row] = other
             }
         }
         // A key left unmapped takes its own most common reference speaker,
@@ -704,25 +629,59 @@ public enum BenchScorer {
         return total
     }
 
-    private static func permutations(
-        of elements: [String], taking count: Int, _ body: ([String]) -> Void
-    ) {
-        var chosen: [String] = []
-        var used = [Bool](repeating: false, count: elements.count)
-        func step() {
-            if chosen.count == count {
-                body(chosen)
-                return
-            }
-            for index in elements.indices where !used[index] {
-                used[index] = true
-                chosen.append(elements[index])
-                step()
-                chosen.removeLast()
-                used[index] = false
-            }
+    /// Hungarian assignment. Each row gets one distinct column. There are
+    /// at least as many columns as rows. Index zero holds the new row while
+    /// we look for the cheapest way to extend the previous pairing.
+    static func minimumCostAssignment(_ costs: [[Int]]) -> [Int] {
+        guard let columns = costs.first?.count else { return [] }
+        let rows = costs.count
+        precondition(rows <= columns)
+        var rowPrice = [Int](repeating: 0, count: rows + 1)
+        var columnPrice = [Int](repeating: 0, count: columns + 1)
+        var owner = [Int](repeating: 0, count: columns + 1)
+        var previous = [Int](repeating: 0, count: columns + 1)
+        for row in 1...rows {
+            owner[0] = row
+            var column = 0
+            var visited = [Bool](repeating: false, count: columns + 1)
+            var slack = [Int](repeating: .max, count: columns + 1)
+            repeat {
+                visited[column] = true
+                let current = owner[column]
+                var delta = Int.max
+                var next = 0
+                for candidate in 1...columns where !visited[candidate] {
+                    let cost = costs[current - 1][candidate - 1] - rowPrice[current] - columnPrice[candidate]
+                    if cost < slack[candidate] {
+                        slack[candidate] = cost
+                        previous[candidate] = column
+                    }
+                    if slack[candidate] < delta {
+                        delta = slack[candidate]
+                        next = candidate
+                    }
+                }
+                for index in 0...columns {
+                    if visited[index] {
+                        rowPrice[owner[index]] += delta
+                        columnPrice[index] -= delta
+                    } else {
+                        slack[index] -= delta
+                    }
+                }
+                column = next
+            } while owner[column] != 0
+            repeat {
+                let prior = previous[column]
+                owner[column] = owner[prior]
+                column = prior
+            } while column != 0
         }
-        step()
+        var assignment = [Int](repeating: 0, count: rows)
+        for column in 1...columns where owner[column] != 0 {
+            assignment[owner[column] - 1] = column - 1
+        }
+        return assignment
     }
 
     // MARK: - diarization
