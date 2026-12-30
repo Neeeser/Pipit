@@ -1,0 +1,196 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Pipit.Desktop.App"
+             Name="Pipit">
+  <Application.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Light">
+          <SolidColorBrush x:Key="Surface" Color="#FFFFFF"/>
+          <SolidColorBrush x:Key="Side" Color="#F1F3F6"/>
+          <SolidColorBrush x:Key="Ink" Color="#262628"/>
+          <SolidColorBrush x:Key="Dim" Color="#64686F"/>
+          <SolidColorBrush x:Key="Line" Color="#DCDFE4"/>
+          <SolidColorBrush x:Key="Hover" Color="#E9EBEF"/>
+          <SolidColorBrush x:Key="Select" Color="#D4E4FA"/>
+          <SolidColorBrush x:Key="Blue" Color="#1362BA"/>
+          <SolidColorBrush x:Key="Red" Color="#BB263F"/>
+          <SolidColorBrush x:Key="SoftRed" Color="#FDE7E9"/>
+          <SolidColorBrush x:Key="Warm" Color="#FFF3D8"/>
+          <SolidColorBrush x:Key="Green" Color="#157251"/>
+          <SolidColorBrush x:Key="Controls" Color="#F0F2F5"/>
+          <SolidColorBrush x:Key="Picked" Color="#FFFFFF"/>
+          <SolidColorBrush x:Key="Player" Color="#FAFBFD"/>
+          <SolidColorBrush x:Key="Track" Color="#E8EBEF"/>
+          <SolidColorBrush x:Key="Voice0" Color="#BD5510"/>
+          <SolidColorBrush x:Key="Voice1" Color="#AB32B4"/>
+          <SolidColorBrush x:Key="Voice2" Color="#7541B6"/>
+          <SolidColorBrush x:Key="Voice3" Color="#935D38"/>
+          <SolidColorBrush x:Key="Voice4" Color="#047A72"/>
+          <SolidColorBrush x:Key="Voice5" Color="#2D60BA"/>
+          <SolidColorBrush x:Key="Voice6" Color="#B02F61"/>
+          <SolidColorBrush x:Key="Voice7" Color="#566E11"/>
+          <SolidColorBrush x:Key="Tint0" Color="#FFF0DF"/>
+          <SolidColorBrush x:Key="Tint1" Color="#F6E4F7"/>
+          <SolidColorBrush x:Key="Tint2" Color="#EEE5FB"/>
+          <SolidColorBrush x:Key="Tint3" Color="#F5EAE0"/>
+          <SolidColorBrush x:Key="Tint4" Color="#D6F4F0"/>
+          <SolidColorBrush x:Key="Tint5" Color="#E0ECFF"/>
+          <SolidColorBrush x:Key="Tint6" Color="#F8DEE8"/>
+          <SolidColorBrush x:Key="Tint7" Color="#E9F1D6"/>
+          <SolidColorBrush x:Key="Video" Color="#188B4D"/>
+          <SolidColorBrush x:Key="VideoWash" Color="#D9EFDE"/>
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Dark">
+          <SolidColorBrush x:Key="Surface" Color="#202022"/>
+          <SolidColorBrush x:Key="Side" Color="#25272B"/>
+          <SolidColorBrush x:Key="Ink" Color="#F2F2F5"/>
+          <SolidColorBrush x:Key="Dim" Color="#B0B3BB"/>
+          <SolidColorBrush x:Key="Line" Color="#40434A"/>
+          <SolidColorBrush x:Key="Hover" Color="#383C42"/>
+          <SolidColorBrush x:Key="Select" Color="#2A4568"/>
+          <SolidColorBrush x:Key="Blue" Color="#80B7FF"/>
+          <SolidColorBrush x:Key="Red" Color="#FF98A4"/>
+          <SolidColorBrush x:Key="SoftRed" Color="#49212C"/>
+          <SolidColorBrush x:Key="Warm" Color="#44331F"/>
+          <SolidColorBrush x:Key="Green" Color="#68DAB3"/>
+          <SolidColorBrush x:Key="Controls" Color="#34373D"/>
+          <SolidColorBrush x:Key="Picked" Color="#50545D"/>
+          <SolidColorBrush x:Key="Player" Color="#2C2E33"/>
+          <SolidColorBrush x:Key="Track" Color="#414247"/>
+          <SolidColorBrush x:Key="Voice0" Color="#FFAB6A"/>
+          <SolidColorBrush x:Key="Voice1" Color="#EA94F8"/>
+          <SolidColorBrush x:Key="Voice2" Color="#C8A2FF"/>
+          <SolidColorBrush x:Key="Voice3" Color="#E7B794"/>
+          <SolidColorBrush x:Key="Voice4" Color="#71DFCE"/>
+          <SolidColorBrush x:Key="Voice5" Color="#95B8FF"/>
+          <SolidColorBrush x:Key="Voice6" Color="#FF98B9"/>
+          <SolidColorBrush x:Key="Voice7" Color="#BDD96A"/>
+          <SolidColorBrush x:Key="Tint0" Color="#493526"/>
+          <SolidColorBrush x:Key="Tint1" Color="#4B2E51"/>
+          <SolidColorBrush x:Key="Tint2" Color="#403257"/>
+          <SolidColorBrush x:Key="Tint3" Color="#49372E"/>
+          <SolidColorBrush x:Key="Tint4" Color="#203D3D"/>
+          <SolidColorBrush x:Key="Tint5" Color="#253F61"/>
+          <SolidColorBrush x:Key="Tint6" Color="#542D40"/>
+          <SolidColorBrush x:Key="Tint7" Color="#34412A"/>
+          <SolidColorBrush x:Key="Video" Color="#65DA90"/>
+          <SolidColorBrush x:Key="VideoWash" Color="#203F32"/>
+        </ResourceDictionary>
+      </ResourceDictionary.ThemeDictionaries>
+    </ResourceDictionary>
+  </Application.Resources>
+  <Application.Styles>
+    <FluentTheme />
+    <Style Selector="Window">
+      <Setter Property="Background" Value="{DynamicResource Surface}"/>
+      <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+      <Setter Property="FontSize" Value="14"/>
+    </Style>
+    <Style Selector="Button">
+      <Setter Property="CornerRadius" Value="8"/>
+      <Setter Property="FontWeight" Value="Medium"/>
+      <Setter Property="Padding" Value="12,8"/>
+      <Setter Property="HorizontalContentAlignment" Value="Center"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+      <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+      <Setter Property="Background" Value="{DynamicResource Surface}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource Line}"/>
+    </Style>
+    <Style Selector="Button.flat">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="Padding" Value="9,7"/>
+    </Style>
+    <Style Selector="Button.flat:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Hover}"/>
+      <Setter Property="BorderBrush" Value="Transparent"/>
+    </Style>
+    <Style Selector="Button.selected">
+      <Setter Property="Background" Value="{DynamicResource Select}"/>
+      <Setter Property="Foreground" Value="{DynamicResource Blue}"/>
+    </Style>
+    <Style Selector="Button.primary, Button.stop">
+      <Setter Property="Background" Value="#1768C7"/>
+      <Setter Property="Foreground" Value="White"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="Padding" Value="15,10"/>
+    </Style>
+    <Style Selector="Button.primary:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="#104993"/>
+      <Setter Property="Foreground" Value="White"/>
+    </Style>
+    <Style Selector="Button.stop">
+      <Setter Property="Background" Value="#BA2438"/>
+    </Style>
+    <Style Selector="Button.stop:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="#961A2B"/>
+      <Setter Property="Foreground" Value="White"/>
+    </Style>
+    <Style Selector="Button:pressed /template/ ContentPresenter">
+      <Setter Property="Opacity" Value="0.78"/>
+    </Style>
+    <Style Selector="TextBox, ComboBox">
+      <Setter Property="CornerRadius" Value="8"/>
+      <Setter Property="MinHeight" Value="36"/>
+      <Setter Property="Background" Value="{DynamicResource Surface}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource Line}"/>
+      <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+      <Setter Property="Padding" Value="11,8"/>
+    </Style>
+    <Style Selector="Button.tool">
+      <Setter Property="MinHeight" Value="28"/>
+      <Setter Property="MinWidth" Value="30"/>
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="CornerRadius" Value="6"/>
+      <Setter Property="Padding" Value="6,4"/>
+    </Style>
+    <Style Selector="Button.picked">
+      <Setter Property="Background" Value="{DynamicResource Picked}"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+    </Style>
+    <Style Selector="ListBox.meetings ListBoxItem, ListBox.transcript ListBoxItem">
+      <Setter Property="CornerRadius" Value="8"/>
+      <Setter Property="Padding" Value="0"/>
+      <Setter Property="Margin" Value="0"/>
+      <Setter Property="MinHeight" Value="0"/>
+      <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+    </Style>
+    <Style Selector="ListBoxItem:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Hover}"/>
+    </Style>
+    <Style Selector="ListBoxItem:selected /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Select}"/>
+    </Style>
+    <Style Selector="ListBox.library ListBoxItem /template/ ContentPresenter, ListBox.library ListBoxItem:selected /template/ ContentPresenter, ListBox.library ListBoxItem:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="Transparent"/>
+    </Style>
+    <Style Selector="ListBox.library ListBoxItem:pointerover Border.entry">
+      <Setter Property="Background" Value="{DynamicResource Hover}"/>
+    </Style>
+    <Style Selector="ListBox.library ListBoxItem:selected Border.entry">
+      <Setter Property="Background" Value="{DynamicResource Select}"/>
+    </Style>
+    <Style Selector="ListBox.library ListBoxItem:selected TextBlock.entryTitle">
+      <Setter Property="FontWeight" Value="SemiBold"/>
+    </Style>
+    <Style Selector="ListBox.transcript ListBoxItem:selected /template/ ContentPresenter">
+      <Setter Property="Background" Value="Transparent"/>
+    </Style>
+    <Style Selector="ListBox.transcript ListBoxItem Button.turnOptions">
+      <Setter Property="Opacity" Value="0"/>
+    </Style>
+    <Style Selector="ListBox.transcript ListBoxItem:pointerover Button.turnOptions, ListBox.transcript ListBoxItem:focus-within Button.turnOptions, ListBox.transcript ListBoxItem:selected Button.turnOptions">
+      <Setter Property="Opacity" Value="1"/>
+    </Style>
+    <Style Selector="Button.transport">
+      <Setter Property="Background" Value="{DynamicResource Ink}"/>
+    </Style>
+    <Style Selector="Button.transport:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Dim}"/>
+    </Style>
+    <Style Selector="ScrollViewer">
+      <Setter Property="HorizontalScrollBarVisibility" Value="Disabled"/>
+    </Style>
+  </Application.Styles>
+</Application>

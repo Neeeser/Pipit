@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <InternalsVisibleTo Include="Pipit.Desktop.Tests" />
+    <EmbeddedResource Include="../../extension/shared/meeting-sites.json" LogicalName="Pipit.MeetingSites" />
+    <ProjectReference Include="../Pipit.Archive/Pipit.Archive.csproj" />
+    <ProjectReference Include="../Pipit.Capture/Pipit.Capture.csproj" />
+    <ProjectReference Include="../Pipit.Speech/Pipit.Speech.csproj" />
+    <ProjectReference Include="../Pipit.CloudSpeech/Pipit.CloudSpeech.csproj" />
+    <PackageReference Include="NAudio" Version="3.4.0" />
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.0.9" />
+  </ItemGroup>
+</Project>
