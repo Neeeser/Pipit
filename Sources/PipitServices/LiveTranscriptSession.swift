@@ -180,7 +180,9 @@ public actor LiveTranscriptSession {
         heard = max(heard, converted.start + converted.samples.count)
         switch item.track {
         case .remote:
-            echo?.addReference(converted.samples, start: converted.start)
+            if let tail = echo?.addReference(converted.samples, start: converted.start) {
+                send(tail.samples, start: tail.start, to: .mic)
+            }
             writeRemoteTrack(converted.samples, start: converted.start)
             send(converted.samples, start: converted.start, to: .remote)
         case .mic:

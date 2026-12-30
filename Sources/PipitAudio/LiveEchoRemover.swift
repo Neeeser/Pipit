@@ -51,8 +51,11 @@ public final class LiveEchoRemover {
         )
     }
 
-    /// Adds remote samples starting at timeline index `start`.
-    public func addReference(_ samples: [Float], start: Int) {
+    /// A remote packet may be the first packet after a pause. Deliver the
+    /// last microphone samples while their reference is still available.
+    @discardableResult
+    public func addReference(_ samples: [Float], start: Int) -> (samples: [Float], start: Int)? {
+        let previous = flushBeforeGap(at: start)
         if reference.isEmpty || start - (referenceStart + reference.count) > Self.restartGap {
             if start - (referenceStart + reference.count) > Self.restartGap { resetProbe() }
             reference = []
@@ -64,21 +67,20 @@ public final class LiveEchoRemover {
         } else if start < end {
             // Overlap after a resync: keep what is already there.
             let skip = end - start
-            guard skip < samples.count else { return }
+            guard skip < samples.count else { return previous }
             reference += samples[skip...]
-            return
+            return previous
         }
         reference += samples
+        return previous
     }
 
     /// Adds microphone samples starting at timeline index `start`, and returns
     /// whatever could be cleaned so far, with the index of its first sample.
     public func addMicrophone(_ samples: [Float], start: Int) -> (samples: [Float], start: Int)? {
-        if mic.isEmpty || start - (micStart + mic.count) > Self.restartGap {
-            // Less than a block is left over from before a pause, and the
-            // live text loses nothing that matters by dropping it.
-            if start - (micStart + mic.count) > Self.restartGap { resetProbe() }
-            mic = []
+        let previous = flushBeforeGap(at: start)
+        if mic.isEmpty {
+            if start - micStart > Self.restartGap { resetProbe() }
             micStart = start
         }
         let end = micStart + mic.count
@@ -88,7 +90,14 @@ public final class LiveEchoRemover {
         } else if end - start < samples.count {
             mic += samples[(end - start)...]
         }
-        return drain(force: false)
+        // The two sides of a pause need separate timestamps. If the old
+        // tail went out now, the next packet or flush will drain this one.
+        return previous ?? drain(force: false)
+    }
+
+    private func flushBeforeGap(at start: Int) -> (samples: [Float], start: Int)? {
+        guard !mic.isEmpty, start - (micStart + mic.count) > Self.restartGap else { return nil }
+        return flush()
     }
 
     /// Cleans everything held, padding the call audio with silence, for the end

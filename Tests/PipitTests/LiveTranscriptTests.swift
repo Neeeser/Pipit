@@ -188,6 +188,33 @@ struct LiveTranscriptTests {
         #expect(canceller.references.first == [Float](repeating: 0, count: 160))
     }
 
+    @Test("a pause preserves the last reply even while the echo filter waits for call audio")
+    func echoPause() {
+        for remoteFirst in [false, true] {
+            let recorder = RecordingCanceller(block: 160)
+            let remover = LiveEchoRemover(canceller: recorder, leadFrames: 1_184)
+            let initial = [Float](repeating: 0.25, count: 1_603)
+            let later = [Float](repeating: 0.5, count: 1_600)
+            var chunks: [(samples: [Float], start: Int)] = []
+            func receive(_ chunk: (samples: [Float], start: Int)?) {
+                if let chunk { chunks.append(chunk) }
+            }
+            remover.addReference(initial, start: 0)
+            receive(remover.addMicrophone(initial, start: 0))
+            if remoteFirst { receive(remover.addReference(later, start: 64_000)) }
+            receive(remover.addMicrophone(later, start: 64_000))
+            if !remoteFirst { receive(remover.addReference(later, start: 64_000)) }
+            receive(remover.flush())
+            let before = chunks.filter { $0.start < 64_000 }
+            let after = chunks.filter { $0.start >= 64_000 }
+            #expect(before.map(\.start) == [0, 320])
+            #expect(before.flatMap(\.samples) == initial)
+            #expect(after.first?.start == 64_000)
+            #expect(after.flatMap(\.samples) == later)
+            #expect(recorder.references[2].first == initial.first)
+        }
+    }
+
     @Test("after a paused recording the microphone starts again at the new position")
     func echoRestartsAfterPause() {
         let canceller = RecordingCanceller(block: 4)
