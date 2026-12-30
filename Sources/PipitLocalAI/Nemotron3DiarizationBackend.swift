@@ -33,6 +33,7 @@ public struct Nemotron3DiarizationBackend: DiarizationBackend {
 
     private let models: LocalModelManager
     private let preset: Preset
+    var onlyIfIdle = false
 
     public init(models: LocalModelManager, preset: Preset = .offline) {
         self.models = models
@@ -52,7 +53,8 @@ public struct Nemotron3DiarizationBackend: DiarizationBackend {
     public func diarize(
         audio: URL, progress: @escaping @Sendable (Double) -> Void
     ) async throws -> DiarizationOutput {
-        try await models.nemotron3Diarize(audio: audio, preset: preset, progress: progress)
+        try await models.nemotron3Diarize(
+            audio: audio, preset: preset, onlyIfIdle: onlyIfIdle, progress: progress)
     }
 
     /// The timeline in the pipeline's terms: one interval per segment, one
@@ -231,6 +233,15 @@ extension LocalModelManager {
         startNemotronPreparation()
     }
 
+    /// Core ML can serialize compilations on the Neural Engine. Loading
+    /// Nemotron before the clusterer can delay the first labels by minutes.
+    public func prepareLiveSpeakers() {
+        guard loadedUnits.contains(.diarizer), !nemotronReadyForLive, receipts[.nemotronDiarizer] != nil else {
+            return
+        }
+        startNemotronPreparation()
+    }
+
     /// Compiles the model for the Neural Engine in the background, so the first
     /// meeting after an install does not wait for it.
     ///
@@ -245,6 +256,7 @@ extension LocalModelManager {
         if let running = nemotronPreparation, !running.isCancelled { return }
         guard Self.nemotron3FilesPresent(.offline, directory: locations.nemotronDiarizerDirectory)
         else { return }
+        nemotronReadyForLive = false
         nemotronPreparationGeneration &+= 1
         let generation = nemotronPreparationGeneration
         let modelLease = lease()
@@ -281,6 +293,7 @@ extension LocalModelManager {
             try? Data((ModelNames.Nemotron3.weightsVersion + "\n").utf8).write(to: marker, options: .atomic)
         }
         guard nemotronPreparationGeneration == generation else { return }
+        nemotronReadyForLive = compiled && receipts[.nemotronDiarizer] != nil
         nemotronPreparation = nil
     }
 
@@ -288,6 +301,7 @@ extension LocalModelManager {
     /// load inside it cannot be interrupted, so the task itself ends when that
     /// load returns, and cleans up after itself then.
     func cancelNemotronPreparation() {
+        nemotronReadyForLive = false
         guard let running = nemotronPreparation, !running.isCancelled else { return }
         running.cancel()
         nemotronPreparationGeneration &+= 1
@@ -309,20 +323,24 @@ extension LocalModelManager {
     /// bench-only presets fetch on first use, so selecting one is the consent
     /// for its download.
     func nemotron3Diarize(
-        audio: URL, preset: Nemotron3DiarizationBackend.Preset,
+        audio: URL, preset: Nemotron3DiarizationBackend.Preset, onlyIfIdle: Bool,
         progress: @escaping @Sendable (Double) -> Void
     ) async throws -> DiarizationOutput {
         try Task.checkCancellation()
         let modelLease = lease()
         defer { modelLease.release() }
         let root = locations.root
-        await waitForNemotronPreparation()
+        if onlyIfIdle {
+            guard nemotronReadyForLive else { throw Nemotron3RunQueue.Busy() }
+        } else {
+            await waitForNemotronPreparation()
+        }
         if preset == .offline,
             !Self.nemotron3FilesPresent(preset, directory: locations.nemotronDiarizerDirectory)
         {
             throw LocalModelError.notInstalled
         }
-        return try await Self.nemotron3Runs.run {
+        return try await Self.nemotron3Runs.run(onlyIfIdle: onlyIfIdle) {
             var provenance = Nemotron3DiarizationBackend.provenance(preset: preset)
             // Nothing is reported until audio flows through the model. A
             // fraction sent while the model loads would sit still for that
@@ -373,11 +391,19 @@ extension LocalModelManager {
 /// cancellation, and two callers' tasks run side by side unless something
 /// orders them.
 actor Nemotron3RunQueue {
+    struct Busy: Error {}
     private var tail: Task<Void, Never>?
+    private var pending = 0
 
     func run<Output: Sendable>(
+        onlyIfIdle: Bool = false,
         _ work: @escaping @Sendable () async throws -> Output
     ) async throws -> Output {
+        // A meeting can claim the model between a separate availability
+        // check and this call. Reserve the queue before suspending.
+        if onlyIfIdle && pending > 0 { throw Busy() }
+        pending += 1
+        defer { pending -= 1 }
         let previous = tail
         let task = Task.detached(priority: .userInitiated) { () async throws -> Output in
             await previous?.value

@@ -24,14 +24,15 @@ import Synchronization
 /// a crowded meeting, and the clusterer over-counts real meetings. A person who
 /// knows the count types it, which sends the meeting to the clusterer.
 ///
-/// Live diarization during a call stays on the clusterer: it reruns on growing
-/// scratch files and has not been measured with Nemotron.
+/// The live pass uses this same fallback policy once the overlap model
+/// is ready, with overlapping segments enabled on the fallback as well.
 public struct LocalDiarizationBackend: DiarizationBackend {
     /// Why the offline clusterer ran in place of Nemotron. Recorded as the
     /// run's `diarizerReason`.
     public enum Reason: String, Sendable {
         case speakerCountRequested
         case modelNotInstalled
+        case modelBusy
         case modelFailed
         /// Nemotron ran and its answer was kept.
         case preferred
@@ -94,6 +95,9 @@ public struct LocalDiarizationBackend: DiarizationBackend {
             }
         } catch is CancellationError {
             throw CancellationError()
+        } catch is Nemotron3RunQueue.Busy {
+            try Task.checkCancellation()
+            reason = .modelBusy
         } catch LocalModelError.notInstalled {
             reason = .modelNotInstalled
         } catch {

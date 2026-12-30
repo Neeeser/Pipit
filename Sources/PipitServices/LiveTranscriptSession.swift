@@ -252,6 +252,7 @@ public actor LiveTranscriptSession {
                 continue
             }
             let took = Date().timeIntervalSince(started)
+            if speakerPasses == 1, !Task.isCancelled { await models.prepareLiveSpeakers() }
             wait = min(Self.speakerPassLongestWait, max(Self.speakerPassShortestWait, took * 4))
         }
     }
@@ -267,7 +268,9 @@ public actor LiveTranscriptSession {
         defer { speakerPasses += 1 }
         do {
             try remote.seal()
-            let output = try await models.diarizeLive(audio: remote.url)
+            let output = try await models.diarizeLive(
+                audio: remote.url, waitForModel: false,
+                matchVoices: speakers != nil && speakerSettings.recognizeKnownVoices)
             let offset = Double(first) / LiveTrackResampler.sampleRate
             let intervals = output.intervals.map {
                 LiveSpeakerLabels.Interval(start: $0.start + offset, end: $0.end + offset, cluster: $0.clusterID)

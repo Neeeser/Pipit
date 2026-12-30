@@ -13,6 +13,7 @@ public struct FluidAudioDiarizationBackend: DiarizationBackend {
     /// Cached under this key so "re-analyze speakers" can skip segmentation and
     /// embedding extraction, which are 97% of the work.
     private let cacheKey: String?
+    fileprivate var live = false
 
     public init(models: LocalModelManager, cacheKey: String? = nil) {
         self.models = models
@@ -31,7 +32,7 @@ public struct FluidAudioDiarizationBackend: DiarizationBackend {
         audio: URL, progress: @escaping @Sendable (Double) -> Void
     ) async throws -> DiarizationOutput {
         try await models.diarize(
-            audio: audio, cacheKey: cacheKey, speakerCount: nil, progress: progress
+            audio: audio, cacheKey: cacheKey, speakerCount: nil, live: live, progress: progress
         )
     }
 }
@@ -103,11 +104,29 @@ extension LocalModelManager {
         return config
     }
 
-    /// Diarizes the call audio of a meeting that is still recording, from a
-    /// scratch file of the audio so far. Nothing is cached between passes:
-    /// each covers more audio than the last.
-    public func diarizeLive(audio: URL) async throws -> DiarizationOutput {
-        try await diarize(audio: audio, cacheKey: nil, speakerCount: nil, live: true, progress: { _ in })
+    /// Keep the first passes on the clusterer. With little solo speech the
+    /// overlap model missed more known voices in the first two minutes.
+    /// A replay can wait for a cold model load. A recording never should.
+    public func diarizeLive(
+        audio: URL, waitForModel: Bool = true, matchVoices: Bool = true
+    ) async throws -> DiarizationOutput {
+        var fallback = FluidAudioDiarizationBackend(models: self)
+        fallback.live = true
+        guard waitForModel || nemotronReadyForLive,
+            MonoAudioDecoder.durationSeconds(audio) >= 180,
+            Self.nemotron3FilesPresent(.offline, directory: locations.nemotronDiarizerDirectory)
+        else {
+            return try await fallback.diarize(audio: audio) { _ in }
+        }
+        var primary = Nemotron3DiarizationBackend(models: self)
+        primary.onlyIfIdle = !waitForModel
+        let backend = LocalDiarizationBackend(primary: primary, fallback: fallback)
+        var output = try await backend.diarize(audio: audio) { _ in }
+        guard matchVoices, output.configuration["diarizer"] == "nemotron3" else { return output }
+        try Task.checkCancellation()
+        let solo = DiarizationInterval.soloSpeech(output.intervals)
+        output.chunkEmbeddings = try await embed(audio: audio, intervals: solo, live: true)
+        return output
     }
 
     /// Diarizes one file.
@@ -364,13 +383,24 @@ extension LocalModelManager {
     /// more than that. The returned times are mapped back onto the original
     /// timeline, so a later line-level correction can find the vectors that
     /// cover it.
-    func embed(audio: URL, intervals: [DiarizationInterval]) async throws -> [DiarizationChunkEmbedding] {
+    func embed(audio: URL, intervals: [DiarizationInterval], live: Bool = false) async throws
+        -> [DiarizationChunkEmbedding]
+    {
         guard !intervals.isEmpty else { return [] }
         let modelLease = lease()
         defer { modelLease.release() }
         let models = try await loadedDiarizerModels()
-        let samples = try MonoAudioDecoder.loadMono16k(audio)
-        guard !samples.isEmpty else { return [] }
+        // A live pass reads the growing file repeatedly. Keep the source
+        // on disk and limit each voice to three minutes of solo speech.
+        let disk = live ? try AudioSourceFactory().makeDiskBackedSource(from: audio, targetSampleRate: 16_000).0 : nil
+        defer { disk?.cleanup() }
+        let samples: any AudioSampleSource
+        if let disk {
+            samples = disk
+        } else {
+            samples = ArrayAudioSampleSource(samples: try MonoAudioDecoder.loadMono16k(audio))
+        }
+        guard samples.sampleCount > 0 else { return [] }
         let rate = 16_000.0
 
         var byCluster: [String: [DiarizationInterval]] = [:]
@@ -390,10 +420,19 @@ extension LocalModelManager {
             var mapping: [(concatStart: Double, concatEnd: Double, originalStart: Double)] = []
             for interval in ordered {
                 let first = max(0, Int(interval.start * rate))
-                let last = min(samples.count, Int(interval.end * rate))
+                try Task.checkCancellation()
+                let last = min(samples.sampleCount, Int(interval.end * rate))
                 guard last > first else { continue }
-                let concatStart = Double(concatenated.count) / rate
-                concatenated.append(contentsOf: samples[first..<last])
+                let count = live ? min(last - first, 180 * 16_000 - concatenated.count) : last - first
+                guard count > 0 else { break }
+                let offset = concatenated.count
+                let concatStart = Double(offset) / rate
+                concatenated.append(contentsOf: repeatElement(0, count: count))
+                try concatenated.withUnsafeMutableBufferPointer { buffer in
+                    if let base = buffer.baseAddress {
+                        try samples.copySamples(into: base.advanced(by: offset), offset: first, count: count)
+                    }
+                }
                 mapping.append(
                     (
                         concatStart: concatStart,
