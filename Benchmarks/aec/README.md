@@ -13,6 +13,7 @@ name, and how many of my own words went missing.
 | `candidates.py` | Every canceller under test behind one `run(mic, ref, out)` signature. |
 | `harness.py` | Runs one tier of recordings through every candidate, transcribes the outputs with parakeet through `pipit-eval asr --json`, and writes `results-<tier>.json` and `.md`. |
 | `metrics.py` | Echo removed, residual correlation, SI-SDR, and the transcript scores. |
+| `check_timing.py` | Tests early and late call audio with separate scores for echo, local speech and overlap. |
 | `aecmos.py` | Microsoft's AECMOS scorer (MIT), without the torch import. |
 | `requirements.txt` | Python packages for the harness. |
 
@@ -33,10 +34,16 @@ name, and how many of my own words went missing.
 
 ## Scores
 
-Transcript first. `leakedPerMinute` counts output words that the call audio
-said within three seconds and the user did not. `lostPerMinute` counts the
-user's words that the output no longer holds within three seconds, and
-`keptShare` is the rest of them as a share. `echoRemovedMedianDB` is measured
+The word counts compare recognizer outputs. They can miss the same word on
+both recordings. Each local reference word can explain one matching output
+word within three seconds. `keptShare` is the fraction matched.
+`lostPerMinute` counts unmatched local words per scored minute of clips with
+local reference words. The table gives this duration as `localReferenceMinutes`.
+`leakedPerMinute` counts remaining output words also heard on the call track
+within three seconds, excluding short and common words. It uses all scored
+minutes. `--skip-seconds` removes the opening from both rates.
+
+`echoRemovedMedianDB` is measured
 on the audio over remote windows, never taken from a canceller's own report.
 `siSdrMeanDB` compares against the clean near-end after removing the
 canceller's own block delay. `aecmosEcho` and `aecmosOther` are the 1 to 5
@@ -58,6 +65,34 @@ export LOCALVQE_BIN=/path/to/localvqe   # built from github.com/localai-org/Loca
 `--offset-shift S` moves every reference by `S` seconds first, which is how a
 recording that stalled mid-call looks to the canceller.
 
+Run candidates you want to compare together. Each invocation regenerates the
+audio and replaces the results table for that tier and its options. Only
+transcripts with the same audio and evaluation binary are reused.
+
+## When the microphone hears the call first
+
+After fetching the synthetic tier and building `pipit-eval`, run
+
+```sh
+.venv/bin/python Benchmarks/aec/check_timing.py --work .build/aec-timing --limit 8
+.venv/bin/python -m unittest discover -s Benchmarks/aec
+```
+
+The check uses each clip's separate echo, call and local speech files.
+It measures the peak delay and shifts the call track to put the echo
+30 ms early, on time or 70 ms late. No offset is supplied to Pipit.
+Each case plays the echo alone, both voices together, then the local
+voice alone. These are three views of the same source, not three independent
+recordings. Listen to `mic.wav` and `clean.wav` in the case directory.
+`report.json` records whether Pipit would use the result. A rejected
+cleanup is scored as the original microphone.
+
+In `timing.json`, more echo removal is better, local loss should stay near
+zero and higher overlap SI-SDR means the output during simultaneous speech
+more closely resembles the clean local voice. Check all three together.
+The delay check measures the recorded pass. The Swift tests also exercise
+live capture in small packets.
+
 ## The pass Pipit ships
 
 `pipit-eval aec --mic FILE --reference FILE --out FILE` runs the shipped pass
@@ -70,9 +105,13 @@ how a change to either stage is checked again.
 The pass that shipped before 12 September 2026, WebRTC AEC3, is not a
 candidate in `candidates.py` any more, because its source left the repository
 with it. Its row in the results below was measured once, from a scratch build
-of commit `aa42831` behind the current alignment and 10 ms lead.
+of commit `aa42831` with the alignment and 10 ms lead used at the time.
 
 ## Results
+
+The historical tables below predate one-to-one word matching and the
+scored-minute denominators. Rerun all candidates together for a new
+comparison.
 
 Run on 10 October 2026 with the shipped pass as of commit `4be35d0`. Every
 figure is a rate over all the clips of a tier. Older figures for this

@@ -8,6 +8,7 @@ the clip, the call audio, and the near-end truth, produced in one batch by
 from __future__ import annotations
 
 import re
+from collections import defaultdict, deque
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -155,23 +156,31 @@ def transcript_score(
 
     A leaked word is in the output and in the remote track's own transcript within
     ``window_s``, and not in the near-end truth within the same window. A lost
-    word is in the truth and nowhere in the output within the window. Short
+    word has no remaining output match. Each local word can explain at most
+    one output token, even when the same word occurs twice. Short
     function words are skipped for leaks because the call audio and the user
     both say them.
     """
     score = TranscriptScore(output_words=len(output), far_words=len(far), truth_words=len(truth or []))
     skip = {"a", "an", "the", "and", "or", "of", "to", "in", "on", "it", "is", "i", "you", "we", "so", "uh", "um", "yeah", "okay", "ok", "yes", "no", "like", "that", "this"}
-    for word in output:
+    # With equal-width time windows, the earliest available match leaves
+    # the most opportunities to match later repetitions of the same word.
+    local: dict[str, deque[float]] = defaultdict(deque)
+    for word in sorted(truth or [], key=lambda w: w.start):
+        local[word.text].append(word.start)
+    for word in sorted(output, key=lambda w: w.start):
+        starts = local[word.text]
+        while starts and starts[0] < word.start - window_s:
+            starts.popleft()
+        if starts and starts[0] <= word.start + window_s:
+            starts.popleft()
+            score.kept += 1
+            continue
         if word.text in skip or len(word.text) < 3:
             continue
-        if _near(word, far, window_s) and not (truth and _near(word, truth, window_s)):
+        if _near(word, far, window_s):
             score.leaked += 1
             if len(score.leaked_examples) < 5:
                 score.leaked_examples.append((round(word.start, 1), word.text))
-    if truth is not None:
-        for word in truth:
-            if _near(word, output, window_s):
-                score.kept += 1
-            else:
-                score.lost += 1
+    score.lost = score.truth_words - score.kept
     return score

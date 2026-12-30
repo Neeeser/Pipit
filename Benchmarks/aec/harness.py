@@ -91,8 +91,6 @@ def real_cases(limit: int | None) -> list[Case]:
 
 
 def decode(source: Path, dest: Path, start: float | None = None, seconds: float | None = None) -> Path:
-    if dest.exists():
-        return dest
     dest.parent.mkdir(parents=True, exist_ok=True)
     command = ["ffmpeg", "-v", "error", "-y"]
     if start is not None:
@@ -147,11 +145,10 @@ def mix_cases(spec: Path, work: Path) -> list[Case]:
         ref = decode(echo_dir / "raw/audio/system.m4a", work / "input" / f"{stem}.ref.wav", entry["echo"]["start"], seconds)
         user = decode(user_dir / "raw/audio/mic.m4a", work / "input" / f"{stem}.user.wav", entry["user"]["start"], seconds)
         mixed = work / "input" / f"{stem}.mic.wav"
-        if not mixed.exists():
-            a = cand.read(echo_mic)
-            b = cand.read(user)
-            n = min(len(a), len(b))
-            cand.write(mixed, a[:n] + b[:n])
+        a = cand.read(echo_mic)
+        b = cand.read(user)
+        n = min(len(a), len(b))
+        cand.write(mixed, a[:n] + b[:n])
         cases.append(Case(stem, "mixes", mixed, ref, user, "dt", seconds))
     return cases
 
@@ -161,7 +158,8 @@ def mix_cases(spec: Path, work: Path) -> list[Case]:
 
 def transcribe(files: list[Path], work: Path, tag: str) -> dict[str, dict]:
     """parakeet over every file not already in the cache, one process."""
-    cache_dir = work / "asr"
+    engine = hashlib.sha256(cand.PIPIT_EVAL.read_bytes()).hexdigest()
+    cache_dir = work / "asr" / engine
     cache_dir.mkdir(parents=True, exist_ok=True)
     results: dict[str, dict] = {}
     pending = []
@@ -219,6 +217,7 @@ def score_case(case: Case, out: Path, asr: dict, aecmos, skip_seconds: float = 0
     def after_start(words):
         return [w for w in words if w.start >= skip_seconds]
 
+    row["scoredSeconds"] = max(0, case.seconds - skip_seconds)
     out_words = after_start(metrics.words_from(asr[str(out)]))
     far_words = metrics.words_from(asr[str(case.ref)])
     truth_words = after_start(metrics.words_from(asr[str(case.truth)])) if case.truth else None
@@ -234,7 +233,12 @@ def score_case(case: Case, out: Path, asr: dict, aecmos, skip_seconds: float = 0
 
 
 def aggregate(rows: list[dict]) -> dict:
-    minutes = sum(r["seconds"] for r in rows) / 60
+    def duration(row: dict) -> float:
+        return row.get("scoredSeconds", row["seconds"]) / 60
+
+    minutes = sum(duration(r) for r in rows)
+    local_minutes = sum(duration(r) for r in rows if r["truthWords"] > 0)
+
     def med(key):
         values = [r[key] for r in rows if r.get(key) is not None and not np.isnan(r[key])]
         return float(np.median(values)) if values else None
@@ -248,7 +252,8 @@ def aggregate(rows: list[dict]) -> dict:
         "cases": len(rows),
         "minutes": round(minutes, 1),
         "leakedPerMinute": round(leaked / minutes, 2) if minutes else None,
-        "lostPerMinute": round(lost / minutes, 2) if minutes else None,
+        "localReferenceMinutes": round(local_minutes, 2),
+        "lostPerMinute": round(lost / local_minutes, 2) if local_minutes else None,
         "keptShare": round(kept / (kept + lost), 3) if kept + lost else None,
         "echoRemovedMedianDB": med("echoRemovedDB"),
         "siSdrMeanDB": mean("siSdrDB"),
@@ -277,7 +282,9 @@ def main() -> int:
     # transcripts are matched back to their files.
     args.work = args.work.resolve()
 
-    work =args.work / args.tier
+    if args.skip_seconds < 0:
+        parser.error("--skip-seconds must be nonnegative")
+    work = args.work / args.tier
     work.mkdir(parents=True, exist_ok=True)
     if args.tier == "synthetic":
         cases = synthetic_cases(args.limit)
@@ -304,7 +311,7 @@ def main() -> int:
             shifted.append(Case(case.id, case.tier, case.mic, path, case.truth, case.talk_type, case.seconds))
         cases = shifted
 
-    # Outputs are cached by path, so a shifted run keeps its own outputs.
+    # Keep the audio from each shift available for listening.
     if args.offset_shift:
         work = work / f"shift{args.offset_shift}"
         work.mkdir(parents=True, exist_ok=True)
@@ -323,8 +330,8 @@ def main() -> int:
         outputs = []
         for case in cases:
             out = out_dir / f"{case.id}.wav"
-            if not out.exists():
-                run(case.mic, case.ref, out)
+            out.parent.mkdir(parents=True, exist_ok=True)
+            run(case.mic, case.ref, out)
             outputs.append(out)
         elapsed = time.time() - started
         asr.update(transcribe(outputs, args.work, name))
@@ -335,15 +342,11 @@ def main() -> int:
         print(f"{name:28s} " + " ".join(f"{k}={v}" for k, v in summary.items()), flush=True)
 
     tag = f"{args.tier}{'-shift' + str(args.offset_shift) if args.offset_shift else ''}{'-skip' + str(args.skip_seconds) if args.skip_seconds else ''}"
-    # A run over a few candidates adds to what earlier runs wrote.
+    # Only compare candidates run on the same cases in this invocation.
     result_file = args.work / f"results-{tag}.json"
-    if result_file.exists():
-        merged = json.load(open(result_file))
-        merged.update(results)
-        results = merged
-    json.dump(results, open(result_file, "w"), indent=1)
+    result_file.write_text(json.dumps(results, indent=1))
     with open(args.work / f"results-{tag}.md", "w") as f:
-        keys = ["cases", "minutes", "leakedPerMinute", "lostPerMinute", "keptShare", "echoRemovedMedianDB", "siSdrMeanDB", "userLevelChangeDB", "residualCorrelation", "aecmosEcho", "aecmosOther", "processingSeconds"]
+        keys = ["cases", "minutes", "localReferenceMinutes", "leakedPerMinute", "lostPerMinute", "keptShare", "echoRemovedMedianDB", "siSdrMeanDB", "userLevelChangeDB", "residualCorrelation", "aecmosEcho", "aecmosOther", "processingSeconds"]
         f.write("| candidate | " + " | ".join(keys) + " |\n|" + "---|" * (len(keys) + 1) + "\n")
         for name, r in results.items():
             f.write(f"| {name} | " + " | ".join("" if r["summary"].get(k) is None else (f"{r['summary'][k]:.2f}" if isinstance(r["summary"][k], float) else str(r["summary"][k])) for k in keys) + " |\n")
