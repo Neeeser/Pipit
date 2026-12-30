@@ -238,6 +238,29 @@ four participants; and the local person's share of speech is fixed by the
 meeting, so reaching a very high echo correlation takes a louder echo than a
 real call would have. Baselines for this suite are not in `baselines.json`.
 
+## Brief replies
+
+To check whether a transcriber misses a single word surrounded by silence,
+generate the clips once on macOS with `uv` and the system speech voices.
+Listen to the WAVs before comparing builds. Use the same folder each time.
+The scorer checks the audio hashes and writes each prediction to the result file.
+
+```sh
+./scripts/build.sh debug --product pipit-eval
+Benchmarks/engines/check_replies.py generate .build/replies
+Benchmarks/engines/check_replies.py score .build/replies --binary .build/debug/pipit-eval --out .build/replies.json
+```
+
+The default engine is `cohere-2-clean`. Pass `--engine cohere-2` to check the
+verbatim transcript. The report counts exact replies and how many have both
+word boundaries within 250 ms of the rendered speech. It reports pickup of a
+distant announcement separately from words on noise or silence.
+
+For a volume comparison, run `generate .build/levels --levels` and score that
+folder separately. Each of ten utterances has two versions, 15 dB apart,
+over identical noise. Treat them as pairs when comparing results. A change
+in the default set can reflect both the voice level and the noise level.
+
 ## Smoke check
 
 The smoke fixture uses local `say` voices. It checks command wiring and
