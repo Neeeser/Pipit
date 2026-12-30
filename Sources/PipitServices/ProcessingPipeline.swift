@@ -696,6 +696,15 @@ public actor ProcessingPipeline {
         // be read beside the capture events of the same call. Nil for a
         // meeting recorded before diagnostics existed.
         let session = (try? store.readTimeline())?.diagnosticSession
+        if metadata.processing.state != .complete {
+            do {
+                try store.layout.ownRawFiles()
+            } catch {
+                // Processing would write into the original's files.
+                Log.processing.error("copied meeting not processed: \(logSafeDescription(error), privacy: .public)")
+                return
+            }
+        }
         metadata = Self.recordingWrongSampleRates(store: store, metadata: metadata)
 
         // Failed attempts at each stage in this run, which bound the retries
@@ -1356,7 +1365,7 @@ public actor ProcessingPipeline {
         let store = found.store
         let metadata = (try? store.readMetadata()) ?? found.metadata
         guard metadata.source.micTrackIsLocalUser else { throw MicrophoneRedoError.oneTrack }
-        guard metadata.rawFilesRemovedAt == nil else { throw MicrophoneRedoError.tracksNotKept }
+        guard store.hasRawFiles(metadata) else { throw MicrophoneRedoError.tracksNotKept }
         guard metadata.processing.state == .complete, metadata.microphoneRedoRequestedAt == nil
         else { throw MicrophoneRedoError.notFinished }
         let timeline = try store.readTimeline()
@@ -1371,6 +1380,7 @@ public actor ProcessingPipeline {
         else { throw MicrophoneRedoError.noRemoteAudio }
 
         // Before anything is replaced, and a failure to copy stops here.
+        try store.layout.ownRawFiles()
         let now = clock.now
         try Reprocessing.backUp(
             store: store, files: Reprocessing.microphoneDerivedFiles(store: store),
@@ -4143,8 +4153,8 @@ public actor ProcessingPipeline {
         store: MeetingStore, metadata: inout MeetingMetadata, settings: AppSettings
     ) async throws {
         let timeline = try store.readTimeline()
-        // With the manifest deleted the length on record is the only one.
-        if metadata.rawFilesRemovedAt == nil { metadata.durationSeconds = timeline.duration }
+        // Without the manifest the length on record is the only one.
+        if store.hasRawFiles(metadata) { metadata.durationSeconds = timeline.duration }
 
         // The event is linked before the document is rendered, because a
         // calendar title is the one the document then carries.
@@ -4230,7 +4240,7 @@ public actor ProcessingPipeline {
         guard !raw.chunks.isEmpty else {
             // The raw transcription was deleted. A trim cut the assembled
             // transcript itself, and the document is written from that.
-            if found.metadata.rawFilesRemovedAt != nil {
+            if !found.store.hasRawFiles(found.metadata) {
                 try await rerenderMarkdown(store: found.store, metadata: found.metadata)
             }
             return

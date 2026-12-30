@@ -11,6 +11,9 @@ public struct TrimMetadataChange: Codable, Sendable, Equatable {
     public var durationSeconds: Double
     /// Nil when the tracks had been deleted and only the recording was cut.
     public var audioArchive: AudioArchive?
+    /// Set with it. Raw files that still exist on another Mac hold the removed
+    /// stretch, and this is what has that Mac delete them.
+    public var rawFilesRemovedAt: Date?
     /// The cleaned microphone's new record, or nil when it keeps its old one.
     public var cleanedMicrophone: AudioArchive.Track?
     /// The kept stretch holds no microphone audio, so the cleaned file and its
@@ -47,6 +50,7 @@ public struct TrimMetadataChange: Codable, Sendable, Equatable {
             return moved
         }
         metadata.audioArchive = audioArchive
+        if let rawFilesRemovedAt { metadata.rawFilesRemovedAt = metadata.rawFilesRemovedAt ?? rawFilesRemovedAt }
         if dropsCleanedMicrophone {
             metadata.cleanedMic = nil
         } else if let cleanedMicrophone, var cleaned = metadata.cleanedMic {

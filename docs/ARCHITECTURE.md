@@ -167,13 +167,22 @@ twelve hours, and never touches a meeting with a `raw/` folder. The diarization,
 sensor and speech records stay in `.pipit/`, because naming a speaker or clearing
 a name reads which audio a voice was learned from.
 
-`recording.m4a` cannot be made again after that, so `RecordingCompleteness`
-decodes it with the tracks first. It must be as long as they are, and must not
-be quiet for two seconds running where a track is audible. A recording that
-fails is mixed again and checked again. The files are kept when it still fails,
-when a track ran at another rate than its label, or when a segment file is not
-in the manifest. `rawFilesRemovedAt` is written to the metadata before
-anything is deleted, and an interrupted deletion is finished later.
+`recording.m4a` cannot be made again after that, so it is checked first. Every
+track has to decode to its full length. They are then mixed again into a separate
+file, that mix is checked against the tracks, and the recording is compared with
+it a tenth of a second at a time (`RecordingCompleteness`). A recording that
+holds everything is left as it is, and one that falls short is replaced with the
+new mix. Nothing is changed or deleted when a track is damaged, when the new mix
+does not hold the tracks, when a track ran at another rate than its label, or
+when a segment file is not in the manifest. `rawFilesRemovedAt` is written to
+the metadata before anything is deleted, and an interrupted deletion is finished
+later, or by a trim before it cuts.
+
+A copy of a meeting folder has the same link, so `tracks` is marked with the
+folder it was made for. Anything that would change or delete tracks through a
+copy first gives the copy its own (`MeetingLayout.ownRawFiles`). A link that
+leads nowhere, in a meeting synced from another Mac or restored from a backup,
+means only that the tracks are not on this Mac, and nothing is recorded.
 
 Without its tracks a meeting cannot have its echo removed, its speakers
 re-analysed or its transcript rebuilt. Trim still works (below). Naming a
@@ -181,9 +190,10 @@ speaker still teaches their voice, from the vector stored during processing.
 Correcting single lines changes the transcript and takes a voice away from the
 wrong person, but teaches nothing, because that reads the track.
 
-Moving a meeting to the Trash in Pipit moves its tracks into it first. Tracks
-whose meeting was deleted some other way are removed after thirty days, unless
-they still hold segments, which may be the only copy of a call.
+Moving a meeting to the Trash in Pipit moves its tracks into it first. Deleting
+its folder in Finder leaves them under `Tracks`. They are not cleaned up, because
+a meeting that cannot be found may be on a drive that is not connected or in
+another meetings folder.
 
 Source audio, manifest entries, raw model output, and imported originals are
 immutable, except that Trim cuts them to the range the person keeps after they

@@ -17,7 +17,7 @@ import PipitCore
 /// cleared from the transcript and stay in that person's voice profile.
 ///
 /// `recording.m4a` cannot be made again afterwards, so it is compared with the
-/// tracks first. The metadata says the files are gone before the first is
+/// tracks first, and nothing is changed when a track cannot be read. The metadata says the files are gone before the first is
 /// deleted, so a crash leaves files to delete and never a record of tracks that
 /// are not there.
 public struct RawFileRemover: Sendable {
@@ -36,6 +36,8 @@ public struct RawFileRemover: Sendable {
         /// A segment file the manifest does not account for, so not in the mix.
         case unaccountedAudio
         case noAudio
+        /// A track is damaged, so it cannot show what the recording should hold.
+        case unreadableTrack
         case incompleteRecording
     }
 
@@ -59,19 +61,14 @@ public struct RawFileRemover: Sendable {
             // A trim that is not finished still reads and replaces these files.
             !manager.fileExists(atPath: layout.trimJournal.path),
             !manager.fileExists(atPath: layout.trimStaging.path),
-            layout.hasRawFilesEntry
+            // Not a link that leads nowhere: the files may be on another Mac.
+            layout.rawFilesExist
         else { return false }
-        // A removal that began is finished whatever the setting says now, and a
-        // link that leads nowhere, in a meeting copied from another Mac or
-        // restored from a backup, is recorded as what it is.
-        if metadata.rawFilesRemovedAt != nil || isMissing(layout) { return true }
+        // A removal that began is finished whatever the setting says now.
+        if metadata.rawFilesRemovedAt != nil { return true }
         guard let seconds = retention.seconds else { return false }
         // Not by the clock when nothing is kept: it can have been set back.
         return seconds == 0 || now.timeIntervalSince(metadata.processing.updatedAt) >= seconds
-    }
-
-    private static func isMissing(_ layout: MeetingLayout) -> Bool {
-        !FileManager.default.fileExists(atPath: layout.rawFiles.path)
     }
 
     public func remove(store: MeetingStore, retention: RawFileRetention) throws -> Outcome {
@@ -81,12 +78,10 @@ public struct RawFileRemover: Sendable {
         }
         let layout = store.layout
         if metadata.rawFilesRemovedAt == nil {
-            if !Self.isMissing(layout) {
-                if let reason = try reasonToKeep(store: store, metadata: metadata) { return .kept(reason) }
-                // On disk before the tracks go, or a power loss could take both.
-                try AtomicFile.flush(layout.recordingAudio)
-                try AtomicFile.flush(layout.root)
-            }
+            if let reason = try reasonToKeep(store: store, metadata: metadata) { return .kept(reason) }
+            // On disk before the tracks go, or a power loss could take both.
+            try AtomicFile.flush(layout.recordingAudio)
+            try AtomicFile.flush(layout.root)
             try store.updateMetadata {
                 $0.rawFilesRemovedAt = clock.now
                 $0.audioArchive = nil
@@ -114,63 +109,95 @@ public struct RawFileRemover: Sendable {
         let tracks = [mic, remote].filter { $0.seconds > 0 }
         guard !tracks.isEmpty else { return .noAudio }
 
-        let recording = store.layout.recordingAudio
-        if try RecordingCompleteness.holds(tracks, recording: recording) { return nil }
-        // Missing or short. The tracks are still here, so it is mixed again
-        // now, while it can be.
-        try mixer.mix(mic: mic, remote: remote, to: recording)
-        return try RecordingCompleteness.holds(tracks, recording: recording) ? nil : .incompleteRecording
+        guard let heard = try RecordingCompleteness.levels(of: tracks) else { return .unreadableTrack }
+
+        // Mixed again from the tracks beside the metadata, never over the
+        // recording, and checked against them. It is what the recording is then
+        // compared with, and what replaces it if it falls short.
+        let layout = store.layout
+        let fresh = layout.raw.appendingPathComponent("recording.check.m4a")
+        let manager = FileManager.default
+        try? manager.removeItem(at: fresh)
+        defer { try? manager.removeItem(at: fresh) }
+        try mixer.mix(mic: mic, remote: remote, to: fresh)
+        guard let expected = try RecordingCompleteness.levels(ofFile: fresh),
+            RecordingCompleteness.holds(heard, in: expected)
+        else { return .incompleteRecording }
+
+        if let existing = try RecordingCompleteness.levels(ofFile: layout.recordingAudio),
+            RecordingCompleteness.matches(existing, expected)
+        {
+            return nil
+        }
+        Log.processing.notice("recording did not hold its tracks and was replaced with a fresh mix")
+        guard rename(fresh.path, layout.recordingAudio.path) == 0 else { return .incompleteRecording }
+        return nil
     }
 }
 
-/// Whether a meeting's `recording.m4a` holds everything its tracks do.
+/// Whether a meeting's `recording.m4a` holds everything its tracks do, judged by
+/// loudness a tenth of a second at a time.
 ///
 /// Length alone does not say so: a mix that lost one side of a call is as long
-/// as the side it kept. So the loudness of each track is compared with the
-/// recording's, second by second.
-public enum RecordingCompleteness {
-    private static let window = 0.1
-    private static let windowsPerSecond = 10
-    /// About -40 dBFS. Quieter than this is a room, not a voice.
-    private static let audible: Float = 0.01
-    /// The mix holds each track at 0.8 of its level, and another voice on top
-    /// raises it. A quarter is well below anything a sound mix gives.
-    private static let heldFraction: Float = 0.25
-    /// One second can differ at a word's edge. Two in a row is lost audio.
-    private static let lostSeconds = 2
+/// as the side it kept. Nor does each track on its own, because one voice can
+/// hide that the other is missing. So the recording is compared with a new mix
+/// of the same tracks, which should be the same.
+enum RecordingCompleteness {
+    /// A track's loudness, and where it starts on the meeting's timeline.
+    struct Track {
+        var levels: [Float]
+        var start: Int
+    }
 
-    public static func holds(_ tracks: [TrackAudioLocation], recording: URL) throws -> Bool {
-        guard let info = try? AudioFileInspector().inspect(url: recording) else { return false }
+    static let window = 0.1
+    /// About -54 dBFS, under the quietest speech and over an encoder's noise.
+    private static let audible: Float = 0.002
+    /// How much may differ in all. On 53 recorded meetings (22 hours, measured
+    /// on 30 December 2026) nothing differed by these rules.
+    private static let allowedWindows = 2
+
+    /// The tracks' loudness, or nil when one does not decode to its length.
+    static func levels(of tracks: [TrackAudioLocation]) throws -> [Track]? {
         // The way the mixer places them: the later track is delayed by how much
         // later its first frame was.
         let starts = tracks.map { $0.segments.compactMap(\.resolvedFirstFrameHostTime).first }
         let known = starts.compactMap { $0 }
         let origin = known.count == tracks.count ? known.min() : nil
-        let leadIns = starts.map { start in origin.flatMap { origin in start.map { $0 - origin } } ?? 0 }
+        var out: [Track] = []
+        for (track, start) in zip(tracks, starts) {
+            let levels = try levels(track)
+            guard Double(levels.count) * window >= track.seconds - tolerance(track.seconds) else { return nil }
+            let leadIn = origin.flatMap { origin in start.map { $0 - origin } } ?? 0
+            out.append(Track(levels: levels, start: Int((leadIn / window).rounded())))
+        }
+        return out
+    }
 
-        // From the header, before anything is decoded.
-        let expected = zip(tracks, leadIns).map { $0.seconds + $1 }.max() ?? 0
-        guard info.seconds >= expected - tolerance(expected) else { return false }
-
-        let mix = try levels(
+    /// A file's loudness as decoded, or nil when it is missing or does not open.
+    static func levels(ofFile url: URL) throws -> [Float]? {
+        guard let info = try? AudioFileInspector().inspect(url: url) else { return nil }
+        return try levels(
             .archived(
                 track: .mic,
                 record: AudioArchive.Track(
-                    file: recording.lastPathComponent, sampleRate: info.sampleRate,
-                    channelCount: info.channelCount, frameCount: info.frameCount, seconds: info.seconds,
-                    firstFrameHostTime: nil
+                    file: url.lastPathComponent, sampleRate: info.sampleRate, channelCount: info.channelCount,
+                    frameCount: info.frameCount, seconds: info.seconds, firstFrameHostTime: nil
                 ),
-                directory: recording.deletingLastPathComponent(), compactedAt: .distantPast
+                directory: url.deletingLastPathComponent(), compactedAt: .distantPast
             ))
-        // What was decoded, not what the header says.
-        guard Double(mix.count) * window >= expected - tolerance(expected) else { return false }
+    }
 
-        for (track, leadIn) in zip(tracks, leadIns) {
-            let heard = try levels(track)
-            guard Double(heard.count) * window >= track.seconds - tolerance(track.seconds) else { return false }
-            if isLost(heard, delayedBy: Int((leadIn / window).rounded()), in: mix) { return false }
-        }
-        return true
+    /// Whether a new mix holds each track. The mix has them at 0.8 of their
+    /// level, and another voice on top only raises it.
+    static func holds(_ tracks: [Track], in mix: [Float]) -> Bool {
+        tracks.allSatisfy { missing($0.levels, from: mix, delayedBy: $0.start, fraction: 0.25) <= allowedWindows }
+    }
+
+    /// Whether the recording is as loud as the new mix everywhere.
+    static func matches(_ recording: [Float], _ mix: [Float]) -> Bool {
+        let seconds = Double(mix.count) * window
+        guard Double(recording.count) * window >= seconds - tolerance(seconds) else { return false }
+        return missing(mix, from: recording, delayedBy: 0, fraction: 0.5) <= allowedWindows
     }
 
     private static func levels(_ location: TrackAudioLocation) throws -> [Float] {
@@ -185,21 +212,17 @@ public enum RecordingCompleteness {
     /// The allowance compaction gives a fresh archive.
     private static func tolerance(_ seconds: Double) -> Double { max(0.5, min(seconds * 0.01, 2)) }
 
-    private static func isLost(_ track: [Float], delayedBy shift: Int, in mix: [Float]) -> Bool {
-        var run = 0
-        for start in stride(from: 0, to: track.count, by: windowsPerSecond) {
-            let end = min(start + windowsPerSecond, track.count)
-            let level = rms(track, start..<end)
-            let isMissing = level > audible && rms(mix, (start + shift)..<(end + shift)) < level * heldFraction
-            run = isMissing ? run + 1 : 0
-            if run >= lostSeconds { return true }
+    /// How many windows are audible in `wanted` and not in `held`. The windows
+    /// either side count too, because a word can start on the edge of one. Past
+    /// the end reads as silence.
+    private static func missing(
+        _ wanted: [Float], from held: [Float], delayedBy shift: Int, fraction: Float
+    ) -> Int {
+        wanted.indices.reduce(0) { count, index in
+            guard wanted[index] > audible else { return count }
+            let near = (index + shift - 1)...(index + shift + 1)
+            let loudest = near.reduce(Float(0)) { held.indices.contains($1) ? max($0, held[$1]) : $0 }
+            return loudest < wanted[index] * fraction ? count + 1 : count
         }
-        return false
-    }
-
-    /// Past the end reads as silence.
-    private static func rms(_ values: [Float], _ range: Range<Int>) -> Float {
-        let sum = range.reduce(Float(0)) { values.indices.contains($1) ? $0 + values[$1] * values[$1] : $0 }
-        return (sum / Float(max(range.count, 1))).squareRoot()
     }
 }

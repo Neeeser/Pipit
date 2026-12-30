@@ -45,12 +45,16 @@ extension MeetingLayout {
         return URL(fileURLWithPath: path, isDirectory: true)
     }
 
+    /// Whether there is anything at the end of the link, or in the folder.
+    public var rawFilesExist: Bool { FileManager.default.fileExists(atPath: rawFiles.path) }
+
     /// Makes the folder and the link to it. When Application Support cannot be
     /// written the files go in the meeting's hidden folder instead, and are
     /// deleted from there on the same schedule: a recording starts either way.
     public func separateRawFiles(under folder: URL, named name: String) {
         let manager = FileManager.default
         do {
+            try manager.createDirectory(at: raw, withIntermediateDirectories: true)
             try manager.createDirectory(at: folder, withIntermediateDirectories: true)
             // Temporary, so not worth a place in every Time Machine backup.
             var excluded = URLResourceValues()
@@ -58,48 +62,101 @@ extension MeetingLayout {
             var folder = folder
             try? folder.setResourceValues(excluded)
 
-            var target = folder.appendingPathComponent(name, isDirectory: true)
-            var suffix = 2
-            while manager.fileExists(atPath: target.path) {
-                target = folder.appendingPathComponent("\(name)-\(suffix)", isDirectory: true)
-                suffix += 1
-            }
+            let target = Self.unusedFolder(named: name, in: folder)
             try manager.createDirectory(at: target, withIntermediateDirectories: false)
-            try manager.createDirectory(at: raw, withIntermediateDirectories: true)
             do {
-                try manager.createSymbolicLink(
-                    atPath: rawFiles.path, withDestinationPath: target.standardizedFileURL.path)
+                try link(to: target)
             } catch {
                 try? manager.removeItem(at: target)
                 throw error
             }
         } catch {
-            Log.storage.error(
-                "raw files kept in the meeting: \(logSafeDescription(error), privacy: .public)")
+            Log.storage.error("raw files kept in the meeting: \(logSafeDescription(error), privacy: .public)")
         }
     }
 
-    /// Deletes a hidden meeting's raw files, and the link to them last:
-    /// while it is there a removal that stopped is known to be unfinished.
+    /// Points `.pipit/tracks` at a folder and marks the folder as this
+    /// meeting's.
+    private func link(to target: URL) throws {
+        try Data(ownerMark().utf8).write(to: Self.ownerFile(in: target))
+        try FileManager.default.createSymbolicLink(
+            atPath: rawFiles.path, withDestinationPath: target.standardizedFileURL.path)
+    }
+
+    private static func unusedFolder(named name: String, in folder: URL) -> URL {
+        var target = folder.appendingPathComponent(name, isDirectory: true)
+        var suffix = 2
+        while FileManager.default.fileExists(atPath: target.path) {
+            target = folder.appendingPathComponent("\(name)-\(suffix)", isDirectory: true)
+            suffix += 1
+        }
+        return target
+    }
+
+    // MARK: whose they are
+
+    private static func ownerFile(in target: URL) -> URL { target.appendingPathComponent(".owner") }
+
+    /// The `.pipit` folder's own number on its volume. Renaming or moving the
+    /// meeting keeps it, and a copy of the meeting gets another.
+    private func ownerMark() throws -> String {
+        let attributes = try FileManager.default.attributesOfItem(atPath: raw.path)
+        return "\((attributes[.systemFileNumber] as? NSNumber)?.uint64Value ?? 0)"
+    }
+
+    /// Whether the separate files were made for this folder. Copying a meeting
+    /// copies its link, and the files behind it are still the original's.
+    private func ownsSeparateRawFiles(_ target: URL) -> Bool {
+        guard let mark = try? String(contentsOf: Self.ownerFile(in: target), encoding: .utf8),
+            let own = try? ownerMark()
+        else { return false }
+        return mark == own
+    }
+
+    /// Gives a copied meeting files of its own, so that nothing done to it
+    /// reaches the original. Every operation that changes or deletes raw files
+    /// calls this first. On APFS the copy takes no space until it is changed.
+    public func ownRawFiles() throws {
+        guard let target = separateRawFiles, FileManager.default.fileExists(atPath: target.path),
+            !ownsSeparateRawFiles(target)
+        else { return }
+        let manager = FileManager.default
+        let own = Self.unusedFolder(named: target.lastPathComponent, in: target.deletingLastPathComponent())
+        do {
+            try manager.copyItem(at: target, to: own)
+            try manager.removeItem(at: rawFiles)
+            try link(to: own)
+        } catch {
+            try? manager.removeItem(at: own)
+            if separateRawFiles == nil {
+                try? manager.createSymbolicLink(atPath: rawFiles.path, withDestinationPath: target.path)
+            }
+            throw error
+        }
+    }
+
+    // MARK: removing
+
+    /// Deletes a hidden meeting's raw files and then the link to them. A copy of
+    /// a meeting loses only its link.
     public func removeRawFiles() throws {
         guard appFolder == .hidden else { return }
         let manager = FileManager.default
-        if let target = separateRawFiles, manager.fileExists(atPath: target.path) {
-            try manager.removeItem(at: target)
+        if let target = separateRawFiles {
+            if manager.fileExists(atPath: target.path), ownsSeparateRawFiles(target) {
+                try manager.removeItem(at: target)
+            }
+            try manager.removeItem(at: rawFiles)
+        } else if rawFilesExist {
+            try manager.removeItem(at: rawFiles)
         }
-        if hasRawFilesEntry { try manager.removeItem(at: rawFiles) }
-    }
-
-    /// Whether `.pipit/tracks` is there, as a folder or as a link, even one
-    /// that leads nowhere.
-    public var hasRawFilesEntry: Bool {
-        (try? FileManager.default.attributesOfItem(atPath: rawFiles.path)) != nil
     }
 
     /// Moves separate files into the meeting's own folder, for a meeting going
     /// to the Trash: emptying it then deletes them, and putting the meeting
     /// back brings them back.
     public func bringRawFilesInside() throws {
+        try ownRawFiles()
         guard let target = separateRawFiles, FileManager.default.fileExists(atPath: target.path)
         else { return }
         let manager = FileManager.default
@@ -107,45 +164,18 @@ extension MeetingLayout {
         do {
             try manager.moveItem(at: target, to: rawFiles)
         } catch {
-            try? manager.createSymbolicLink(
-                atPath: rawFiles.path, withDestinationPath: target.path)
+            try? manager.createSymbolicLink(atPath: rawFiles.path, withDestinationPath: target.path)
             throw error
         }
     }
 }
 
-extension MeetingRepository {
-    /// Deletes folders under `folder` that no meeting leads to, which is what
-    /// deleting a meeting in Finder leaves. Only once they have been untouched
-    /// for thirty days, as long as the Trash keeps the meeting, and only those
-    /// whose audio was archived: segments still there were never mixed into a
-    /// `recording.m4a`, so they may be the only copy of a call.
-    ///
-    /// Returns how many went.
-    @discardableResult
-    public func removeUnclaimedRawFiles(under folder: URL, now: Date) -> Int {
-        let manager = FileManager.default
-        guard
-            let entries = try? manager.contentsOfDirectory(
-                at: folder, includingPropertiesForKeys: [.contentModificationDateKey], options: [.skipsHiddenFiles]
-            ), !entries.isEmpty
-        else { return 0 }
-        let claimed = Set(
-            meetingDirectories().compactMap {
-                MeetingLayout(root: $0).separateRawFiles?.resolvingSymlinksInPath().path
-            })
-        var removed = 0
-        for entry in entries where !claimed.contains(entry.resolvingSymlinksInPath().path) {
-            let audio = entry.appendingPathComponent("audio", isDirectory: true)
-            let newest = [entry, audio].compactMap {
-                try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
-            }.max()
-            guard let newest, now.timeIntervalSince(newest) > 30 * 86_400,
-                manager.fileExists(atPath: audio.path),
-                !manager.fileExists(atPath: entry.appendingPathComponent("segments").path)
-            else { continue }
-            if (try? manager.removeItem(at: entry)) != nil { removed += 1 }
-        }
-        return removed
+extension MeetingStore {
+    /// Whether the tracks and raw transcription can be read. Not when they were
+    /// deleted, and not when the link leads nowhere, which is a meeting restored
+    /// from a backup or synced from a Mac that still has them. The second is not
+    /// recorded anywhere, because it is true of this Mac and not of the meeting.
+    public func hasRawFiles(_ metadata: MeetingMetadata) -> Bool {
+        metadata.rawFilesRemovedAt == nil && (layout.appFolder == .raw || layout.rawFilesExist)
     }
 }

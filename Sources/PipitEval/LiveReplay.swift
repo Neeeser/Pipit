@@ -61,7 +61,7 @@ struct LiveReplay {
                 truth: truth, localSpeaker: call.localSpeaker, seconds: seconds,
                 remoteStart: call.remoteTiming?.startSeconds ?? 0)
         } else {
-            let audio = directory.appendingPathComponent("raw/audio", isDirectory: true)
+            let audio = MeetingLayout(root: directory).trackArchiveDirectory
             let timeline = try? MeetingStore(layout: MeetingLayout(root: directory)).readTimeline()
             for track in CaptureTrack.allCases {
                 let file = audio.appendingPathComponent(track.segmentPrefix + ".m4a")

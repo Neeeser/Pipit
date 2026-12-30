@@ -103,7 +103,8 @@ public enum MicrophoneCleaningFixtures {
     /// and that is always after the microphone begins.
     public static func makeMeeting(
         root: URL, source: MeetingSource = .slackHuddle,
-        mic: [Float], remote: [Float]?, remoteStartOffset: Double = 0
+        mic: [Float], remote: [Float]?, remoteStartOffset: Double = 0,
+        rawFiles: RawFilePlacement = .inMeeting
     ) throws -> (metadata: MeetingMetadata, store: MeetingStore, repository: MeetingRepository) {
         try makeMeeting(
             root: root, source: source,
@@ -111,21 +112,22 @@ public enum MicrophoneCleaningFixtures {
                 Run(
                     mic: mic, remote: remote, micHostTime: 100,
                     remoteHostTime: 100 + remoteStartOffset)
-            ])
+            ], rawFiles: rawFiles)
     }
 
     /// A meeting recorded as several runs under one manifest, the way a call
     /// that dropped and was rejoined is: each run opens fresh writers that
     /// continue the segment numbering, and a pause closes the one before.
     public static func makeMeeting(
-        root: URL, source: MeetingSource = .slackHuddle, runs: [Run]
+        root: URL, source: MeetingSource = .slackHuddle, runs: [Run],
+        rawFiles: RawFilePlacement = .inMeeting
     ) throws -> (metadata: MeetingMetadata, store: MeetingStore, repository: MeetingRepository) {
         let repository = MeetingRepository(root: root)
         let started = Date(timeIntervalSince1970: 1_787_070_000)
         let created = try repository.createMeeting(
             source: source, provider: source.provider, startedAt: started,
             titles: TitleCandidates(provider: "Huddle", timestampFallback: "fallback"),
-            now: started
+            rawFiles: rawFiles, now: started
         )
         let manifest = try ManifestWriter(url: created.store.layout.manifest)
         manifest.append(

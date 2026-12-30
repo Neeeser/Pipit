@@ -95,7 +95,7 @@ public struct MeetingTrimmer: Sendable {
             throw TrimError.notFinished
         }
         guard metadata.runs.count <= 1 else { throw TrimError.severalRuns }
-        if metadata.rawFilesRemovedAt != nil {
+        if !MeetingStore(layout: layout).hasRawFiles(metadata) {
             // The recording is all there is to cut.
             guard FileManager.default.fileExists(atPath: layout.recordingAudio.path) else {
                 throw TrimError.notArchived
@@ -148,7 +148,15 @@ public struct MeetingTrimmer: Sendable {
         let layout = store.layout
         let metadata = try store.readMetadata()
         try Self.check(metadata, layout: layout)
-        let hasTracks = metadata.rawFilesRemovedAt == nil
+        let hasTracks = store.hasRawFiles(metadata)
+        do {
+            // A deletion that stopped part way left tracks nobody would cut.
+            // They go before the trim, or it does not happen.
+            if metadata.rawFilesRemovedAt != nil { try layout.removeRawFiles() }
+            try layout.ownRawFiles()
+        } catch {
+            throw TrimError.filesNotWritten
+        }
         guard let archive = hasTracks ? metadata.audioArchive : try recordingAsArchive(layout, at: now) else {
             throw TrimError.notArchived
         }
@@ -194,6 +202,7 @@ public struct MeetingTrimmer: Sendable {
         if !hasTracks {
             // Nothing is archived, and what the cleaner decided is still true.
             change.audioArchive = nil
+            change.rawFilesRemovedAt = now
             change.dropsCleanedMicrophone = false
         }
         let journal = TrimJournal(

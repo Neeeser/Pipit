@@ -1334,22 +1334,9 @@ public final class PipitRuntime {
         rawFilesLoop?.cancel()
         rawFilesLoop = Task { [weak self] in
             while !Task.isCancelled {
-                self?.removeUnclaimedRawFiles()
                 try? await Task.sleep(for: .seconds(12 * 3600))
                 guard !Task.isCancelled, let pipeline = self?.pipeline else { return }
                 await pipeline.compactPending()
-            }
-        }
-    }
-
-    private func removeUnclaimedRawFiles() {
-        let repository = self.repository
-        let folder = rawFilesDirectory
-        let now = clock.now
-        Task.detached(priority: .utility) {
-            let removed = repository.removeUnclaimedRawFiles(under: folder, now: now)
-            if removed > 0 {
-                Log.storage.info("removed the tracks of \(removed, privacy: .public) deleted meetings")
             }
         }
     }
@@ -1644,8 +1631,8 @@ public final class PipitRuntime {
             var removed = 0
             for directory in directories {
                 do {
-                    // A folder that cannot take its tracks along still goes; they
-                    // are deleted later as belonging to no meeting.
+                    // A folder that cannot take its tracks along still goes. They
+                    // stay under Tracks, where Settings shows them.
                     do {
                         try MeetingLayout(root: directory).bringRawFilesInside()
                     } catch {

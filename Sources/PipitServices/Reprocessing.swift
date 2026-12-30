@@ -87,12 +87,14 @@ public enum Reprocessing {
     public static func reset(store: MeetingStore, now: Date = Date()) throws -> MeetingMetadata {
         var metadata = try store.readMetadata()
         // Its tracks are gone, so what this deletes could not be made again.
-        guard metadata.rawFilesRemovedAt == nil else {
+        guard store.hasRawFiles(metadata) else {
             throw ProcessingError.localProcessingFailed(
                 reason: "this meeting's tracks have been deleted, so it cannot be processed again",
                 retryable: false
             )
         }
+        // `pipit-eval` is run on a copy of a meeting, which shares its tracks.
+        try store.layout.ownRawFiles()
         for url in derivedFiles(in: store.layout) where url != store.layout.speakerMap {
             try? FileManager.default.removeItem(at: url)
         }

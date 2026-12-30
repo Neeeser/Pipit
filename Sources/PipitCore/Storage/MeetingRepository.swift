@@ -382,7 +382,7 @@ public struct MeetingStore: Sendable {
     public func trackAudioLocation(
         track: CaptureTrack, metadata: MeetingMetadata, timeline: RecordingTimeline
     ) -> TrackAudioLocation {
-        if track == .mic, metadata.rawFilesRemovedAt == nil, let cleaned = metadata.cleanedMic {
+        if track == .mic, hasRawFiles(metadata), let cleaned = metadata.cleanedMic {
             return .archived(
                 track: .mic, record: cleaned.track,
                 directory: layout.trackArchiveDirectory,
@@ -401,7 +401,7 @@ public struct MeetingStore: Sendable {
     public func rawTrackAudioLocation(
         track: CaptureTrack, metadata: MeetingMetadata, timeline: RecordingTimeline
     ) -> TrackAudioLocation {
-        guard metadata.rawFilesRemovedAt == nil else {
+        guard hasRawFiles(metadata) else {
             return TrackAudioLocation(segments: [], directory: layout.trackArchiveDirectory)
         }
         if let archive = metadata.audioArchive {
@@ -579,8 +579,14 @@ public struct MeetingRepository: Sendable {
             layout.separateRawFiles(under: folder, named: id)
         }
         let store = MeetingStore(layout: layout)
-        try store.createDirectories()
-        try store.writeMetadata(metadata)
+        do {
+            try store.createDirectories()
+            try store.writeMetadata(metadata)
+        } catch {
+            // Nothing else would lead to a folder outside the meeting.
+            try? layout.removeRawFiles()
+            throw error
+        }
         stampCreationDate(of: directory, as: startedAt)
         Self.remember(id: id, directory: directory, archiveRoot: archive.root)
         return (metadata, store)

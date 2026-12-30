@@ -709,6 +709,7 @@ public final class MeetingReviewModel {
             $0 + (((try? $1.store.readSpeakerMap())?.microphoneLineEditCount) ?? 0)
         }
         metadata = found.metadata
+        hasRawFiles = found.store.hasRawFiles(found.metadata)
         directory = found.store.layout.root
         continuationSuggestion = found.metadata.possibleContinuationOf
             .flatMap { runtime.repository.findMeeting(id: $0) }
@@ -991,7 +992,7 @@ public final class MeetingReviewModel {
 
     /// Whether the files a transcript is rebuilt and speakers are re-analysed
     /// from are still there. Settings says how long they are kept.
-    public var hasRawFiles: Bool { metadata?.rawFilesRemovedAt == nil }
+    public private(set) var hasRawFiles = true
 
     public var canReanalyze: Bool {
         hasRawFiles && !isReanalyzing && localModelsReady && hasValidReanalyzeCount

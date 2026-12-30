@@ -72,13 +72,10 @@ struct RawFileRemovalTests {
         try AudioMixer().mix(mic: location(.mic), remote: location(.remote), to: store.layout.recordingAudio)
     }
 
-    private static func holdsEverything(_ store: MeetingStore) throws -> Bool {
-        let metadata = try store.readMetadata()
-        let timeline = try store.readTimeline()
-        return try RecordingCompleteness.holds(
-            CaptureTrack.allCases.map {
-                store.trackAudioLocation(track: $0, metadata: metadata, timeline: timeline)
-            }, recording: store.layout.recordingAudio)
+    /// The loudest the meeting's recording gets in the second after `second`.
+    private static func level(_ store: MeetingStore, atSecond second: Double) throws -> Float {
+        let levels = try #require(try RecordingCompleteness.levels(ofFile: store.layout.recordingAudio))
+        return levels[Int(second * 10)..<Int(second * 10 + 10)].max() ?? 0
     }
 
     // MARK: the folder
@@ -146,7 +143,7 @@ struct RawFileRemovalTests {
         #expect(!due(1000, .always) && due(0, .none))
 
         #expect(try Self.removeNow(found.store) == .removed)
-        #expect(!Self.exists(separate) && !layout.hasRawFilesEntry)
+        #expect(!Self.exists(separate) && !layout.rawFilesExist)
     }
 
     @Test("set to Always everything stays in a raw folder")
@@ -196,42 +193,53 @@ struct RawFileRemovalTests {
 
     // MARK: checking the recording
 
-    @Test("the later track is compared where the mixer put it")
-    func followsTheLeadIn() throws {
+    @Test("a recording that holds everything is left exactly as it is", arguments: [0, 3])
+    func wholeRecordingIsLeftAlone(remoteStartOffset: Double) throws {
         let root = try TestPaths.makeTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
-        let made = try Self.recorded(root: root, remoteStartOffset: 3)
+        let made = try Self.recorded(root: root, remoteStartOffset: remoteStartOffset)
         try Self.mix(made.store, tracks: [.mic, .remote])
-        #expect(try Self.holdsEverything(made.store))
+        let before = try Data(contentsOf: made.store.layout.recordingAudio)
+        #expect(try Self.removeNow(made.store) == .removed)
+        #expect(try Data(contentsOf: made.store.layout.recordingAudio) == before)
+        #expect(try !Self.names(in: made.store.layout.raw).contains("recording.check.m4a"))
     }
 
-    @Test("a recording that is long enough but lost one side is not complete, and is mixed again")
-    func missingSideIsCaught() throws {
+    @Test(
+        "a recording that is long enough but lost one side is replaced before the tracks go",
+        arguments: ["loud call", "short replies", "quiet voice", "under the other side"])
+    func missingSideIsCaught(shape: String) throws {
         let root = try TestPaths.makeTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
-        // The call audio is loud and the microphone near silent, so a mix of
-        // the microphone alone has the right length and almost nothing in it.
-        let made = try PipelineFixtures.makeRecordedMeeting(
-            root: root, seconds: 6, micAmplitude: 0.001, rawFiles: .separately(under: Self.tracks(root))
-        )
+        let rate = MicrophoneCleaningFixtures.rate
+        func tone(_ amplitude: Float, every other: Bool = false) -> [Float] {
+            var samples = MicrophoneCleaningFixtures.tone(
+                count: Int(20 * rate), frequency: 440, amplitude: amplitude)
+            // One second on, one second off, as short replies are.
+            if other { for index in samples.indices where Int(Double(index) / rate) % 2 == 1 { samples[index] = 0 } }
+            return samples
+        }
+        let lost: [Float]
+        switch shape {
+        case "loud call": lost = tone(0.4)
+        case "short replies": lost = tone(0.4, every: true)
+        case "quiet voice": lost = tone(0.012)
+        default: lost = tone(0.4)
+        }
+        // What is left of the call, and as long.
+        let left = shape == "under the other side" ? tone(0.05) : [Float](repeating: 0, count: lost.count)
+        let made = try MicrophoneCleaningFixtures.makeMeeting(
+            root: root.appendingPathComponent("Meetings"), mic: lost, remote: left,
+            rawFiles: .separately(under: Self.tracks(root)))
         try made.store.updateMetadata {
             $0.processing = ProcessingStatus(state: .complete, updatedAt: $0.startedAt)
         }
-        try Self.mix(made.store, tracks: [.mic])
-        #expect(try !Self.holdsEverything(made.store))
+        try Self.mix(made.store, tracks: [.remote])
+        let before = try Self.level(made.store, atSecond: 4)
 
         #expect(try Self.removeNow(made.store) == .removed)
-        let level = try EnergyProfile.compute(
-            stream: TrackAudioStream(
-                segments: [
-                    RecordedSegment(
-                        track: .mic, index: 1, file: "recording.m4a",
-                        format: AudioFormatDescriptor(sampleRate: 48_000, channelCount: 1), startFrame: 0,
-                        firstFrameHostTime: nil, openedAt: Date(), openReason: "test"
-                    )
-                ], segmentsDirectory: made.store.layout.root,
-                format: AudioFormatDescriptor(sampleRate: 16_000, channelCount: 1)))
-        #expect(level.value(atSecond: 3) > 0.1, "the call audio is in the recording that is left")
+        let after = try Self.level(made.store, atSecond: 4)
+        #expect(after > before * 2 && after > 0.005, "the lost side is in the recording that is left")
     }
 
     @Test("a recording cut short is mixed again before the tracks go")
@@ -248,17 +256,22 @@ struct RawFileRemovalTests {
         #expect(abs(try AudioFileInspector().decode(url: made.store.layout.recordingAudio).seconds - 6) < 0.5)
     }
 
-    @Test("tracks stay when the recording cannot be made to hold them")
-    func unreadableTrackKeepsEverything() throws {
+    @Test("a damaged track keeps everything, and a good recording is not touched", arguments: [false, true])
+    func damagedTrackKeepsEverything(compacted: Bool) throws {
         let root = try TestPaths.makeTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
         let made = try Self.recorded(root: root)
-        let segment = try #require(
-            try Self.names(in: made.store.layout.segments).first { $0.hasPrefix("system.") })
-        try Data("damaged".utf8).write(to: made.store.layout.segments.appendingPathComponent(segment))
+        let layout = made.store.layout
+        try Self.mix(made.store, tracks: [.mic, .remote])
+        if compacted { _ = try AudioCompactor().compact(store: made.store) }
+        let recording = try Data(contentsOf: layout.recordingAudio)
+        let folder = compacted ? layout.trackArchiveDirectory : layout.segments
+        let track = try #require(try Self.names(in: folder).first { $0.hasPrefix("system.") })
+        try Data("damaged".utf8).write(to: folder.appendingPathComponent(track))
 
-        #expect(try Self.removeNow(made.store) == .kept(.incompleteRecording))
-        #expect(Self.exists(made.store.layout.segments) && Self.exists(made.store.layout.manifest))
+        #expect(try Self.removeNow(made.store) == .kept(.unreadableTrack))
+        #expect(try Data(contentsOf: layout.recordingAudio) == recording)
+        #expect(Self.exists(folder) && Self.exists(layout.manifest))
         #expect(try made.store.readMetadata().rawFilesRemovedAt == nil)
     }
 
@@ -408,7 +421,7 @@ struct RawFileRemovalTests {
         // Everywhere this meeting has files, not only its own folder.
         #expect(TrimFixtures.textFiles(in: root, containing: ["alphaword", "charlieword", "deltaword"]).isEmpty)
         if retention == .none {
-            #expect(found.metadata.audioArchive == nil && !layout.hasRawFilesEntry)
+            #expect(found.metadata.audioArchive == nil && !layout.rawFilesExist)
             // It can be trimmed again.
             let again = try #require(TrimRange(start: 1, end: 9, duration: 10))
             #expect(await pipeline.trim(meetingID: made.id, to: again) == ProcessingPipeline.TrimOutcome())
@@ -457,39 +470,96 @@ struct RawFileRemovalTests {
         #expect(try !Self.names(in: trashed.segments).isEmpty, "so putting it back brings them back")
     }
 
-    @Test("tracks left by a meeting deleted in Finder go after thirty days, unless they may be the only copy")
-    func unclaimedTracks() throws {
+    @Test("nothing done to a copy of a meeting reaches the original's tracks")
+    func copiesHaveTracksOfTheirOwn() throws {
         let root = try TestPaths.makeTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
-        let archived = try Self.recorded(root: root)
-        _ = try AudioCompactor().compact(store: archived.store)
-        let unmixed = try Self.recorded(root: root)
-        let present = try Self.recorded(root: root)
-        _ = try AudioCompactor().compact(store: present.store)
-        let gone = try #require(archived.store.layout.separateRawFiles)
-        let only = try #require(unmixed.store.layout.separateRawFiles)
-        let claimed = try #require(present.store.layout.separateRawFiles)
-        try FileManager.default.removeItem(at: archived.store.layout.root)
-        try FileManager.default.removeItem(at: unmixed.store.layout.root)
-
-        func sweep(_ days: Double) -> Int {
-            present.repository.removeUnclaimedRawFiles(
-                under: Self.tracks(root), now: Date().addingTimeInterval(days * 86_400))
+        let made = try Self.recorded(root: root, seconds: 30)
+        try Self.mix(made.store, tracks: [.mic, .remote])
+        _ = try AudioCompactor().compact(store: made.store)
+        try made.store.writeRawTranscript(RawTranscript())
+        func contents() throws -> [String: Data] {
+            let folder = try #require(made.store.layout.separateRawFiles)
+            var out: [String: Data] = [:]
+            for path in try FileManager.default.subpathsOfDirectory(atPath: folder.path) {
+                out[path] = try? Data(contentsOf: folder.appendingPathComponent(path))
+            }
+            return out
         }
-        #expect(sweep(29) == 0)
-        #expect(sweep(31) == 1)
-        #expect(!Self.exists(gone) && Self.exists(only) && Self.exists(claimed))
+        let before = try contents()
+        func copy(_ name: String) throws -> MeetingStore {
+            let url = root.appendingPathComponent(name)
+            try FileManager.default.copyItem(at: made.store.layout.root, to: url)
+            return MeetingStore(layout: MeetingLayout(root: url))
+        }
+
+        #expect(try Self.removeNow(copy("removed")) == .removed)
+        #expect(try contents() == before)
+        let trimmed = try copy("trimmed")
+        let range = try #require(TrimRange(start: 10, end: 20, duration: 30))
+        try MeetingTrimmer().trim(store: trimmed, to: range, at: Date())
+        #expect(try contents() == before)
+        #expect(
+            abs(try AudioFileInspector().decode(url: trimmed.layout.trackArchiveFile(track: .mic)).seconds - 10) < 0.2)
+        try Reprocessing.reset(store: copy("reset"))
+        #expect(try contents() == before)
+        try copy("trashed").layout.bringRawFilesInside()
+        #expect(try contents() == before)
+
+        // Renaming the original does not make it a copy.
+        let renamed = root.appendingPathComponent("renamed")
+        let target = made.store.layout.separateRawFiles
+        try FileManager.default.moveItem(at: made.store.layout.root, to: renamed)
+        try MeetingLayout(root: renamed).ownRawFiles()
+        #expect(MeetingLayout(root: renamed).separateRawFiles == target)
     }
 
-    @Test("a meeting whose tracks did not come with it is recorded as having none")
-    func missingTracks() throws {
+    @Test("tracks that are on another Mac are neither used nor recorded as deleted")
+    func tracksOnAnotherMac() async throws {
         let root = try TestPaths.makeTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
         let made = try Self.recorded(root: root)
-        try FileManager.default.removeItem(at: Self.tracks(root))
-        #expect(try RawFileRemover().remove(store: made.store, retention: .always) == .removed)
+        try Self.mix(made.store, tracks: [.mic, .remote])
+        _ = try AudioCompactor().compact(store: made.store)
+        try FileManager.default.moveItem(at: Self.tracks(root), to: root.appendingPathComponent("Elsewhere"))
+        let metadata = try Data(contentsOf: made.store.layout.metadata)
+
+        #expect(try Self.removeNow(made.store) == .nothingToDo)
+        let pipeline = PipelineFixtures.makePipeline(repository: made.repository, backend: Self.backend())
+        await #expect(throws: MicrophoneRedoError.tracksNotKept) {
+            try await pipeline.redoMicrophone(meetingID: made.id, backups: root.appendingPathComponent("backups"))
+        }
+        await pipeline.compactPending()
+        #expect(try Data(contentsOf: made.store.layout.metadata) == metadata)
+        #expect(made.store.layout.separateRawFiles != nil, "the link stays, so they are found when they are back")
+
+        // A trim here has the Mac that has them delete them: they hold what was cut.
+        let range = try #require(TrimRange(start: 1, end: 4, duration: 6))
+        try MeetingTrimmer().trim(store: made.store, to: range, at: Date())
         #expect(try made.store.readMetadata().rawFilesRemovedAt != nil)
-        #expect(!made.store.layout.hasRawFilesEntry)
+    }
+
+    @Test("a trim after a deletion that stopped part way leaves no uncut track")
+    func trimFinishesAnInterruptedDeletion() throws {
+        let root = try TestPaths.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let made = try Self.recorded(root: root)
+        try Self.mix(made.store, tracks: [.mic, .remote])
+        let separate = try #require(made.store.layout.separateRawFiles)
+        let locked = made.store.layout.manifest
+        try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: locked.path)
+        #expect(throws: (any Error).self) { try Self.removeNow(made.store) }
+        let range = try #require(TrimRange(start: 1, end: 4, duration: 6))
+        let recording = try Data(contentsOf: made.store.layout.recordingAudio)
+        #expect(throws: TrimError.filesNotWritten) {
+            try MeetingTrimmer().trim(store: made.store, to: range, at: Date())
+        }
+        #expect(try Data(contentsOf: made.store.layout.recordingAudio) == recording)
+
+        try FileManager.default.setAttributes([.immutable: false], ofItemAtPath: locked.path)
+        try MeetingTrimmer().trim(store: made.store, to: range, at: Date())
+        #expect(!Self.exists(separate))
+        #expect(abs(try AudioFileInspector().decode(url: made.store.layout.recordingAudio).seconds - 3) < 0.2)
     }
 
     @Test("a recording starts when the folder outside cannot be made, and its tracks still go in time")
@@ -501,7 +571,7 @@ struct RawFileRemovalTests {
         #expect(made.store.layout.separateRawFiles == nil)
         #expect(try !Self.names(in: made.store.layout.segments).isEmpty)
         #expect(try Self.removeNow(made.store) == .removed)
-        #expect(!made.store.layout.hasRawFilesEntry)
+        #expect(!made.store.layout.rawFilesExist)
     }
 
     // MARK: the setting
