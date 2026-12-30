@@ -10,6 +10,15 @@ import harness
 import metrics
 
 
+class SpeechPreservationTests(TestCase):
+    def test_muting_a_speaker_cannot_receive_a_perfect_score(self) -> None:
+        speech = np.sin(np.arange(16000) * 0.02)
+        with self.assertRaisesRegex(ValueError, "silent"):
+            metrics.si_sdr_db(np.zeros_like(speech), speech)
+        self.assertTrue(np.isfinite(metrics.si_sdr_db(speech + 0.05 * np.cos(np.arange(16000)), speech)))
+        self.assertTrue(np.isnan(metrics.si_sdr_db(speech, np.zeros_like(speech))))
+
+
 class RealCasesTests(TestCase):
     def test_device_ids_can_contain_underscores(self) -> None:
         with TemporaryDirectory() as folder, patch.object(harness, "CACHE", Path(folder)):

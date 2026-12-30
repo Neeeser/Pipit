@@ -92,6 +92,8 @@ def si_sdr_db(estimate: np.ndarray, target: np.ndarray) -> float:
     e, t = estimate[:n].astype(np.float64), target[:n].astype(np.float64)
     if np.dot(t, t) == 0:
         return float("nan")
+    if not np.any(e):
+        raise ValueError("Cannot score a silent output against audible local speech.")
     scale = np.dot(e, t) / np.dot(t, t)
     projection = scale * t
     noise = e - projection
