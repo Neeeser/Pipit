@@ -149,7 +149,7 @@ struct LiveTranscriptTests {
     @Test("a delayed speaker echo keeps the live filter on the original clock")
     func delayedEchoKeepsReference() {
         let lead = Int(EchoModels.referenceLeadSeconds * LiveTrackResampler.sampleRate)
-        for delay in [1_440, -480] {
+        for (delay, transient) in [(1_440, false), (-480, false), (1_440, true)] {
             let recorder = RecordingCanceller(block: 128)
             let remover = LiveEchoRemover(canceller: recorder, leadFrames: lead)
             var seed: UInt32 = 21
@@ -157,7 +157,12 @@ struct LiveTranscriptTests {
                 seed = seed &* 1_664_525 &+ 1_013_904_223
                 return Float(seed) / Float(UInt32.max) - 0.5
             }
-            let mic = remote.indices.map { remote.indices.contains($0 - delay) ? 0.4 * remote[$0 - delay] : 0 }
+            let mic = remote.indices.map { index -> Float in
+                // A single early match can come from a brief overlap, even
+                // when the rest of the echo arrives after playback.
+                let source = index - (transient && index < 6_000 ? -480 : delay)
+                return remote.indices.contains(source) ? 0.4 * remote[source] : 0
+            }
             for first in stride(from: 0, to: remote.count, by: 128) {
                 let range = first..<(first + 128)
                 remover.addReference(Array(remote[range]), start: first)

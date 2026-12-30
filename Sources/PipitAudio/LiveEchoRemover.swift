@@ -26,6 +26,7 @@ public final class LiveEchoRemover {
     private let block: Int
     private let leadFrames: Int
     private var chosenLead: Int?
+    private var earlyMatch: Int?
     private var micProbe: [Float] = []
     private var remoteProbe: [Float] = []
     /// Microphone samples not cleaned yet, starting at `micStart`.
@@ -98,6 +99,7 @@ public final class LiveEchoRemover {
 
     private func resetProbe() {
         chosenLead = nil
+        earlyMatch = nil
         micProbe.removeAll(keepingCapacity: true)
         remoteProbe.removeAll(keepingCapacity: true)
     }
@@ -124,7 +126,17 @@ public final class LiveEchoRemover {
         guard let peak = products.indices.max(by: { abs(products[$0]) < abs(products[$1]) }) else { return }
         let other = vDSP.sumOfSquares(remoteProbe[peak..<(peak + width)])
         guard other > 0.0001, abs(products[peak]) > 0.35 * sqrt(power * other) else { return }
-        chosenLead = peak > margin && peak <= margin + leadFrames ? leadFrames : 0
+        let advance = peak - margin
+        guard advance > 0, advance <= leadFrames else {
+            chosenLead = 0
+            return
+        }
+        // A brief overlap can look like an early echo. Wait for two
+        // matches within 3 ms of each other before shifting the reference.
+        if let earlyMatch, abs(earlyMatch - advance) <= 48 {
+            chosenLead = leadFrames
+        }
+        earlyMatch = advance
     }
 
     private func drain(force: Bool) -> (samples: [Float], start: Int)? {
