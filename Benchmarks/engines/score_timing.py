@@ -21,6 +21,8 @@ import re
 import statistics
 from pathlib import Path
 
+from call_inputs import verify_audio
+
 RUN = Path(os.environ.get("ENGINE_RUN", "~/Library/Caches/pipit-bench/engines")).expanduser()
 
 
@@ -50,6 +52,8 @@ def offsets(reference: list[dict], hypothesis: list[dict]) -> tuple[list[float],
 
 def main() -> None:
     inputs = json.loads((RUN / "inputs.json").read_text())
+    for item in inputs:
+        verify_audio(item)
     rows, pooled = [], {}
     for path in sorted((RUN / "out").glob("*.json")):
         outputs = json.loads(path.read_text())
@@ -66,6 +70,9 @@ def main() -> None:
     print("Start time of each word against the reference, over words paired by text. Lower is better.")
     print("%-22s%10s%14s%12s%12s" % ("engine", "paired", "median (s)", "<= 0.25 s", "<= 0.5 s"))
     for engine, found in pooled.items():
+        if not found:
+            print(f"{engine:<22}{0:>10}   No matching words to time")
+            continue
         print("%-22s%10d%14.3f%11.1f%%%11.1f%%" % (
             engine, len(found), statistics.median(found),
             100 * sum(f <= 0.25 for f in found) / len(found), 100 * sum(f <= 0.5 for f in found) / len(found)))

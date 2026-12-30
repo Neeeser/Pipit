@@ -28,7 +28,7 @@ import scipy.signal
 import soundfile as sf
 
 RATE = 16000
-GENERATOR_VERSION = 2
+GENERATOR_VERSION = 3
 
 # One person is the local user. A person who says almost nothing makes the
 # "local words lost" number meaningless, so the pick only considers people who
@@ -45,9 +45,8 @@ GATE_FADE_SECONDS = 0.02
 
 # Inside the owner's gated speech the headset still hears the rest of the room.
 # Where another participant has a word and the owner has none within this
-# distance, the local channel is muted as well, so a headphones microphone
-# carries only the local person. What stays is the others' speech under the
-# owner's own words, which no mute can take out. The distance is wider than the
+# distance, mute that channel before mixing either track. Other voices under the
+# owner's words stay in the mix. The distance is wider than the
 # fade, so no annotated sample of an owner word changes, and it leaves room for
 # word edges that the corpus's forced alignment places a few tens of
 # milliseconds off.
@@ -302,11 +301,11 @@ class Prepared:
     echo_unit: np.ndarray = field(repr=False)
     path: EchoPath
     levels: dict[str, float]
-    # How much of the others' speech the local channel keeps; see `local_channel_report`.
     local_channel: dict[str, float] = field(default_factory=dict)
+    remote_channels: dict[str, dict[str, float]] = field(default_factory=dict)
 
 
-def local_channel_report(owner_words: list[dict], other_words: list[dict], gate: np.ndarray, keep: np.ndarray) -> dict:
+def channel_report(owner_words: list[dict], other_words: list[dict], gate: np.ndarray, keep: np.ndarray) -> dict:
     """Seconds where only others speak inside the gate, before and after the mute,
     seconds where others speak over the owner's words, which the mute keeps, and
     how many samples of the owner's own words the mute touched."""
@@ -344,15 +343,14 @@ def prepare_meeting(
     masks: dict[str, np.ndarray] = {}
     gated: dict[str, np.ndarray] = {}
     levels: dict[str, float] = {}
-    local_channel: dict[str, float] = {}
+    reports: dict[str, dict[str, float]] = {}
     for agent in sorted(audio):
         words = [w for w in truth["words"] if w["agent"] == agent]
         masks[agent] = speech_mask(words, samples)
-        if agent == local_agent:
-            others_words = [w for w in truth["words"] if w["agent"] != agent]
-            keep = crosstalk_keep(words, others_words, samples)
-            local_channel = local_channel_report(words, others_words, masks[agent], keep)
-            masks[agent] = masks[agent] * keep
+        others_words = [w for w in truth["words"] if w["agent"] != agent]
+        keep = crosstalk_keep(words, others_words, samples)
+        reports[agent] = channel_report(words, others_words, masks[agent], keep)
+        masks[agent] *= keep
         voice = audio[agent][:samples] * masks[agent]
         jitter = float(rng.uniform(-LEVEL_JITTER_DB, LEVEL_JITTER_DB))
         target = (LOCAL_LEVEL_DB if agent == local_agent else REMOTE_LEVEL_DB) + jitter
@@ -379,7 +377,8 @@ def prepare_meeting(
         echo_unit=laptop_speaker_echo(remote, path),
         path=path,
         levels=levels,
-        local_channel=local_channel,
+        local_channel=reports[local_agent],
+        remote_channels={a: reports[a] for a in others},
     )
 
 
@@ -670,6 +669,7 @@ def write_case(
         "codec": {"name": "opus", "bitrate": OPUS_BITRATE, "application": "voip"},
         "speakerLevelsDB": prepared.levels,
         "localChannel": prepared.local_channel,
+        "remoteChannels": prepared.remote_channels,
         "echo": {
             "targetCorrelation": variant.target_correlation,
             "correlation": round(correlation, 4),
@@ -716,6 +716,12 @@ def problems(info: dict) -> list[str]:
         found.append("the case has no localChannel record; regenerate it with this generator")
     elif muted := local["ownerWordSamplesMuted"]:
         found.append("the crosstalk mute silenced %d samples of the local person's own words" % muted)
+    remote = info.get("remoteChannels", {})
+    if not remote or len(remote) != len(info["speakerLevelsDB"]) - 1 or info["localAgent"] in remote:
+        found.append("regenerate the case to include a report for each remote headset")
+    for agent, report in remote.items():
+        if muted := report["ownerWordSamplesMuted"]:
+            found.append("the crosstalk mute silenced %d samples of %s's own words" % (muted, agent))
     samples = info["windowSeconds"] * RATE
     for track, count in echo["clippedSamples"].items():
         if count > MAX_CLIPPED_SHARE * samples:
