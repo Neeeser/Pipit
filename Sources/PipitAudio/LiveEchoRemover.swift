@@ -1,3 +1,4 @@
+import Accelerate
 import Foundation
 
 /// Removes the call audio from the microphone while the meeting records, so the
@@ -9,9 +10,9 @@ import Foundation
 /// ahead of it, when the missing call audio is treated as silence: a tap that
 /// stalls must not stop the microphone's live text.
 ///
-/// The after-call pass measures the offset between the tracks before it
-/// cleans; here the host times are the alignment, and the canceller's adaptive
-/// filter absorbs the acoustic delay from speaker to microphone.
+/// Host time aligns the tracks. If the microphone hears a sound before
+/// the remote track delivers it, the filter can look ahead in that track
+/// without moving the microphone timestamps.
 ///
 /// Not thread-safe: driven from one queue.
 public final class LiveEchoRemover {
@@ -24,6 +25,9 @@ public final class LiveEchoRemover {
     private let canceller: any EchoCancelling
     private let block: Int
     private let leadFrames: Int
+    private var chosenLead: Int?
+    private var micProbe: [Float] = []
+    private var remoteProbe: [Float] = []
     /// Microphone samples not cleaned yet, starting at `micStart`.
     private var mic: [Float] = []
     private var micStart = 0
@@ -33,7 +37,7 @@ public final class LiveEchoRemover {
     private var referenceStart = 0
 
     public init(canceller: any EchoCancelling, leadFrames: Int = 0) {
-        self.leadFrames = leadFrames
+        self.leadFrames = max(0, leadFrames)
         self.canceller = canceller
         block = canceller.blockFrames
     }
@@ -48,10 +52,8 @@ public final class LiveEchoRemover {
 
     /// Adds remote samples starting at timeline index `start`.
     public func addReference(_ samples: [Float], start: Int) {
-        // Wait for the next bit of call audio within the existing timeout.
-        // Microphone timestamps stay on the capture clock.
-        let start = start - leadFrames
         if reference.isEmpty || start - (referenceStart + reference.count) > Self.restartGap {
+            if start - (referenceStart + reference.count) > Self.restartGap { resetProbe() }
             reference = []
             referenceStart = start
         }
@@ -74,6 +76,7 @@ public final class LiveEchoRemover {
         if mic.isEmpty || start - (micStart + mic.count) > Self.restartGap {
             // Less than a block is left over from before a pause, and the
             // live text loses nothing that matters by dropping it.
+            if start - (micStart + mic.count) > Self.restartGap { resetProbe() }
             mic = []
             micStart = start
         }
@@ -93,6 +96,37 @@ public final class LiveEchoRemover {
         drain(force: true)
     }
 
+    private func resetProbe() {
+        chosenLead = nil
+        micProbe.removeAll(keepingCapacity: true)
+        remoteProbe.removeAll(keepingCapacity: true)
+    }
+
+    /// Moving an already delayed reference can let the first remote sentence
+    /// through while the filter learns. Look for the same waveform on both
+    /// tracks and advance the reference only if the microphone heard it first.
+    private func probe(_ input: [Float], _ played: ArraySlice<Float>) {
+        micProbe += input
+        remoteProbe += played
+        let width = 2_048
+        let margin = 1_920
+        guard micProbe.count >= width + 2 * margin else { return }
+        defer {
+            micProbe.removeAll(keepingCapacity: true)
+            remoteProbe.removeAll(keepingCapacity: true)
+        }
+        let center = Array(micProbe[margin..<(margin + width)])
+        let power = vDSP.sumOfSquares(center)
+        guard power > 0.0001, vDSP.sumOfSquares(remoteProbe) > 0.0001 else { return }
+        var products = [Float](repeating: 0, count: 2 * margin + 1)
+        let count = vDSP_Length(products.count)
+        vDSP_conv(remoteProbe, 1, center, 1, &products, 1, count, vDSP_Length(width))
+        guard let peak = products.indices.max(by: { abs(products[$0]) < abs(products[$1]) }) else { return }
+        let other = vDSP.sumOfSquares(remoteProbe[peak..<(peak + width)])
+        guard other > 0.0001, abs(products[peak]) > 0.35 * sqrt(power * other) else { return }
+        chosenLead = peak > margin && peak <= margin + leadFrames ? leadFrames : 0
+    }
+
     private func drain(force: Bool) -> (samples: [Float], start: Int)? {
         let start = micStart
         var out: [Float] = []
@@ -100,12 +134,19 @@ public final class LiveEchoRemover {
         while mic.count >= block || (force && !mic.isEmpty) {
             let blockEnd = micStart + block
             let referenceEnd = referenceStart + reference.count
-            guard force || referenceEnd >= blockEnd || micStart + mic.count - blockEnd >= wait else { break }
+            let required = blockEnd + (chosenLead ?? leadFrames)
+            guard force || referenceEnd >= required || micStart + mic.count - blockEnd >= wait else { break }
             var chunk = Array(mic.prefix(block))
             let real = chunk.count
             if real < block { chunk += [Float](repeating: 0, count: block - real) }
             var played = [Float](repeating: 0, count: block)
-            let from = micStart - referenceStart
+            let aligned = micStart - referenceStart
+            if leadFrames > 0, chosenLead == nil, aligned >= 0, aligned + block <= reference.count {
+                probe(chunk, reference[aligned..<(aligned + block)])
+            } else if chosenLead == nil && !micProbe.isEmpty {
+                resetProbe()
+            }
+            let from = aligned + (chosenLead ?? 0)
             for offset in 0..<block {
                 let index = from + offset
                 if index >= 0, index < reference.count { played[offset] = reference[index] }

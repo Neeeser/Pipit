@@ -146,6 +146,32 @@ struct LiveTranscriptTests {
         #expect(canceller.references == [[5, 6, 7, 8]])
     }
 
+    @Test("a delayed speaker echo keeps the live filter on the original clock")
+    func delayedEchoKeepsReference() {
+        let lead = Int(EchoModels.referenceLeadSeconds * LiveTrackResampler.sampleRate)
+        for delay in [1_440, -480] {
+            let recorder = RecordingCanceller(block: 128)
+            let remover = LiveEchoRemover(canceller: recorder, leadFrames: lead)
+            var seed: UInt32 = 21
+            let remote: [Float] = (0..<32_000).map { _ in
+                seed = seed &* 1_664_525 &+ 1_013_904_223
+                return Float(seed) / Float(UInt32.max) - 0.5
+            }
+            let mic = remote.indices.map { remote.indices.contains($0 - delay) ? 0.4 * remote[$0 - delay] : 0 }
+            for first in stride(from: 0, to: remote.count, by: 128) {
+                let range = first..<(first + 128)
+                remover.addReference(Array(remote[range]), start: first)
+                _ = remover.addMicrophone(Array(mic[range]), start: first)
+            }
+            _ = remover.flush()
+            let heard = recorder.references.flatMap { $0 }
+            #expect(heard.count == mic.count)
+            let expected = delay < 0 ? lead : 0
+            #expect(heard[24_000] == remote[24_000 + expected])
+            if delay > 0 { #expect(heard.first == remote.first) }
+        }
+    }
+
     @Test("the microphone waits for the call audio, then goes ahead with silence")
     func echoWaitsThenGivesUp() {
         let canceller = RecordingCanceller(block: 160)
