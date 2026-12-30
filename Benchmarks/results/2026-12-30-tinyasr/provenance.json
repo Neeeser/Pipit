@@ -1,0 +1,105 @@
+{
+ "recordedAt": "2026-12-30T18:23:24+00:00",
+ "commit": "24d4b41db97e84cd705b76778802bd1aa33e2a82",
+ "uncommittedChanges": [],
+ "uncommittedDiff": "",
+ "untrackedFiles": {},
+ "codeFiles": {
+  "run.rs": "438f6448cb8667383eda95a4655f907d8a6ae32c614d81ed48baf56b62d5379b",
+  "convert.py": "9c1395021cec2e69fd7e5f1bdce9359cc30b1b6fe89b497fe14d9a100d21391d",
+  "prepare.py": "7ee1a2ae4c46dcc6b2fb4d526a1e078990590890e5c07eb83b8786061fd49997",
+  "nano.py": "0a6e1bf9e760ccf3f00623e3930e38867296383cd044349aaa580f1f8373860d",
+  "verify_replay.py": "141e16316f8ec2dec778708cba2eb16d14d7d6480580e20ec92376d93703bb16",
+  "paced/real.rs": "2716abfab8f21c3c45066c1543e5cea7fead4823675d7bffdc4e436aed2c1b87",
+  "sensitivity.sh": "6fe15bb4c6b199ccf76c7986620f22219ce9980b4acc635ff398a12956e6515e",
+  "batch/whole.rs": "29dbaac907edd18563e3a6b6519d1593064d6c05cfafb395a3f3711249523659"
+ },
+ "machine": {
+  "chip": "Apple M5 Max",
+  "memoryGB": 48,
+  "macOS": "27.2"
+ },
+ "swiftPackages": {
+  "argmax-oss-swift": "1.1.0",
+  "fluidaudio": "0.18.7",
+  "sparkle": "2.9.6",
+  "swift-argument-parser": "1.8.2"
+ },
+ "huggingFaceModels": {},
+ "pythonPackages": {
+  "Cython": "3.3.2",
+  "certifi": "2026.7.22",
+  "indic_numtowords": "1.1.0",
+  "kaldialign": "0.12.0",
+  "meeteval": "0.4.3",
+  "more-itertools": "11.2.1",
+  "numpy": "2.5.5",
+  "packaging": "26.4",
+  "pip": "26.2.1",
+  "pycparser": "3.11",
+  "regex": "2026.12.19",
+  "scipy": "1.18.1",
+  "wheel": "0.48.0",
+  "whisper_normalizer": "0.1.12"
+ },
+ "inputs": {
+  "~/Library/Caches/pipit-bench/calls/EN2002a-laptop/remote.wav": "8b42ec2793ce88d633cee9aa8f90aa52a500a93a1a69d4fd40be29c5fdd118b4",
+  "~/Library/Caches/pipit-bench/calls/EN2002a-headphones/mic.wav": "f32f54a1fe29f89d1bef04b5147194903bcd0feaed00bd3b7276394a0474d6e1",
+  "~/Library/Caches/pipit-bench/calls/EN2002b-laptop/remote.wav": "ee9a0052a56b70f62b63754cda89fe759c40967bca4254df63828534e24b7bbe",
+  "~/Library/Caches/pipit-bench/calls/EN2002b-headphones/mic.wav": "bf8e4ba51058d019b2c99ecc16a93088cb8a9fdb4f97f954ef39ed34cd06e490",
+  "~/Library/Caches/pipit-bench/calls/EN2002d-laptop/remote.wav": "f3fe76c1266eb1278701460ab9c3c633a6de1df9de0c474528d5d68a17619632",
+  "~/Library/Caches/pipit-bench/calls/EN2002d-headphones/mic.wav": "1f7220fb43629f3ca980834d43d3070984e83034e2a02f5698bbcd9f490e9e5f",
+  "~/Library/Caches/pipit-bench/calls/IS1009a-laptop/remote.wav": "5964c1c4e45877616cf7055510d644856a6a602ca399820290054974bf4a3cee",
+  "~/Library/Caches/pipit-bench/calls/IS1009a-headphones/mic.wav": "9516a6af886ddefa11e9741539fb4a19c79120c629580790fb3d53bb1fe14e5c",
+  "~/Library/Caches/pipit-bench/synthetic/bench/calls/SYN001-laptop/remote.wav": "69c41a2ef46a5a2f76dc4766bf3df9902108840e39c731af3bd81b4291c5daa7",
+  "~/Library/Caches/pipit-bench/synthetic/bench/calls/SYN001-headphones/mic.wav": "cceb674416688f0be96bb761b972bf8123888dcfdb3b5cbcedcceb9984cf07f9",
+  "~/Library/Caches/pipit-bench/synthetic/bench/ground-truth/SYN001.mix.wav": "7f9e5f246e7e86c8100a474aad15d531019a1d894b5a172f46ccdd938839e638"
+ },
+ "pythonAudioPackages": {
+  "soundfile": "0.14.0",
+  "numpy": "2.5.5",
+  "cffi": "2.1.1",
+  "pycparser": "3.11",
+  "typing_extensions": "4.16.0",
+  "scipy": "1.18.1",
+  "wheel": "0.48.0",
+  "pip": "26.2.1",
+  "certifi": "2026.7.22"
+ },
+ "rustc": "rustc 1.100.0 (0ef1bc386 2026-11-09) (Homebrew)",
+ "tinyasr": {
+  "repository": "https://github.com/dkaraush/tinyasr",
+  "commit": "c2e03f26442ab2e4b9e14c3919a85eede2f86d84",
+  "threads": 4,
+  "beam": 4,
+  "language": "en",
+  "sampleRate": 16000,
+  "fileChunkSamples": 16000,
+  "streamChunkSamples": 1600,
+  "sha256": {
+   "en-es-it-pt.tzf.gz": "7f2dcfcf16abd076769291aff538afa48ae08697c1ec69b90c7b9896f28b2e20",
+   "en-fa.tzf.gz": "026ec5da9f9eede7619f2c18e1fe2766a389dd6368f998572d2edc7cb9e36411",
+   "en-km.tzf.gz": "3c967ecf85208ef859f8610084df306b844f01a82f072aeda1413f960774d590",
+   "en-ru-uk.tzf.gz": "5215d4e6c90b9c119f1267862d83833ba5b6ea9c28c5df4ebefe4265e26f2f53",
+   "silero_vad.onnx.gz": "4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13"
+  }
+ },
+ "referenceSHA256": {
+  "EN2002a-far-end": "ed36ebdcb428c778aa2003ea52e2d90b2b0fe7b05d3d155caa38c78a56f69404",
+  "EN2002a-mic": "a23578cfea4437a2e2f482c2fc8a1b41da75bb15ade5954630228e0ceb859f2e",
+  "EN2002b-far-end": "bc10df01396ea2c3b713c42953549faa3e17449a59d86d6f057d275d62a6c8e5",
+  "EN2002b-mic": "8d1081d21ada6395234253028ca6f7a856a8447a6566fcba9d24e6cac7b4d852",
+  "EN2002d-far-end": "386fc6890a46406e3c60f65ade0d201ef9e3b0f260019eb935c58e2b034d3ae5",
+  "EN2002d-mic": "4259d0f0ab75b28e33d87a4c55c95c2536d058e551d789706811ed10e2eeee95",
+  "IS1009a-far-end": "1524e432ebb998648eb7123f9b081ec04a3a2a73cd449b5997106cb76a0456da",
+  "IS1009a-mic": "67b6ae9b7f2b65d6bcd60246933ceb3f726151a427d297abe7147f46dbfa9edb",
+  "SYN001-far-end": "e57be74a2e490b49029d1f85b350e4530f42535f3c5b4c7cf428d9e1866515ab",
+  "SYN001-mic": "4011270a48fd27477cb25e267b7fd68e26d3ba619f984634a211cc99334f3dfe",
+  "SYN001-room": "0ddf7351794f024e44e2469ba99f159b3d5c3a3754b0734beddd3ad7815690aa"
+ },
+ "liveReplay": {
+  "correctedSourceCommit": "24d4b41db97e84cd705b76778802bd1aa33e2a82",
+  "engine": "cohere-2-nano-clean",
+  "equivalentOriginalSourcesAt": "ff9badc710f69e30ce014e53dcb1a06161475abc"
+ }
+}
