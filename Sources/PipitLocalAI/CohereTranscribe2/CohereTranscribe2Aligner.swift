@@ -21,10 +21,12 @@ struct CohereTranscribe2Aligner: Sendable {
     private let tokenizer: CohereTranscribe2Tokenizer
     private let vocabulary: [String: Int]
     private let timing: CohereTranscribe2Contract.Timing
+    private let melHop: Int
 
-    init(tokenizer: CohereTranscribe2Tokenizer, ctcVocabulary: [String], timing: CohereTranscribe2Contract.Timing)
-        throws
-    {
+    init(
+        tokenizer: CohereTranscribe2Tokenizer, ctcVocabulary: [String],
+        timing: CohereTranscribe2Contract.Timing, melHop: Int
+    ) throws {
         guard ctcVocabulary.count + 1 == timing.ctcClasses, timing.blank == ctcVocabulary.count else {
             throw CohereTranscribe2Error.badFile(
                 "CTC vocabulary holds \(ctcVocabulary.count) pieces for \(timing.ctcClasses) classes")
@@ -36,6 +38,7 @@ struct CohereTranscribe2Aligner: Sendable {
         }
         self.vocabulary = vocabulary
         self.timing = timing
+        self.melHop = melHop
     }
 
     /// Timed words for one window.
@@ -44,13 +47,14 @@ struct CohereTranscribe2Aligner: Sendable {
     ///   - tokens: what the decoder wrote, prompt left out.
     ///   - ctcScore: the CTC head's score for a frame and a class.
     ///   - boundary: the boundary head's start and end logits for a mel frame.
+    ///   - samples: the audio in this window, before feature extraction.
     ///   - melFrames: mel frames that hold audio.
     ///   - offset: seconds from the start of the recording to the window.
     func align(
         tokens: [Int], noSpaces: Bool,
         ctcScore: (_ frame: Int, _ label: Int) -> Double,
         boundary: (_ frame: Int) -> (start: Double, end: Double),
-        melFrames: Int, offset: Double
+        samples: ArraySlice<Float>, melFrames: Int, offset: Double
     ) throws -> [CtcForcedAlignment.AlignedWord] {
         var words: [(text: String, labels: [Int])] = []
         for group in Self.wordGroups(tokens: tokens, tokenizer: tokenizer, noSpaces: noSpaces) {
@@ -70,7 +74,10 @@ struct CohereTranscribe2Aligner: Sendable {
         let labels = words.flatMap(\.labels)
         guard !labels.isEmpty else { return [] }
         let ctcFrames = (melFrames + Self.ctcStride - 1) / Self.ctcStride
-        let spans = try Self.ctcSpans(frames: ctcFrames, labels: labels, blank: timing.blank, score: ctcScore)
+        let pauses = Self.pauseFrames(samples: samples, melHop: melHop, frames: ctcFrames)
+        let spans = try Self.ctcSpans(
+            frames: ctcFrames, labels: labels, blank: timing.blank, pauses: pauses,
+            wordLengths: words.map { $0.labels.count }, score: ctcScore)
         var anchors: [(Double, Double)] = []
         var next = 0
         for word in words {
@@ -238,27 +245,73 @@ struct CohereTranscribe2Aligner: Sendable {
         return 2 * cjk > letters
     }
 
+    /// The timing heads can give a word a high score even in background noise.
+    /// Only constrain sustained pauses. Keep one frame of slack on each speech
+    /// edge for quiet consonants and the timing head's 80 ms resolution.
+    private static func pauseFrames(samples: ArraySlice<Float>, melHop: Int, frames: Int) -> [Bool] {
+        let stride = melHop * ctcStride
+        let power = (0..<frames).map { frame -> Float in
+            let start = min(samples.startIndex + frame * stride, samples.endIndex)
+            let end = min(start + stride, samples.endIndex)
+            guard end > start else { return 0 }
+            return samples[start..<end].reduce(0) { $0 + $1 * $1 } / Float(end - start)
+        }
+        guard let peak = power.max(), peak > 0 else { return [] }
+        // At most -55 dBFS and at least 30 dB below the loudest frame in this
+        // window. A quiet recording on its own is no evidence of a pause.
+        let threshold = min(powf(10, -5.5), peak / 1_000)
+        var pauses = [Bool](repeating: false, count: frames)
+        // Twelve frames cover just under a second. Shorter breaks can fall
+        // inside a word.
+        let minimumPause = 12
+        var start = 0
+        for end in 0...frames where end == frames || power[end] > threshold {
+            if end - start >= minimumPause {
+                let lower = start == 0 ? start : start + 1
+                let upper = end == frames ? end : end - 1
+                for frame in lower..<upper { pauses[frame] = true }
+            }
+            start = end + 1
+        }
+        return pauses
+    }
+
     /// Viterbi CTC forced alignment: for every label, the first and one past
     /// the last frame it holds on the best path.
     static func ctcSpans(
-        frames: Int, labels: [Int], blank: Int, score: (_ frame: Int, _ label: Int) -> Double
+        frames: Int, labels: [Int], blank: Int, pauses: [Bool] = [], wordLengths: [Int] = [],
+        score: (_ frame: Int, _ label: Int) -> Double
     ) throws -> [(start: Int, end: Int)] {
         guard !labels.isEmpty else { return [] }
         guard frames > 0 else { throw CohereTranscribe2Error.alignment("no frames for the labels") }
         var targets = [Int](repeating: blank, count: 2 * labels.count + 1)
         for (index, label) in labels.enumerated() { targets[2 * index + 1] = label }
         let states = targets.count
+        // A CTC blank may separate two pieces of the same word. Only the
+        // blanks between whole words can carry the path through a pause.
+        var betweenWords = [Bool](repeating: false, count: states)
+        betweenWords[0] = true
+        var wordEnd = 0
+        for length in wordLengths {
+            wordEnd += length
+            betweenWords[2 * wordEnd] = true
+        }
         var skip = [Bool](repeating: false, count: states)
         for state in 2..<max(states, 2) where targets[state] != blank && targets[state] != targets[state - 2] {
             skip[state] = true
         }
         var previous = [Double](repeating: -.infinity, count: states)
         previous[0] = score(0, blank)
-        previous[1] = score(0, labels[0])
+        previous[1] = pauses.first == true ? -.infinity : score(0, labels[0])
         var back = [UInt8](repeating: 0, count: frames * states)
         var current = [Double](repeating: -.infinity, count: states)
         for frame in 1..<max(frames, 1) {
+            let inPause = !pauses.isEmpty && pauses[frame]
             for state in 0..<states {
+                if inPause && !betweenWords[state] {
+                    current[state] = -.infinity
+                    continue
+                }
                 var best = previous[state]
                 var step: UInt8 = 0
                 if state >= 1, previous[state - 1] > best {
@@ -276,6 +329,11 @@ struct CohereTranscribe2Aligner: Sendable {
         }
         var state = states == 1 || previous[states - 1] >= previous[states - 2] ? states - 1 : states - 2
         guard previous[state].isFinite else {
+            // If the remaining speech cannot fit the text, keep the model's
+            // unconstrained path before falling back to evenly spaced words.
+            if pauses.contains(true) {
+                return try ctcSpans(frames: frames, labels: labels, blank: blank, score: score)
+            }
             throw CohereTranscribe2Error.alignment("not enough frames for the labels")
         }
         var path = [Int](repeating: 0, count: frames)

@@ -16,19 +16,14 @@ public struct TimedSpan: Sendable, Equatable {
 
 /// Attributes transcribed spans to diarization clusters.
 ///
-/// Greatest temporal overlap, then a nearest-interval fallback, then nothing.
-/// Measured over a 15-minute call: 96.3% of words landed by overlap, 1.2% by the
-/// fallback, 2.5% went unattributed and 0.1% straddled a speaker boundary. The
-/// unattributed remainder is backchannels spoken over someone else, which the
-/// diarizer drops and the transcriber keeps.
+/// The cluster that covers the most time wins. A span with no overlap can
+/// still take the nearest cluster within the fallback distance.
 public enum SpeakerAlignment {
     public struct Statistics: Sendable, Equatable {
         public var byOverlap = 0
         public var byNearest = 0
         public var unassigned = 0
-        /// Spans that overlapped more than one cluster. Reported because a large
-        /// number here means the diarization and the words disagree about turn
-        /// boundaries, which the 0.1% measured does not.
+        /// Spans that overlapped more than one distinct cluster.
         public var straddled = 0
 
         public init() {}
@@ -69,23 +64,22 @@ public enum SpeakerAlignment {
         result.reserveCapacity(spans.count)
 
         for span in spans {
-            var best: String?
-            var bestOverlap = 0.0
-            var overlapping = 0
+            var coverage: [String: (seconds: Double, end: Double, first: Int)] = [:]
             var nearest: String?
             var nearestGap = Double.greatestFiniteMagnitude
 
             var index = firstIndexReaching(span.start - nearestWithinSeconds, in: sorted, maximumEnd: maximumEnd)
             while index < sorted.count, sorted[index].start <= span.end + nearestWithinSeconds {
                 let interval = sorted[index]
-                let overlap = min(span.end, interval.end) - max(span.start, interval.start)
-                if overlap > 0 {
-                    overlapping += 1
-                    if overlap > bestOverlap {
-                        bestOverlap = overlap
-                        best = interval.clusterID
-                    }
-                } else {
+                let start = max(span.start, interval.start)
+                let end = min(span.end, interval.end)
+                if end > start {
+                    // A turn can be split across intervals. Count each part once,
+                    // even if two intervals from the same cluster overlap.
+                    let prior = coverage[interval.clusterID] ?? (seconds: 0, end: start, first: index)
+                    let added = max(0, end - max(start, prior.end))
+                    coverage[interval.clusterID] = (prior.seconds + added, max(prior.end, end), prior.first)
+                } else if nearestWithinSeconds > 0 {
                     let gap =
                         interval.start > span.end
                         ? interval.start - span.end
@@ -98,10 +92,14 @@ public enum SpeakerAlignment {
                 index += 1
             }
 
+            let best = coverage.max { lhs, rhs in
+                if lhs.value.seconds == rhs.value.seconds { return lhs.value.first > rhs.value.first }
+                return lhs.value.seconds < rhs.value.seconds
+            }
             if let best {
                 statistics.byOverlap += 1
-                if overlapping > 1 { statistics.straddled += 1 }
-                result.append(best)
+                if coverage.count > 1 { statistics.straddled += 1 }
+                result.append(best.key)
             } else if let nearest, nearestGap <= nearestWithinSeconds {
                 statistics.byNearest += 1
                 result.append(nearest)
