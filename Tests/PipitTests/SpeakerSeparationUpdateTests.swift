@@ -140,6 +140,23 @@ struct SpeakerSeparationUpdateTests {
         #expect(source.events.withLock { $0 } == ["download", "prepare"])
     }
 
+    @Test("live preparation only warms an installed model once and forgets it on removal")
+    func livePreparation() async throws {
+        let source = FakeSource()
+        let manager = try Self.manager(source: source)
+        await manager.prepareLiveSpeakers()
+        #expect(source.events.withLock { $0 }.isEmpty)
+        #expect(await !manager.nemotronReadyForLive)
+        _ = try await manager.install(units: [.nemotronDiarizer])
+        await manager.waitForNemotronPreparation()
+        await manager.prepareLiveSpeakers()
+        await manager.waitForNemotronPreparation()
+        #expect(await manager.nemotronReadyForLive)
+        #expect(source.events.withLock { $0 } == ["download", "prepare"])
+        await manager.remove(unit: .nemotronDiarizer)
+        #expect(await !manager.nemotronReadyForLive)
+    }
+
     @Test("the update installs and compiles Nemotron without making it required")
     func theUpdateInstallsAndCompilesNemotronWithoutMakingItRequired() async throws {
         let source = FakeSource()
@@ -205,6 +222,7 @@ struct SpeakerSeparationUpdateTests {
         await manager.waitForNemotronPreparation()
 
         #expect(await manager.currentState.isUsable)
+        #expect(await !manager.nemotronReadyForLive)
     }
 
     @Test("installing again with the files present compiles nothing more")

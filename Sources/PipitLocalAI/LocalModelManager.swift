@@ -51,6 +51,9 @@ public actor LocalModelManager {
     let nemotron: any Nemotron3ModelSource
     /// The background Core ML compile of Nemotron 3 that follows its install.
     var nemotronPreparation: Task<Void, Never>?
+    /// A compile marker can outlive the system cache. Only a successful
+    /// load in this process lets the live speaker pass skip the wait.
+    var nemotronReadyForLive = false
     /// Identifies which compile owns the preparation flag, so a cancelled one
     /// that is still returning from Core ML does not clear a newer one's.
     var nemotronPreparationGeneration: UInt64 = 0

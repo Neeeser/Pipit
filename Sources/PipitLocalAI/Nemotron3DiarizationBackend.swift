@@ -231,6 +231,14 @@ extension LocalModelManager {
         startNemotronPreparation()
     }
 
+    /// Start warming the installed model on the first live pass. Use the
+    /// clusterer until preparation succeeds, even after a previous launch
+    /// compiled this checkpoint.
+    public func prepareLiveSpeakers() {
+        guard !nemotronReadyForLive, receipts[.nemotronDiarizer] != nil else { return }
+        startNemotronPreparation()
+    }
+
     /// Compiles the model for the Neural Engine in the background, so the first
     /// meeting after an install does not wait for it.
     ///
@@ -245,6 +253,7 @@ extension LocalModelManager {
         if let running = nemotronPreparation, !running.isCancelled { return }
         guard Self.nemotron3FilesPresent(.offline, directory: locations.nemotronDiarizerDirectory)
         else { return }
+        nemotronReadyForLive = false
         nemotronPreparationGeneration &+= 1
         let generation = nemotronPreparationGeneration
         let modelLease = lease()
@@ -281,6 +290,7 @@ extension LocalModelManager {
             try? Data((ModelNames.Nemotron3.weightsVersion + "\n").utf8).write(to: marker, options: .atomic)
         }
         guard nemotronPreparationGeneration == generation else { return }
+        nemotronReadyForLive = compiled && receipts[.nemotronDiarizer] != nil
         nemotronPreparation = nil
     }
 
@@ -288,6 +298,7 @@ extension LocalModelManager {
     /// load inside it cannot be interrupted, so the task itself ends when that
     /// load returns, and cleans up after itself then.
     func cancelNemotronPreparation() {
+        nemotronReadyForLive = false
         guard let running = nemotronPreparation, !running.isCancelled else { return }
         running.cancel()
         nemotronPreparationGeneration &+= 1
@@ -374,10 +385,14 @@ extension LocalModelManager {
 /// orders them.
 actor Nemotron3RunQueue {
     private var tail: Task<Void, Never>?
+    private var pending = 0
+    var isBusy: Bool { pending > 0 }
 
     func run<Output: Sendable>(
         _ work: @escaping @Sendable () async throws -> Output
     ) async throws -> Output {
+        pending += 1
+        defer { pending -= 1 }
         let previous = tail
         let task = Task.detached(priority: .userInitiated) { () async throws -> Output in
             await previous?.value

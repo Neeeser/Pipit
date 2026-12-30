@@ -253,6 +253,26 @@ struct LocalDiarizationBackendTests {
         #expect(lateCheck.samplesRead == 600_000, "a file quiet until its end is read to its end")
     }
 
+    @Test("a live replay uses the installed overlap model on a longer call")
+    func liveLongCall() async throws {
+        let root = try TestPaths.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let audio = root.appendingPathComponent("silent.wav")
+        let file = try GrowingWaveFile(url: audio)
+        try file.append([Float](repeating: 0, count: 360 * 16_000))
+        try file.seal()
+        let manager = LocalModelManager(applicationSupport: root)
+        try Self.fakeInstall(in: manager.locations.nemotronDiarizerDirectory)
+        // The fallback files are intentionally absent. A real-time
+        // request should take that path while the primary is still cold.
+        await #expect(throws: LocalModelError.self) {
+            _ = try await manager.diarizeLive(audio: audio, waitForModel: false)
+        }
+        let output = try await manager.diarizeLive(audio: audio)
+        #expect(output.configuration["diarizer"] == "nemotron3")
+        #expect(output.intervals.isEmpty && output.chunkEmbeddings.isEmpty)
+    }
+
     @Test("a silent file gives an empty diarization without loading anything")
     func aSilentFileGivesAnEmptyDiarizationWithoutLoadingAnything() async throws {
         let root = try TestPaths.makeTemporaryDirectory()
