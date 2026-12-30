@@ -10,6 +10,28 @@ import Speech
 public struct LivePhraseText: Sendable {
     public var text: String
     public var words: [CtcForcedAlignment.AlignedWord]
+
+    /// Parakeet can complete a sentence after a pause, assigning several
+    /// words to its last 80 ms frame. Require silence under the extra words
+    /// as well as the repeated timestamps. Fast speech can share a frame.
+    func trimmingCollapsedTail(samples: [Float]) -> Self {
+        guard let last = words.last, last.start >= Double(samples.count) / LiveTrackResampler.sampleRate - 0.16,
+            last.end - last.start <= 0.081, words.count >= 4,
+            words.suffix(4).allSatisfy({ $0.start == last.start && $0.end == last.end })
+        else { return self }
+
+        // The first extra word can land one or two frames before the rest.
+        // Keep the prefix intact unless there was a pause before that group.
+        var first = words.count - 4
+        while first > 0, last.start - words[first - 1].start <= 0.161 { first -= 1 }
+        guard first > 0, words[first].start - words[first - 1].end >= 0.32 else { return self }
+        let offset = Int(words[first].start * LiveTrackResampler.sampleRate)
+        guard samples.indices.contains(offset), samples[offset...].allSatisfy({ abs($0) < 0.001 }) else { return self }
+        let suffix = words[first...].map(\.text).joined(separator: " ")
+        guard text.hasSuffix(suffix) else { return self }
+        let prefix = text.dropLast(suffix.count).trimmingCharacters(in: .whitespaces)
+        return Self(text: prefix, words: Array(words[..<first]))
+    }
 }
 
 extension LocalModelManager {
@@ -31,7 +53,7 @@ extension LocalModelManager {
         let words = buildWordTimings(from: result.tokenTimings ?? []).map {
             CtcForcedAlignment.AlignedWord(text: $0.word, start: $0.startTime, end: $0.endTime)
         }
-        return LivePhraseText(text: result.text, words: words)
+        return LivePhraseText(text: result.text, words: words).trimmingCollapsedTail(samples: samples)
     }
 
     /// Cohere Transcribe 2 over one short phrase of 16 kHz mono samples.

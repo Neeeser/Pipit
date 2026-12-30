@@ -30,7 +30,7 @@ extension LocalModelManager {
     /// and the phrase engines need their model and the voice detector
     /// installed.
     public func liveEngine(
-        _ engine: LocalTranscriptionModel, wording: TranscriptWording = .verbatim
+        _ engine: LocalTranscriptionModel, wording: TranscriptWording = .verbatim, track: CaptureTrack? = nil
     ) async throws -> any LiveTrackEngine {
         switch engine.liveTranscription {
         case .streaming:
@@ -59,7 +59,9 @@ extension LocalModelManager {
                 _ = try await loadedParakeet()
                 transcribe = { [self] samples in try await transcribeLivePhrase(samples) }
             }
-            return PhraseLiveEngine(activity: activity, lease: modelLease, transcribe: transcribe)
+            return PhraseLiveEngine(
+                activity: { try await activity.probability($0) }, lease: modelLease, track: track,
+                transcribe: transcribe)
         case .none:
             throw LiveEngineError.unavailable
         }
@@ -85,9 +87,11 @@ public actor PhraseLiveEngine: LiveTrackEngine {
 
     public nonisolated let updates: AsyncStream<LiveTextUpdate>
     private let publish: AsyncStream<LiveTextUpdate>.Continuation
-    private let activity: LiveVoiceActivity
+    private let activity: @Sendable ([Float]) async throws -> Float
     private let lease: ModelLease
     private let read: Transcribe
+    private let isMicrophone: Bool
+    private var recentLevels: [(end: Double, level: Float)] = []
     private var segmenter = LiveSpeechSegmenter(tuning: .live)
     /// Samples from `bufferStart`, the timeline index of the first one.
     private var buffer: [Float] = []
@@ -98,10 +102,14 @@ public actor PhraseLiveEngine: LiveTrackEngine {
     private var scored = 0
     private var lastProvisional = 0
 
-    init(activity: LiveVoiceActivity, lease: ModelLease, transcribe: @escaping Transcribe) {
+    init(
+        activity: @escaping @Sendable ([Float]) async throws -> Float, lease: ModelLease,
+        track: CaptureTrack? = nil, transcribe: @escaping Transcribe
+    ) {
         self.activity = activity
         self.lease = lease
         self.read = transcribe
+        self.isMicrophone = track == .mic
         (updates, publish) = AsyncStream<LiveTextUpdate>.makeStream()
     }
 
@@ -109,11 +117,12 @@ public actor PhraseLiveEngine: LiveTrackEngine {
         if let bufferStart, start - (bufferStart + buffer.count) > Self.restartGap {
             // A paused recording: settle the phrase that was open and start
             // again at the new position rather than scoring the silence.
-            if let phrase = segmenter.finish() { await transcribe(phrase.start, phrase.end, isFinal: true) }
+            await settlePhrase()
             segmenter = LiveSpeechSegmenter(tuning: .live)
             buffer = []
             scored = 0
             lastProvisional = 0
+            recentLevels = []
             self.bufferStart = nil
         }
         if bufferStart == nil {
@@ -131,7 +140,7 @@ public actor PhraseLiveEngine: LiveTrackEngine {
         while buffer.count - scored >= Self.window {
             let window = Array(buffer[scored..<(scored + Self.window)])
             scored += Self.window
-            let probability = (try? await activity.probability(window)) ?? 0
+            let probability = (try? await activity(window)) ?? 0
             if let phrase = segmenter.push(probability) {
                 await transcribe(phrase.start, phrase.end, isFinal: true)
                 trim(beforeWindow: phrase.end)
@@ -150,11 +159,24 @@ public actor PhraseLiveEngine: LiveTrackEngine {
     }
 
     public func finish() async {
-        if let phrase = segmenter.finish() {
-            await transcribe(phrase.start, phrase.end, isFinal: true)
-        }
+        await settlePhrase()
         publish.finish()
         lease.release()
+    }
+
+    private func settlePhrase() async {
+        // A short reply at a pause or stop can fit entirely in the last
+        // partial window. Only the detector needs a whole window.
+        var closed: LiveSpeechSegmenter.Phrase?
+        if scored < buffer.count {
+            var tail = Array(buffer[scored...])
+            tail += [Float](repeating: 0, count: Self.window - tail.count)
+            let probability = (try? await activity(tail)) ?? 0
+            closed = segmenter.push(probability)
+        }
+        if let phrase = closed ?? segmenter.finish() {
+            await transcribe(phrase.start, phrase.end, isFinal: true)
+        }
     }
 
     /// Reads windows `from..<to` and publishes the text.
@@ -166,12 +188,44 @@ public actor PhraseLiveEngine: LiveTrackEngine {
         let upper = min(buffer.count, last)
         guard upper > lower else { return }
         let start = Double(origin + from * Self.window) / LiveTrackResampler.sampleRate
-        let end = Double(origin + to * Self.window) / LiveTrackResampler.sampleRate
-        guard let phrase = try? await read(Array(buffer[lower..<upper])) else {
+        let end = Double(bufferStart + upper) / LiveTrackResampler.sampleRate
+        let samples = buffer[lower..<upper]
+        let level = isMicrophone ? Self.loudestWindowDB(samples) : nil
+        if let level, isDistant(level: level, start: start), !isFinal || end - start >= 2 {
+            // Wait for a quiet phrase to finish before deciding. A short
+            // answer still gets a final reading, even if it was whispered.
+            if isFinal { recentLevels = [] }
+            return
+        }
+        guard let phrase = try? await read(Array(samples)) else {
             if isFinal { publish.yield(LiveTextUpdate(text: "", isFinal: true, start: start, end: end)) }
             return
         }
+        if let level, isFinal, LocalSpeechPolicy.holdsWords(phrase.text) {
+            recentLevels.append((end, level))
+            if recentLevels.count > 2 { recentLevels.removeFirst() }
+        }
         publish.yield(LiveTextUpdate(text: phrase.text, isFinal: isFinal, start: start, end: end))
+    }
+
+    /// A level alone cannot tell a distant voice from a quiet microphone.
+    /// Require two recent, much louder phrases on this same microphone. A
+    /// change of level clears that history so a quieter speaker can take over.
+    private func isDistant(level: Float, start: Double) -> Bool {
+        level < -48 && recentLevels.count == 2
+            && recentLevels.allSatisfy { start - $0.end <= 30 && $0.level - level >= 24 }
+    }
+
+    /// Compare the loudest detector windows so silence around short replies
+    /// does not make those replies sound quieter.
+    private static func loudestWindowDB(_ samples: ArraySlice<Float>) -> Float {
+        var peak = Float.leastNormalMagnitude
+        for start in stride(from: samples.startIndex, to: samples.endIndex, by: window) {
+            let chunk = samples[start..<min(start + window, samples.endIndex)]
+            let power = chunk.reduce(Float.zero) { $0 + $1 * $1 } / Float(chunk.count)
+            peak = max(peak, power)
+        }
+        return 10 * log10(peak)
     }
 
     /// Drops samples before window `index`, which no phrase can reach back to.

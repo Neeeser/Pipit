@@ -50,6 +50,9 @@ support a fair model ranking. `manifest.json` records each case as `ami-train`,
 `ami-dev`, `ami-eval`, `excluded`, or `clean`. Tests restrict `deciding` to
 `ami-eval` and `clean` cases.
 
+To test the live window, [replay a two-track call](live/README.md) and check
+the displayed words, missed short replies and time until the text appears.
+
 ## Simulated calls
 
 Every other suite imports one recording as a file on the microphone track.
