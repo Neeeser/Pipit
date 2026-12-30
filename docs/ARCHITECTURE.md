@@ -136,9 +136,59 @@ meeting/
     └── transcript.json
 ```
 
+That is a meeting recorded with **Keep each meeting's diagnostic files** set to
+Always (Settings, Diagnostics; `diagnosticFileRetention`), and every meeting
+recorded before that setting. With any other choice, seven days being the
+default, Finder shows only the files a person opens:
+
+```text
+meeting/
+├── transcript.md
+├── recording.m4a
+├── notes.md
+├── summary.md
+└── .pipit/
+    ├── metadata.json, transcript.json, speakers.map.json, ...
+    └── tracks -> ~/Library/Application Support/Pipit/Tracks/<meeting id>/
+```
+
+`tracks` holds what the meeting can be rebuilt from and does not need
+afterwards: `segments/`, `audio/`, `original/`, `api/`, `alignments/`,
+`transcript.raw.json` and `manifest.jsonl`. It is outside the meeting because it
+is large and temporary, and a synced Documents folder would upload it. The link
+lets every path work whichever side the files are on. The folder is left out of
+Time Machine. When it cannot be made, `tracks` is a real folder in `.pipit/`.
+Which layout a meeting has is chosen when it is created and never changes;
+`MeetingLayout` finds it from what is on disk. Paths written as `raw/` in this
+document are under `.pipit/` or `.pipit/tracks/` in such a meeting.
+
+`DiagnosticFileRemover` deletes `tracks` once the chosen time has passed since
+processing last finished. It looks when a meeting completes, at launch and every
+twelve hours, and never touches a meeting with a `raw/` folder. The diarization,
+sensor and speech records stay in `.pipit/`, because naming a speaker or clearing
+a name reads which audio a voice was learned from.
+
+`recording.m4a` cannot be made again after that, so `RecordingCompleteness`
+decodes it with the tracks first. It must be as long as they are, and must not
+be quiet for two seconds running where a track is audible. A recording that
+fails is mixed again and checked again. The files are kept when it still fails,
+when a track ran at another rate than its label, or when a segment file is not
+in the manifest. `diagnosticFilesRemovedAt` is written to the metadata before
+anything is deleted, and an interrupted deletion is finished later.
+
+Without its tracks a meeting cannot have its echo removed, its speakers
+re-analysed or its transcript rebuilt. Trim still works (below). Naming a
+speaker still teaches their voice, from the vector stored during processing.
+Correcting single lines changes the transcript and takes a voice away from the
+wrong person, but teaches nothing, because that reads the track.
+
+Moving a meeting to the Trash in Pipit moves its tracks into it first. Tracks
+whose meeting was deleted some other way are removed after thirty days, unless
+they still hold segments, which may be the only copy of a call.
+
 Source audio, manifest entries, raw model output, and imported originals are
 immutable, except that Trim cuts them to the range the person keeps after they
-confirm (see Trimming below). Titles, notes, speaker mappings, and meeting metadata are mutable.
+confirm (see Trimming below) and that they are deleted as described above. Titles, notes, speaker mappings, and meeting metadata are mutable.
 Markdown, summaries, and the mixed recording are derived files and can be
 regenerated.
 
@@ -161,6 +211,11 @@ compacted, recorded in one run, and done processing; in a meeting recorded in
 parts it moves only the start of the first part and the end of the last. A
 meeting imported from a file is not offered Trim, because its original file in
 `raw/original/` holds the whole recording.
+
+A meeting whose tracks have been deleted is cut the same way with less to cut:
+`recording.m4a` stands in for the tracks, and the assembled transcript is cut
+rather than rebuilt. There is nothing to mix that recording from again, so if it
+cannot be cut the trim stops and changes nothing.
 
 `MeetingTrim` rewrites each file as a function of the old file and the range.
 The track archives and the cleaned microphone are re-exported by position in

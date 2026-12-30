@@ -72,7 +72,7 @@ public enum Reprocessing {
         for chunk in chunks {
             files.append(layout.alignmentFile(chunkID: chunk.id))
             if let response = chunk.rawResponseFile {
-                files.append(layout.raw.appendingPathComponent(response))
+                files.append(layout.diagnosticFiles.appendingPathComponent(response))
             }
         }
         return files
@@ -86,6 +86,13 @@ public enum Reprocessing {
     @discardableResult
     public static func reset(store: MeetingStore, now: Date = Date()) throws -> MeetingMetadata {
         var metadata = try store.readMetadata()
+        // Its tracks are gone, so what this deletes could not be made again.
+        guard metadata.diagnosticFilesRemovedAt == nil else {
+            throw ProcessingError.localProcessingFailed(
+                reason: "this meeting's tracks have been deleted, so it cannot be processed again",
+                retryable: false
+            )
+        }
         for url in derivedFiles(in: store.layout) where url != store.layout.speakerMap {
             try? FileManager.default.removeItem(at: url)
         }

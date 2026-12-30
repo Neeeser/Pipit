@@ -382,7 +382,7 @@ public struct MeetingStore: Sendable {
     public func trackAudioLocation(
         track: CaptureTrack, metadata: MeetingMetadata, timeline: RecordingTimeline
     ) -> TrackAudioLocation {
-        if track == .mic, let cleaned = metadata.cleanedMic {
+        if track == .mic, metadata.diagnosticFilesRemovedAt == nil, let cleaned = metadata.cleanedMic {
             return .archived(
                 track: .mic, record: cleaned.track,
                 directory: layout.trackArchiveDirectory,
@@ -401,6 +401,9 @@ public struct MeetingStore: Sendable {
     public func rawTrackAudioLocation(
         track: CaptureTrack, metadata: MeetingMetadata, timeline: RecordingTimeline
     ) -> TrackAudioLocation {
+        guard metadata.diagnosticFilesRemovedAt == nil else {
+            return TrackAudioLocation(segments: [], directory: layout.trackArchiveDirectory)
+        }
         if let archive = metadata.audioArchive {
             guard let record = archive.track(track) else {
                 // A compacted meeting whose archive has no record for this
@@ -539,11 +542,16 @@ public struct MeetingRepository: Sendable {
     /// an automatic recording, nothing at all for a manual one. The folder is
     /// named from the best candidate, so it is readable in Finder while the
     /// meeting is still recording rather than anonymous until processing ends.
+    ///
+    /// `diagnosticFiles` decides for good which folder the app's own files go
+    /// in: `raw/`, where everything stays, or the hidden `.pipit/`, whose tracks
+    /// and raw transcription are kept elsewhere and deleted in time.
     public func createMeeting(
         source: MeetingSource,
         provider: MeetingProvider,
         startedAt: Date,
         titles: TitleCandidates? = nil,
+        diagnosticFiles: DiagnosticFilePlacement = .inMeeting,
         now: Date
     ) throws -> (metadata: MeetingMetadata, store: MeetingStore) {
         let fallback = Self.timestampTitle(startedAt: startedAt, source: source)
@@ -566,7 +574,11 @@ public struct MeetingRepository: Sendable {
         )
         metadata.directoryName = name
         let directory = archive.directory(named: name, startedAt: startedAt)
-        let store = MeetingStore(layout: MeetingLayout(root: directory))
+        let layout = MeetingLayout(root: directory, appFolder: diagnosticFiles == .inMeeting ? .raw : .hidden)
+        if case .separately(let folder) = diagnosticFiles {
+            layout.separateDiagnosticFiles(under: folder, named: id)
+        }
+        let store = MeetingStore(layout: layout)
         try store.createDirectories()
         try store.writeMetadata(metadata)
         stampCreationDate(of: directory, as: startedAt)

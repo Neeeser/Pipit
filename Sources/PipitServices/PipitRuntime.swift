@@ -319,6 +319,7 @@ public final class PipitRuntime {
     @ObservationIgnored public private(set) var sharing: DiagnosticSharingScheduler?
     @ObservationIgnored private var networkMonitor: DiagnosticNetworkMonitor?
     @ObservationIgnored private var sharingLoop: Task<Void, Never>?
+    @ObservationIgnored private var diagnosticFilesLoop: Task<Void, Never>?
     /// Turning sharing on and off, in the order the person did it.
     @ObservationIgnored private var sharingChange: Task<Void, Never>?
     /// The crash of the previous launch the person was asked about. While it
@@ -676,6 +677,7 @@ public final class PipitRuntime {
             // before its storage is compacted. Runs through the pipeline's own
             // slot, so it pauses while anything records.
             await pipeline.compactPending()
+            startRemovingDiagnosticFiles()
             // A meeting that reached complete and was still compacting when the
             // app quit never re-enters `process`, so this is the only pass that
             // gives its folder the title enrichment produced.
@@ -699,6 +701,8 @@ public final class PipitRuntime {
         permissionWatch = nil
         sharingLoop?.cancel()
         sharingLoop = nil
+        diagnosticFilesLoop?.cancel()
+        diagnosticFilesLoop = nil
         networkMonitor?.stop()
         detectionEngine.stop()
         if status.hasActiveSession { stopRecording(reason: "app_quit") }
@@ -1147,7 +1151,7 @@ public final class PipitRuntime {
         titles.filename = url.deletingPathExtension().lastPathComponent
         let created = try repository.createMeeting(
             source: .imported, provider: .unknown, startedAt: started,
-            titles: titles, now: clock.now
+            titles: titles, diagnosticFiles: diagnosticFilePlacement, now: clock.now
         )
         // Decoding, transcoding and copying the original are file-bound work, and
         // this runtime is on the main actor, so it runs off it.
@@ -1311,6 +1315,42 @@ public final class PipitRuntime {
             reportMeetingsChanged()
             onProcessingUpdate?(meetingID)
             completion()
+        }
+    }
+
+    /// Where the separate tracks and raw transcription of recent meetings are,
+    /// one folder for each.
+    public var diagnosticFilesDirectory: URL {
+        applicationSupport.appendingPathComponent("Tracks", isDirectory: true)
+    }
+
+    private var diagnosticFilePlacement: DiagnosticFilePlacement {
+        settings.diagnosticFileRetention == .always ? .inMeeting : .separately(under: diagnosticFilesDirectory)
+    }
+
+    /// Pipit runs for weeks at a time, so files due to go cannot wait for the
+    /// next launch, which looks once itself.
+    private func startRemovingDiagnosticFiles() {
+        diagnosticFilesLoop?.cancel()
+        diagnosticFilesLoop = Task { [weak self] in
+            while !Task.isCancelled {
+                self?.removeUnclaimedDiagnosticFiles()
+                try? await Task.sleep(for: .seconds(12 * 3600))
+                guard !Task.isCancelled, let pipeline = self?.pipeline else { return }
+                await pipeline.compactPending()
+            }
+        }
+    }
+
+    private func removeUnclaimedDiagnosticFiles() {
+        let repository = self.repository
+        let folder = diagnosticFilesDirectory
+        let now = clock.now
+        Task.detached(priority: .utility) {
+            let removed = repository.removeUnclaimedDiagnosticFiles(under: folder, now: now)
+            if removed > 0 {
+                Log.storage.info("removed the tracks of \(removed, privacy: .public) deleted meetings")
+            }
         }
     }
 
@@ -1604,6 +1644,14 @@ public final class PipitRuntime {
             var removed = 0
             for directory in directories {
                 do {
+                    // A folder that cannot take its tracks along still goes; they
+                    // are deleted later as belonging to no meeting.
+                    do {
+                        try MeetingLayout(root: directory).bringDiagnosticFilesInside()
+                    } catch {
+                        Log.storage.error(
+                            "tracks not trashed with the meeting: \(logSafeDescription(error), privacy: .public)")
+                    }
                     try trash(directory)
                 } catch {
                     Log.storage.error(
@@ -1855,7 +1903,8 @@ public final class PipitRuntime {
         do {
             let created = try repository.createMeeting(
                 source: request.source, provider: request.provider,
-                startedAt: request.startedAt, titles: request.titles, now: clock.now
+                startedAt: request.startedAt, titles: request.titles,
+                diagnosticFiles: diagnosticFilePlacement, now: clock.now
             )
             createdDirectory = created.store.layout.root
             var metadata = created.metadata
@@ -1888,7 +1937,10 @@ public final class PipitRuntime {
             Log.app.error("commit failed: \(logSafeDescription(error), privacy: .public)")
             await captureEngine.discardArmed()
             // A half-created meeting must not be left for recovery to adopt.
-            if let createdDirectory { try? FileManager.default.removeItem(at: createdDirectory) }
+            if let createdDirectory {
+                try? MeetingLayout(root: createdDirectory).removeDiagnosticFiles()
+                try? FileManager.default.removeItem(at: createdDirectory)
+            }
             currentMeeting = nil
             sensorRecorder = nil
             _ = sessionController.stop(reason: "commit_failed", now: clock.monotonicSeconds)
@@ -1998,6 +2050,7 @@ public final class PipitRuntime {
                 session: diagnosticSession
             )
             // A provisional recording the user declined leaves nothing behind.
+            try? meeting.store.layout.removeDiagnosticFiles()
             try? FileManager.default.removeItem(at: meeting.store.layout.root)
             currentMeeting = nil
             sensorRecorder = nil

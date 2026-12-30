@@ -9,7 +9,8 @@ public struct TrimMetadataChange: Codable, Sendable, Equatable {
     public var startedAt: Date
     public var endedAt: Date
     public var durationSeconds: Double
-    public var audioArchive: AudioArchive
+    /// Nil when the tracks had been deleted and only the recording was cut.
+    public var audioArchive: AudioArchive?
     /// The cleaned microphone's new record, or nil when it keeps its old one.
     public var cleanedMicrophone: AudioArchive.Track?
     /// The kept stretch holds no microphone audio, so the cleaned file and its
@@ -18,7 +19,7 @@ public struct TrimMetadataChange: Codable, Sendable, Equatable {
     public var at: Date
 
     public init(
-        startedAt: Date, endedAt: Date, durationSeconds: Double, audioArchive: AudioArchive,
+        startedAt: Date, endedAt: Date, durationSeconds: Double, audioArchive: AudioArchive?,
         cleanedMicrophone: AudioArchive.Track?, dropsCleanedMicrophone: Bool, at: Date
     ) {
         self.startedAt = startedAt

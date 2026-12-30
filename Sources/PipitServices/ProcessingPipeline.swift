@@ -998,7 +998,7 @@ public actor ProcessingPipeline {
         // that started during enrichment must not share the disk with a
         // transcode and a bulk delete.
         if metadata.processing.state == .complete,
-            AudioCompactor.hasWork(store: store, metadata: metadata)
+            hasStorageWork(store: store, metadata: metadata)
         {
             while gate.isBlocked {
                 report(metadata, chunks: nil, detail: "Waiting until recording finishes")
@@ -1156,7 +1156,7 @@ public actor ProcessingPipeline {
 
     private func compactJob(meetingID: String) async {
         guard let found = repository.findMeeting(id: meetingID, includingMerged: true) else { return }
-        guard AudioCompactor.hasWork(store: found.store, metadata: found.metadata) else { return }
+        guard hasStorageWork(store: found.store, metadata: found.metadata) else { return }
         guard !running.contains(meetingID) else { return }
         running.insert(meetingID)
         compacting.insert(meetingID)
@@ -1195,11 +1195,52 @@ public actor ProcessingPipeline {
         }
     }
 
+    /// Whether a finished meeting's files are still to be reduced to what it
+    /// keeps.
+    private func hasStorageWork(store: MeetingStore, metadata: MeetingMetadata) -> Bool {
+        DiagnosticFileRemover.hasWork(
+            store: store, metadata: metadata, retention: settingsProvider().diagnosticFileRetention, now: clock.now)
+            || AudioCompactor.hasWork(store: store, metadata: metadata)
+    }
+
+    /// Returns whether the files are gone. Detached for the reason the
+    /// transcode is: checking the recording decodes all of the meeting's audio.
+    private func removeDiagnosticFiles(store: MeetingStore) async -> Bool {
+        let remover = DiagnosticFileRemover(clock: clock)
+        let retention = settingsProvider().diagnosticFileRetention
+        do {
+            let outcome = try await Task.detached(priority: .utility) {
+                try remover.remove(store: store, retention: retention)
+            }.value
+            switch outcome {
+            case .removed:
+                Log.processing.info("diagnostic files removed")
+                return true
+            case .kept(let reason):
+                Log.processing.notice("diagnostic files kept: \(reason.rawValue, privacy: .public)")
+            case .nothingToDo: break
+            }
+        } catch {
+            Log.processing.error(
+                "diagnostic files not removed: \(logSafeDescription(error), privacy: .public)"
+            )
+        }
+        return false
+    }
+
     /// The transcode is minutes of synchronous CPU work for a long meeting, so
     /// it runs detached rather than on this actor's executor: the job slot is
     /// already held, and the actor must stay free to answer a rename or a line
     /// correction from the panel while the encode runs.
+    ///
+    /// A meeting whose diagnostic files are due to go loses them here. One whose
+    /// recording could not be shown to hold everything keeps them, and is
+    /// compacted like any other.
     private func compactQuietly(meetingID: String, store: MeetingStore) async {
+        if await removeDiagnosticFiles(store: store) {
+            onAudioArchived(meetingID)
+            return
+        }
         let compactor = AudioCompactor(clock: clock)
         do {
             let outcome = try await Task.detached(priority: .utility) {
@@ -1315,6 +1356,7 @@ public actor ProcessingPipeline {
         let store = found.store
         let metadata = (try? store.readMetadata()) ?? found.metadata
         guard metadata.source.micTrackIsLocalUser else { throw MicrophoneRedoError.oneTrack }
+        guard metadata.diagnosticFilesRemovedAt == nil else { throw MicrophoneRedoError.tracksNotKept }
         guard metadata.processing.state == .complete, metadata.microphoneRedoRequestedAt == nil
         else { throw MicrophoneRedoError.notFinished }
         let timeline = try store.readTimeline()
@@ -1385,7 +1427,7 @@ public actor ProcessingPipeline {
         for chunk in micChunks {
             try? manager.removeItem(at: layout.alignmentFile(chunkID: chunk.id))
             if let response = chunk.rawResponseFile {
-                try? manager.removeItem(at: layout.raw.appendingPathComponent(response))
+                try? manager.removeItem(at: layout.diagnosticFiles.appendingPathComponent(response))
             }
         }
         let prefix = "\(CaptureTrack.mic.rawValue)_"
@@ -4101,7 +4143,8 @@ public actor ProcessingPipeline {
         store: MeetingStore, metadata: inout MeetingMetadata, settings: AppSettings
     ) async throws {
         let timeline = try store.readTimeline()
-        metadata.durationSeconds = timeline.duration
+        // With the manifest deleted the length on record is the only one.
+        if metadata.diagnosticFilesRemovedAt == nil { metadata.durationSeconds = timeline.duration }
 
         // The event is linked before the document is rendered, because a
         // calendar title is the one the document then carries.
@@ -4184,7 +4227,14 @@ public actor ProcessingPipeline {
             throw StorageError.meetingNotFound(id: meetingID)
         }
         let raw = try found.store.readRawTranscriptForAssembly()
-        guard !raw.chunks.isEmpty else { return }
+        guard !raw.chunks.isEmpty else {
+            // The raw transcription was deleted. A trim cut the assembled
+            // transcript itself, and the document is written from that.
+            if found.metadata.diagnosticFilesRemovedAt != nil {
+                try await rerenderMarkdown(store: found.store, metadata: found.metadata)
+            }
+            return
+        }
         // Here as well as in `applySensorNames`, because this is the cheap
         // button and the one a person reaches for. Re-analysing also sheds
         // these, but it re-clusters the whole recording for minutes to do it,

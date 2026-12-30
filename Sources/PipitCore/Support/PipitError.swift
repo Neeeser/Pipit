@@ -67,6 +67,8 @@ public enum MicrophoneRedoError: LogSafeError, Equatable {
     /// A track has no audio, or the call audio holds nothing. The microphone is
     /// then read as it was recorded whatever is done to it.
     case noRemoteAudio
+    /// The separate tracks were deleted after processing.
+    case tracksNotKept
 
     public var logSafeDescription: String {
         switch self {
@@ -74,6 +76,7 @@ public enum MicrophoneRedoError: LogSafeError, Equatable {
         case .notFinished: "microphoneRedo.notFinished"
         case .busy: "microphoneRedo.busy"
         case .noRemoteAudio: "microphoneRedo.noRemoteAudio"
+        case .tracksNotKept: "microphoneRedo.tracksNotKept"
         }
     }
 
@@ -84,6 +87,7 @@ public enum MicrophoneRedoError: LogSafeError, Equatable {
         case .notFinished: "Wait for this meeting to finish processing first."
         case .busy: "This meeting is being worked on. Try again in a moment."
         case .noRemoteAudio: "The other side was not recorded in this meeting, so there is no echo to remove."
+        case .tracksNotKept: "This meeting's diagnostic files have been deleted, so its echo can't be removed."
         }
     }
 }

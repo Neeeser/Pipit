@@ -232,6 +232,7 @@ public struct MeetingDetailView: View {
         Menu {
             if detail.transcript != nil {
                 Button("Rebuild Transcript") { model.rebuildFocusedMeeting() }
+                    .disabled(!detail.hasDiagnosticFiles)
             }
             if detail.transcript != nil, detail.canRedoMicrophone {
                 Button("Remove Echo") { requestMicrophoneRedo() }
@@ -244,7 +245,11 @@ public struct MeetingDetailView: View {
                     .disabled(detail.isSuggestingNames)
             }
             Menu("Re-analyze speakers") { reanalyzeItems }
-                .disabled(detail.isReanalyzing)
+                .disabled(detail.isReanalyzing || !detail.hasDiagnosticFiles)
+            if !detail.hasDiagnosticFiles {
+                Divider()
+                Text("This meeting's diagnostic files have been deleted")
+            }
         } label: {
             Label("More", systemImage: "ellipsis")
         }

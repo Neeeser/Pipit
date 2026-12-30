@@ -4,8 +4,9 @@ import PipitServices
 import SwiftUI
 
 /// What Pipit keeps about its own running, where it is, a way to save it as
-/// a report, and a way to delete it; whether reports are shared
-/// automatically; and the reports sent.
+/// a report, and a way to delete it; how long meetings keep the files they were
+/// processed from; whether reports are shared automatically; and the reports
+/// sent.
 struct DiagnosticsSettingsPane: View {
     let model: SettingsModel
     @State private var usedBytes: Int64?
@@ -48,6 +49,25 @@ struct DiagnosticsSettingsPane: View {
                 .disabled(diagnostics.layout == nil)
                 if let exportStatus {
                     Text(exportStatus).font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            Section {
+                Picker(selection: retentionBinding) {
+                    Text("Don't keep").tag(DiagnosticFileRetention.none)
+                    Text("7 days").tag(DiagnosticFileRetention.sevenDays)
+                    Text("30 days").tag(DiagnosticFileRetention.thirtyDays)
+                    Text("Always").tag(DiagnosticFileRetention.always)
+                } label: {
+                    Text("Keep each meeting's diagnostic files")
+                    Text(
+                        "Separate audio for each side and the original transcription. Needed to remove echo, "
+                            + "re-analyze speakers or rebuild the transcript. Always puts them in a raw folder "
+                            + "inside new meetings."
+                    )
+                }
+                HStack {
+                    Spacer()
+                    Button("Show in Finder") { showMeetingFiles() }
                 }
             }
             Section {
@@ -109,6 +129,25 @@ struct DiagnosticsSettingsPane: View {
             await refreshSize()
             await refreshReceipts()
         }
+    }
+
+    // MARK: - meeting files
+
+    private var retentionBinding: Binding<DiagnosticFileRetention> {
+        Binding(
+            get: { model.runtime.settings.diagnosticFileRetention },
+            set: { retention in
+                var settings = model.runtime.settings
+                settings.diagnosticFileRetention = retention
+                model.runtime.update(settings: settings)
+            }
+        )
+    }
+
+    private func showMeetingFiles() {
+        let folder = model.runtime.diagnosticFilesDirectory
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        NSWorkspace.shared.open(folder)
     }
 
     // MARK: - automatic sharing
