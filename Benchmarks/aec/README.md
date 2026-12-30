@@ -96,8 +96,14 @@ live capture in small packets.
 ## The pass Pipit ships
 
 `pipit-eval aec --mic FILE --reference FILE --out FILE` runs the shipped pass
-on two files, exactly as `MicrophoneCleaner` runs it on a meeting, so the
-`shipped` candidate is the code in the app. `PIPIT_ECHO_STAGE=filter` or
+on two files. The harness reports two rows for this one run. `shipped`
+scores the filter output. `shipped-with-fallback` scores the original
+microphone whenever the two-file pass rejects a cleanup. `cleanupsKept`
+counts accepted cleanups. A short clip can have too little call audio to
+qualify. A complete recording can also have speech and timing information
+unavailable to this two-file check.
+
+`PIPIT_ECHO_STAGE=filter` or
 `network` runs one stage of it alone, which is how the Swift port of DTLN-aec
 was checked against onnxruntime (they agree to 7e-7 on a two-minute clip) and
 how a change to either stage is checked again.

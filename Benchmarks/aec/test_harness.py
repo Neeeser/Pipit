@@ -31,7 +31,7 @@ class RealCasesTests(TestCase):
 class FreshAudioTests(TestCase):
     def test_a_rerun_processes_the_new_audio_in_the_same_work_directory(self) -> None:
         with TemporaryDirectory() as folder:
-            root = Path(folder)
+            root = Path(folder).resolve()
             case = harness.Case("one", "synthetic", root / "mic", root / "ref", root / "user", "dt", 10)
             for path in (case.mic, case.ref, case.truth):
                 path.write_bytes(b"original")
@@ -53,6 +53,23 @@ class FreshAudioTests(TestCase):
                 case.mic.write_bytes(b"replacement")
                 self.assertEqual(harness.main(), 0)
             self.assertEqual((root / "synthetic/out/test/one.wav").read_bytes(), b"replacement")
+
+    def test_rejected_cleanup_is_scored_as_the_original_mic_for_playback(self) -> None:
+        with TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+            case = harness.Case("one", "synthetic", root / "mic", root / "ref", root / "user", "dt", 10)
+            args = ["harness", "--tier", "synthetic", "--work", folder, "--no-aecmos"]
+            with (
+                patch.object(harness.sys, "argv", args),
+                patch.object(harness.cand, "all_candidates", return_value={"shipped": lambda *_: "skippedNoReference"}),
+                patch.object(harness, "synthetic_cases", return_value=[case]),
+                patch.object(harness, "transcribe", return_value={}),
+                patch.object(harness, "score_case", return_value={}) as score,
+                patch.object(harness, "aggregate", return_value={}),
+            ):
+                self.assertEqual(harness.main(), 0)
+            self.assertEqual([call.args[1] for call in score.call_args_list],
+                             [root / "synthetic/out/shipped/one.wav", case.mic])
 
     def test_a_new_cut_redecodes_the_source(self) -> None:
         with TemporaryDirectory() as folder, patch.object(harness.subprocess, "run") as run:

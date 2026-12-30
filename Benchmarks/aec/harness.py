@@ -328,25 +328,45 @@ def main() -> int:
         out_dir = work / "out" / name
         started = time.time()
         outputs = []
+        decisions = []
         for case in cases:
             out = out_dir / f"{case.id}.wav"
             out.parent.mkdir(parents=True, exist_ok=True)
-            run(case.mic, case.ref, out)
+            decisions.append(run(case.mic, case.ref, out))
             outputs.append(out)
         elapsed = time.time() - started
-        asr.update(transcribe(outputs, args.work, name))
+        rejected = [case.mic for case, decision in zip(cases, decisions)
+                    if decision is not None and decision != "cleaned"]
+        asr.update(transcribe(outputs + rejected, args.work, name))
         rows = [score_case(case, out, asr, aecmos, args.skip_seconds) for case, out in zip(cases, outputs)]
-        summary = aggregate(rows)
-        summary["processingSeconds"] = round(elapsed, 1)
-        results[name] = {"summary": summary, "rows": rows}
-        print(f"{name:28s} " + " ".join(f"{k}={v}" for k, v in summary.items()), flush=True)
+        variants = {name: rows}
+        if name == "shipped":
+            # The raw filter is comparable to other filters. The app can
+            # decline that output, particularly on a short recording.
+            accepted = []
+            for case, row, decision in zip(cases, rows, decisions):
+                if not decision:
+                    raise ValueError(f"Missing cleanup decision for {case.id}")
+                row["decision"] = decision
+                if decision != "cleaned":
+                    row = score_case(case, case.mic, asr, aecmos, args.skip_seconds)
+                    row["decision"] = decision
+                accepted.append(row)
+            variants["shipped-with-fallback"] = accepted
+        for label, scored in variants.items():
+            summary = aggregate(scored)
+            if name == "shipped":
+                summary["cleanupsKept"] = decisions.count("cleaned")
+            summary["processingSeconds"] = round(elapsed, 1)
+            results[label] = {"summary": summary, "rows": scored}
+            print(f"{label:28s} " + " ".join(f"{k}={v}" for k, v in summary.items()), flush=True)
 
     tag = f"{args.tier}{'-shift' + str(args.offset_shift) if args.offset_shift else ''}{'-skip' + str(args.skip_seconds) if args.skip_seconds else ''}"
     # Only compare candidates run on the same cases in this invocation.
     result_file = args.work / f"results-{tag}.json"
     result_file.write_text(json.dumps(results, indent=1))
     with open(args.work / f"results-{tag}.md", "w") as f:
-        keys = ["cases", "minutes", "localReferenceMinutes", "leakedPerMinute", "lostPerMinute", "keptShare", "echoRemovedMedianDB", "siSdrMeanDB", "userLevelChangeDB", "residualCorrelation", "aecmosEcho", "aecmosOther", "processingSeconds"]
+        keys = ["cases", "cleanupsKept", "minutes", "localReferenceMinutes", "leakedPerMinute", "lostPerMinute", "keptShare", "echoRemovedMedianDB", "siSdrMeanDB", "userLevelChangeDB", "residualCorrelation", "aecmosEcho", "aecmosOther", "processingSeconds"]
         f.write("| candidate | " + " | ".join(keys) + " |\n|" + "---|" * (len(keys) + 1) + "\n")
         for name, r in results.items():
             f.write(f"| {name} | " + " | ".join("" if r["summary"].get(k) is None else (f"{r['summary'][k]:.2f}" if isinstance(r["summary"][k], float) else str(r["summary"][k])) for k in keys) + " |\n")
