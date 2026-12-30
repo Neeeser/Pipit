@@ -1,0 +1,26 @@
+[
+ {
+  "engine": "validation-nano-4x",
+  "id": "SYN001-far-end",
+  "group": "synthetic far end",
+  "seconds": 1145.67,
+  "rtfx": 2.5069365426695844,
+  "wer": 0.08434190620272315,
+  "deletions": 146,
+  "insertions": 18,
+  "substitutions": 59,
+  "length": 2644
+ },
+ {
+  "engine": "validation-nano-before",
+  "id": "SYN001-far-end",
+  "group": "synthetic far end",
+  "seconds": 1145.67,
+  "rtfx": 15.482027027027028,
+  "wer": 0.5408472012102874,
+  "deletions": 1385,
+  "insertions": 15,
+  "substitutions": 30,
+  "length": 2644
+ }
+]
