@@ -756,13 +756,14 @@ extension MicrophoneCleanerTests {
         func lead(_ shift: Double, measuredSeconds: Double = 30, moved: Bool = false) -> Double {
             let alignment = EchoCancellationPass.Alignment(
                 offsetSeconds: 2 + shift, correlation: 0.75, correlationAtTimeline: 0.5,
-                isUsable: moved, measuredSeconds: measuredSeconds)
-            return alignment.leadSeconds(at: moved ? alignment.offsetSeconds : 2)
+                isUsable: moved, measuredSeconds: measuredSeconds,
+                nearbyLag: measuredSeconds > 0 ? Int((shift / 0.01).rounded()) : nil)
+            return alignment.leadSeconds
         }
         #expect(lead(-0.03) > 0.03)
         #expect(lead(0) > 0.03)
         #expect(lead(0.07) == 0.01)
-        #expect(lead(-0.5) == 0.01)
+        #expect(lead(-0.12) == 0.01)
         #expect(lead(0, measuredSeconds: 0) == 0.01)
         #expect(lead(-0.5, moved: true) == 0.01)
     }

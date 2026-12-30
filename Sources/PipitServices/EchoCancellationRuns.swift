@@ -105,7 +105,7 @@ extension EchoCancellationPass {
         var placement: Placement {
             Placement(
                 startSeconds: startSeconds, offsetSeconds: offsetSeconds, remoteSpan: remoteSpan,
-                leadSeconds: measured.leadSeconds(at: offsetSeconds)
+                leadSeconds: measured.leadSeconds
             )
         }
     }

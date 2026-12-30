@@ -269,22 +269,22 @@ public struct EchoCancellationPass {
         /// meeting weight each run by the audio it was measured on.
         public let measuredSeconds: Double
 
-        /// When a peak falls at or just ahead of the reference, give the
-        /// filter room for the start of the echo. The peak is rounded to
-        /// 10 ms. Keep the usual lead for delayed echoes and weak peaks
-        /// far from the timeline. This never changes the measured offset.
-        func leadSeconds(at offset: Double?) -> Double {
-            guard let offset, measuredSeconds > 0, !isUsable else { return standardLeadSeconds }
-            let lag = offsetSeconds - offset
-            return lag >= -EchoModels.referenceLeadSeconds / alignmentWindowSeconds && lag.rounded() <= 1
-                ? EchoModels.referenceLeadSeconds : standardLeadSeconds
+        /// A loud reply can put the global peak seconds away. For the filter
+        /// lead, compare just the nearby offsets the timeline already handles.
+        let nearbyLag: Int?
+
+        var leadSeconds: Double {
+            guard !isUsable, let nearbyLag, nearbyLag <= 1,
+                Double(nearbyLag) * alignmentWindowSeconds >= -EchoModels.referenceLeadSeconds
+            else { return standardLeadSeconds }
+            return EchoModels.referenceLeadSeconds
         }
 
         /// A measurement that found nothing to compare, at zero agreement.
         static func unmeasured(timelineOffset: Double) -> Alignment {
             Alignment(
                 offsetSeconds: timelineOffset, correlation: 0, correlationAtTimeline: 0,
-                isUsable: false, measuredSeconds: 0
+                isUsable: false, measuredSeconds: 0, nearbyLag: nil
             )
         }
     }
@@ -387,10 +387,16 @@ public struct EchoCancellationPass {
         let scale = (magnitude(a) * magnitude(b))
         guard scale > 0 else { return unusable }
 
+        var nearbyLag = 0
+        var nearbyBest = -Double.greatestFiniteMagnitude
         var bestLag = 0
         var best = -Double.greatestFiniteMagnitude
         for lag in -span...span {
             let value = dot(a, b, lag: lag) / scale
+            if Double(abs(lag)) * alignmentWindowSeconds < minimumAlignmentShiftSeconds, value > nearbyBest {
+                nearbyBest = value
+                nearbyLag = lag
+            }
             if value > best {
                 best = value
                 bestLag = lag
@@ -411,7 +417,7 @@ public struct EchoCancellationPass {
             correlation: best,
             correlationAtTimeline: atTimeline,
             isUsable: usable,
-            measuredSeconds: Double(count) * alignmentWindowSeconds
+            measuredSeconds: Double(count) * alignmentWindowSeconds, nearbyLag: nearbyLag
         )
     }
 

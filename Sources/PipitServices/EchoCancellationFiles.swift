@@ -79,7 +79,7 @@ extension EchoCancellationPass {
             placements: [
                 Placement(
                     startSeconds: 0, offsetSeconds: offset,
-                    leadSeconds: referenceOffset == nil ? alignment.leadSeconds(at: offset) : standardLeadSeconds)
+                    leadSeconds: referenceOffset == nil ? alignment.leadSeconds : standardLeadSeconds)
             ],
             canceller: canceller
         ) { samples in
