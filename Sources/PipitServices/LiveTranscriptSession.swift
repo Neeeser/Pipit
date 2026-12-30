@@ -49,12 +49,46 @@ public actor LiveTranscriptSession {
     /// Audio on its way to each engine. The reader hands samples over and
     /// moves on, so an engine waiting for the speech model, held by another
     /// meeting's processing, does not stop the other track or echo removal.
-    private var feeds: [CaptureTrack: AsyncStream<EngineChunk>.Continuation] = [:]
+    private var feeds: [CaptureTrack: EngineFeed] = [:]
     private var feeders: [Task<Void, Never>] = []
     struct EngineChunk: Sendable {
         var samples: [Float]
         var start: Int
     }
+    struct EngineFeed: Sendable {
+        let chunks: AsyncStream<EngineChunk>
+        private let input: AsyncStream<EngineChunk>.Continuation
+        private let waitForSpace: Bool
+
+        init(capacity: Int, waitForSpace: Bool) {
+            self.waitForSpace = waitForSpace
+            (chunks, input) = AsyncStream.makeStream(
+                bufferingPolicy: waitForSpace ? .bufferingOldest(capacity) : .bufferingNewest(capacity))
+        }
+
+        func send(_ chunk: EngineChunk) async -> Bool {
+            while true {
+                switch input.yield(chunk) {
+                case .enqueued:
+                    return true
+                case .dropped:
+                    // A recording evicts the oldest chunk. An unpaced replay
+                    // keeps the queue intact, so it can retry this same chunk.
+                    guard waitForSpace, !Task.isCancelled else { return false }
+                    try? await Task.sleep(for: .milliseconds(2))
+                case .terminated:
+                    return false
+                @unknown default:
+                    return false
+                }
+            }
+        }
+
+        func finish() {
+            input.finish()
+        }
+    }
+
     /// About ten minutes of one-buffer chunks per engine before the oldest
     /// are dropped, off the audio threads.
     private static let engineBacklog = 60_000
@@ -86,8 +120,9 @@ public actor LiveTranscriptSession {
     }
 
     /// Loads the engines and starts reading the queue. Buffers that arrive
-    /// while the engines load wait in the queue.
-    public func start() async {
+    /// while the engines load wait in the queue. Only unpaced replays can
+    /// slow the audio source down when an engine falls behind.
+    public func start(waitForEngines: Bool = false) async {
         do {
             for track in CaptureTrack.allCases {
                 engines[track] = try await models.liveEngine(engineChoice, wording: wording, track: track)
@@ -108,13 +143,11 @@ public actor LiveTranscriptSession {
             Log.processing.notice("live echo removal unavailable")
         }
         for (track, engine) in engines {
-            let (chunks, feed) = AsyncStream<EngineChunk>.makeStream(
-                bufferingPolicy: .bufferingNewest(Self.engineBacklog)
-            )
+            let feed = EngineFeed(capacity: Self.engineBacklog, waitForSpace: waitForEngines)
             feeds[track] = feed
             feeders.append(
                 Task {
-                    for await chunk in chunks { await engine.feed(chunk.samples, start: chunk.start) }
+                    for await chunk in feed.chunks { await engine.feed(chunk.samples, start: chunk.start) }
                 })
             let model = self.model
             readers.append(
@@ -138,7 +171,7 @@ public actor LiveTranscriptSession {
         speakerLoop?.cancel()
         await speakerLoop?.value
         speakerLoop = nil
-        if let echo, let cleaned = echo.flush() { send(cleaned.samples, start: cleaned.start, to: .mic) }
+        if let echo, let cleaned = echo.flush() { await send(cleaned.samples, start: cleaned.start, to: .mic) }
         for feed in feeds.values { feed.finish() }
         for feeder in feeders { await feeder.value }
         feeds = [:]
@@ -181,17 +214,17 @@ public actor LiveTranscriptSession {
         switch item.track {
         case .remote:
             if let tail = echo?.addReference(converted.samples, start: converted.start) {
-                send(tail.samples, start: tail.start, to: .mic)
+                await send(tail.samples, start: tail.start, to: .mic)
             }
             writeRemoteTrack(converted.samples, start: converted.start)
-            send(converted.samples, start: converted.start, to: .remote)
+            await send(converted.samples, start: converted.start, to: .remote)
         case .mic:
             if let echo {
                 if let cleaned = echo.addMicrophone(converted.samples, start: converted.start) {
-                    send(cleaned.samples, start: cleaned.start, to: .mic)
+                    await send(cleaned.samples, start: cleaned.start, to: .mic)
                 }
             } else {
-                send(converted.samples, start: converted.start, to: .mic)
+                await send(converted.samples, start: converted.start, to: .mic)
             }
         }
         let seconds = Double(heard) / LiveTrackResampler.sampleRate
@@ -207,8 +240,9 @@ public actor LiveTranscriptSession {
         }
     }
 
-    private func send(_ samples: [Float], start: Int, to track: CaptureTrack) {
-        feeds[track]?.yield(EngineChunk(samples: samples, start: start))
+    private func send(_ samples: [Float], start: Int, to track: CaptureTrack) async {
+        guard let feed = feeds[track] else { return }
+        if !(await feed.send(EngineChunk(samples: samples, start: start))) { dropped += 1 }
     }
 
     private func writeRemoteTrack(_ samples: [Float], start: Int) {
