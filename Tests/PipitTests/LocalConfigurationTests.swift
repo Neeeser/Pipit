@@ -309,6 +309,11 @@ struct LocalConfigurationTests {
         #expect(LocalModelManager.diarizerConfiguration(speakerCount: nil).exposeChunkEmbeddings)
     }
 
+    @Test("Live speaker passes keep the second speaker in a shared interval")
+    func liveOverlap() {
+        #expect(!LocalModelManager.liveDiarizerConfiguration().postProcessing.exclusiveSegments)
+    }
+
     @Test("the clusterer gives each instant one speaker, because words take one label")
     func theClustererGivesEachInstantOneSpeaker() {
         // FluidAudio recommends this for attributing ASR words. On five real

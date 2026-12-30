@@ -95,11 +95,19 @@ extension LocalModelManager {
         return provenance
     }
 
+    /// A live line can straddle several turns. Keep interjections until the
+    /// transcript can compare how long each voice spoke over that line.
+    public static func liveDiarizerConfiguration() -> OfflineDiarizerConfig {
+        var config = diarizerConfiguration(speakerCount: nil)
+        config.postProcessing.exclusiveSegments = false
+        return config
+    }
+
     /// Diarizes the call audio of a meeting that is still recording, from a
     /// scratch file of the audio so far. Nothing is cached between passes:
     /// each covers more audio than the last.
     public func diarizeLive(audio: URL) async throws -> DiarizationOutput {
-        try await diarize(audio: audio, cacheKey: nil, speakerCount: nil, progress: { _ in })
+        try await diarize(audio: audio, cacheKey: nil, speakerCount: nil, live: true, progress: { _ in })
     }
 
     /// Diarizes one file.
@@ -112,12 +120,13 @@ extension LocalModelManager {
         audio: URL,
         cacheKey: String?,
         speakerCount: Int?,
+        live: Bool = false,
         progress: @escaping @Sendable (Double) -> Void
     ) async throws -> DiarizationOutput {
         let modelLease = lease()
         defer { modelLease.release() }
         let models = try await loadedDiarizerModels()
-        let config = Self.diarizerConfiguration(speakerCount: speakerCount)
+        let config = live ? Self.liveDiarizerConfiguration() : Self.diarizerConfiguration(speakerCount: speakerCount)
         let manager = OfflineDiarizerManager(config: config)
         manager.initialize(models: models)
 

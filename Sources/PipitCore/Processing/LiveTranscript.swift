@@ -125,7 +125,12 @@ public struct LiveTranscript: Sendable, Equatable {
 
     /// Replaces the remote track's speaker turns and the names known for them.
     public mutating func label(turns: [LiveSpeakerTurn], names: [String: String]) {
-        self.turns = turns.sorted { $0.start < $1.start }
+        // A repeated detection of the same voice must not give that
+        // speaker twice the weight when a line straddles a handoff.
+        self.turns = Dictionary(grouping: turns, by: \.speaker).flatMap { speaker, intervals in
+            let spans = intervals.map { AudioSpan(start: $0.start, end: $0.end) }
+            return AudioSpan.union(spans).map { LiveSpeakerTurn(start: $0.start, end: $0.end, speaker: speaker) }
+        }.sorted { ($0.start, $0.end, $0.speaker) < ($1.start, $1.end, $1.speaker) }
         self.names = names
     }
 
@@ -137,7 +142,13 @@ public struct LiveTranscript: Sendable, Equatable {
         for turn in turns where turn.end > line.start && turn.start < line.end {
             overlap[turn.speaker, default: 0] += min(turn.end, line.end) - max(turn.start, line.start)
         }
-        if let best = overlap.max(by: { $0.value == $1.value ? $0.key > $1.key : $0.value < $1.value }) {
+        if let best = overlap.max(by: { $0.value < $1.value }) {
+            // A line entirely inside two concurrent turns fits both equally
+            // well. The order of the labels cannot tell us who said it.
+            // Differences smaller than one sample at 16 kHz are rounding.
+            if overlap.contains(where: { $0.key != best.key && best.value - $0.value < 1.0 / 16_000 }) {
+                return nil
+            }
             return best.key
         }
         // A line shorter than the gap between turns still belongs to whoever
@@ -145,6 +156,11 @@ public struct LiveTranscript: Sendable, Equatable {
         let middle = (line.start + line.end) / 2
         let nearest = turns.min { distance(middle, $0) < distance(middle, $1) }
         guard let nearest, distance(middle, nearest) <= 1 else { return nil }
+        let bestDistance = distance(middle, nearest)
+        if turns.contains(where: { $0.speaker != nearest.speaker && distance(middle, $0) - bestDistance < 1.0 / 16_000 }
+        ) {
+            return nil
+        }
         return nearest.speaker
     }
 
