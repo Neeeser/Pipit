@@ -103,7 +103,7 @@ enum LiveSessionCommand {
             }
         }
         let began = Date()
-        await session.start()
+        await session.start(waitForEngines: options.pace == 0)
         note(String(format: "live-session: engine ready in %.1fs", Date().timeIntervalSince(began)))
         if case .unavailable(let reason) = await model.state {
             note("live-session: \(reason)")

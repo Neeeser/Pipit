@@ -4,6 +4,7 @@ import PipitCore
 import Testing
 
 @testable import PipitEval
+@testable import PipitServices
 
 @Suite("Live replay")
 struct LiveReplayTests {
@@ -15,6 +16,35 @@ struct LiveReplayTests {
         #expect(LiveReplayTrack.fedFrames([mic, remote]) == 3)
         remote.position += 1
         #expect(LiveReplayTrack.fedFrames([mic, remote]) == 4)
+    }
+
+    @Test("A fast replay keeps every chunk when the engine falls behind")
+    func replayBacklog() async {
+        let feed = LiveTranscriptSession.EngineFeed(capacity: 1, waitForSpace: true)
+        let producer = Task {
+            for start in 0..<100 {
+                let kept = await feed.send(.init(samples: [0], start: start))
+                if !kept { break }
+            }
+            feed.finish()
+        }
+        var received: [Int] = []
+        for await chunk in feed.chunks { received.append(chunk.start) }
+        await producer.value
+        #expect(received == Array(0..<100))
+    }
+
+    @Test("A live recording keeps the newest audio and reports the lost chunk")
+    func liveBacklog() async {
+        let feed = LiveTranscriptSession.EngineFeed(capacity: 1, waitForSpace: false)
+        let first = await feed.send(.init(samples: [0], start: 0))
+        let second = await feed.send(.init(samples: [1], start: 1))
+        feed.finish()
+        #expect(first)
+        #expect(!second)
+        var iterator = feed.chunks.makeAsyncIterator()
+        let latest = await iterator.next()
+        #expect(latest?.start == 1)
     }
 
     private var reference: LiveReference {
