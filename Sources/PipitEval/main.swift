@@ -238,7 +238,9 @@ struct Arguments {
                 guard let seconds = Double(value), seconds > 0 else { return nil }
                 maximumPhraseSeconds = seconds
             case "--seconds":
-                guard let seconds = Double(value), seconds > 0 else { return nil }
+                guard let seconds = Double(value), seconds.isFinite, seconds > 0,
+                    command != "voice-bench" || (raw.contains("--live-only") && seconds >= 1)
+                else { return nil }
                 limitSeconds = seconds
             case "--suite": benchOptions.suite = value
             case "--case": benchOptions.meetings.append(value)
@@ -261,9 +263,6 @@ struct Arguments {
         showText = switchedOn.contains("--show-text")
         cleanedMic = switchedOn.contains("--cleaned-mic")
         liveVoicesOnly = switchedOn.contains("--live-only")
-        if command == "voice-bench", let limitSeconds, !liveVoicesOnly || !limitSeconds.isFinite || limitSeconds < 1 {
-            return nil
-        }
         embedVectors = switchedOn.contains("--embed")
         Self.refuseMisplacedEmbed(embedVectors, command: command, diarizer: benchOptions.diarizer)
         // `bench` takes engines repeatably; the single-engine commands read the
