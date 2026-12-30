@@ -62,7 +62,11 @@ public struct LiveSpeechSegmenter: Sendable {
         /// stopped at `lastSpeechEnd` and the phrase was cut later.
         public var lastSpeechEnd: Int
 
-        public init(start: Int, end: Int, lastSpeechEnd: Int) {
+        /// Windows that reached the speech threshold, excluding padding and pauses.
+        public var speechWindows: Int
+
+        public init(start: Int, end: Int, lastSpeechEnd: Int, speechWindows: Int) {
+            self.speechWindows = speechWindows
             self.start = start
             self.end = end
             self.lastSpeechEnd = lastSpeechEnd
@@ -128,6 +132,6 @@ public struct LiveSpeechSegmenter: Sendable {
         speechWindows = 0
         closedAt = end
         guard kept >= tuning.minimumSpeechWindows, end > start else { return nil }
-        return Phrase(start: start, end: end, lastSpeechEnd: min(spoke, end))
+        return Phrase(start: start, end: end, lastSpeechEnd: min(spoke, end), speechWindows: kept)
     }
 }

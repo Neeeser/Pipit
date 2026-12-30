@@ -142,13 +142,13 @@ public actor PhraseLiveEngine: LiveTrackEngine {
             scored += Self.window
             let probability = (try? await activity(window)) ?? 0
             if let phrase = segmenter.push(probability) {
-                await transcribe(phrase.start, phrase.end, isFinal: true)
+                await transcribe(phrase.start, phrase.end, speechWindows: phrase.speechWindows)
                 trim(beforeWindow: phrase.end)
             } else if let open = segmenter.openPhraseStart {
                 let length = segmenter.windowCount - open
                 if length >= Self.provisionalMinimum, segmenter.windowCount - lastProvisional >= Self.provisionalEvery {
                     lastProvisional = segmenter.windowCount
-                    await transcribe(open, segmenter.windowCount, isFinal: false)
+                    await transcribe(open, segmenter.windowCount)
                 }
             } else {
                 // The next phrase opens up to its padding before the window
@@ -175,12 +175,13 @@ public actor PhraseLiveEngine: LiveTrackEngine {
             closed = segmenter.push(probability)
         }
         if let phrase = closed ?? segmenter.finish() {
-            await transcribe(phrase.start, phrase.end, isFinal: true)
+            await transcribe(phrase.start, phrase.end, speechWindows: phrase.speechWindows)
         }
     }
 
     /// Reads windows `from..<to` and publishes the text.
-    private func transcribe(_ from: Int, _ to: Int, isFinal: Bool) async {
+    private func transcribe(_ from: Int, _ to: Int, speechWindows: Int? = nil) async {
+        let isFinal = speechWindows != nil
         guard let bufferStart else { return }
         let first = origin + from * Self.window - bufferStart
         let last = origin + to * Self.window - bufferStart
@@ -191,7 +192,8 @@ public actor PhraseLiveEngine: LiveTrackEngine {
         let end = Double(bufferStart + upper) / LiveTrackResampler.sampleRate
         let samples = buffer[lower..<upper]
         let level = isMicrophone ? Self.loudestWindowDB(samples) : nil
-        if let level, isDistant(level: level, start: start), !isFinal || end - start >= 2 {
+        let sustained = (speechWindows ?? 0) * Self.window >= Int(2 * LiveTrackResampler.sampleRate)
+        if let level, isDistant(level: level, start: start), !isFinal || sustained {
             // Wait for a quiet phrase to finish before deciding. A short
             // answer still gets a final reading, even if it was whispered.
             if isFinal { recentLevels = [] }

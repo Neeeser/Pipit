@@ -62,6 +62,22 @@ struct LiveSpeechSegmenterTests {
         #expect(early.filter { $0 == "faint" }.count == (track == .mic ? 1 : 2))
     }
 
+    @Test("silence padding cannot turn a quiet reply into sustained background speech", arguments: [0, 4])
+    func quietReply(pause: Int) async {
+        let engine = PhraseLiveEngine(
+            activity: { $0.contains(where: { $0 > 0 }) ? 1 : 0 },
+            lease: ModelLease(tracker: ModelUseTracker()), track: .mic,
+            transcribe: { _ in LivePhraseText(text: "word", words: []) })
+        let windows: [Float] =
+            [0.1, 0.1, 0, 0, 0, 0, 0.1, 0.1, 0, 0, 0, 0]
+            + Array(repeating: 0.001, count: 4) + Array(repeating: 0, count: pause)
+        await engine.feed(windows.flatMap { Array(repeating: $0, count: LiveVoiceActivity.windowSamples) }, start: 0)
+        await engine.finish()
+        var final = 0
+        for await update in engine.updates where update.isFinal { final += 1 }
+        #expect(final == 3)
+    }
+
     @Test("Parakeet must not extend a paused speaker with a sentence stamped on the last frame")
     func collapsedTail() {
         typealias Word = CtcForcedAlignment.AlignedWord
@@ -102,14 +118,14 @@ struct LiveSpeechSegmenterTests {
     @Test("a pause closes the phrase with one window of padding each side")
     func pauseClosesPhrase() {
         let found = Self.phrases([0, 0, 0.9, 0.9, 0.9, 0, 0, 0, 0])
-        #expect(found == [.init(start: 1, end: 6, lastSpeechEnd: 5)])
+        #expect(found == [.init(start: 1, end: 6, lastSpeechEnd: 5, speechWindows: 3)])
     }
 
     @Test("a phrase that reaches the maximum is cut and the next does not overlap it")
     func longSpeechIsCutWithoutOverlap() {
         let found = Self.phrases(Array(repeating: 0.9, count: 10))
         #expect(found.count == 2)
-        #expect(found[0] == .init(start: 0, end: 6, lastSpeechEnd: 6))
+        #expect(found[0] == .init(start: 0, end: 6, lastSpeechEnd: 6, speechWindows: 6))
         #expect(found[1].start == 6)
         #expect(found[1].end == 10)
     }
@@ -122,7 +138,7 @@ struct LiveSpeechSegmenterTests {
     @Test("speech still open when the track ends is returned")
     func finishReturnsOpenPhrase() {
         let found = Self.phrases([0, 0.9, 0.9, 0.9])
-        #expect(found == [.init(start: 0, end: 4, lastSpeechEnd: 4)])
+        #expect(found == [.init(start: 0, end: 4, lastSpeechEnd: 4, speechWindows: 3)])
     }
 }
 
