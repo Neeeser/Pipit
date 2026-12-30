@@ -248,7 +248,7 @@ public struct MeetingDetailView: View {
                 .disabled(detail.isReanalyzing || !detail.hasRawFiles)
             if !detail.hasRawFiles {
                 Divider()
-                Text("This meeting's raw files have been deleted")
+                Text("This meeting's raw files aren't on this Mac")
             }
         } label: {
             Label("More", systemImage: "ellipsis")

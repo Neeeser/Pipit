@@ -104,6 +104,10 @@ public struct RawFileRemover: Sendable {
             return .unaccountedAudio
         }
 
+        // The microphone as cleaned, which is what the recording was mixed from.
+        // The one as captured cannot be asked for: removing echo also takes out
+        // room noise, so it is often audible where a sound recording is not.
+        // `MicrophoneCleaner` checks the person's own voice when it runs.
         let mic = store.trackAudioLocation(track: .mic, metadata: metadata, timeline: timeline)
         let remote = store.trackAudioLocation(track: .remote, metadata: metadata, timeline: timeline)
         let tracks = [mic, remote].filter { $0.seconds > 0 }
@@ -115,7 +119,7 @@ public struct RawFileRemover: Sendable {
         // recording, and checked against them. It is what the recording is then
         // compared with, and what replaces it if it falls short.
         let layout = store.layout
-        let fresh = layout.raw.appendingPathComponent("recording.check.m4a")
+        let fresh = layout.recordingCheck
         let manager = FileManager.default
         try? manager.removeItem(at: fresh)
         defer { try? manager.removeItem(at: fresh) }

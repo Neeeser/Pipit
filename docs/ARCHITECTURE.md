@@ -178,11 +178,22 @@ when a segment file is not in the manifest. `rawFilesRemovedAt` is written to
 the metadata before anything is deleted, and an interrupted deletion is finished
 later, or by a trim before it cuts.
 
-A copy of a meeting folder has the same link, so `tracks` is marked with the
-folder it was made for. Anything that would change or delete tracks through a
-copy first gives the copy its own (`MeetingLayout.ownRawFiles`). A link that
-leads nowhere, in a meeting synced from another Mac or restored from a backup,
-means only that the tracks are not on this Mac, and nothing is recorded.
+The recording is compared with the cleaned microphone, which it was mixed from,
+and not with the one as captured. Removing echo also removes room noise, so the
+captured track is often audible where nothing was lost. The safeguard for the
+person's own voice is the one the cleaning pass applies when it runs (below).
+
+A copy of a meeting folder has the same link, so `tracks` records which `.pipit`
+folder it was made for, by file number and volume. Anything that would change or
+delete tracks first makes sure they are the meeting's own
+(`MeetingLayout.ownRawFiles`). A copy is given its own. When the folder they were
+made for no longer exists, the meeting was moved to another drive, and it takes
+them over. When that cannot be told, because the drive is not connected, it
+counts as a copy.
+
+A link that leads nowhere, in a meeting synced from another Mac or restored from
+a backup, means only that the tracks are not on this Mac. Nothing is recorded,
+and a meeting not yet processed is left for the Mac that has them.
 
 Without its tracks a meeting cannot have its echo removed, its speakers
 re-analysed or its transcript rebuilt. Trim still works (below). Naming a

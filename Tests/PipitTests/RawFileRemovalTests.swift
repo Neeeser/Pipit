@@ -514,6 +514,73 @@ struct RawFileRemovalTests {
         #expect(MeetingLayout(root: renamed).separateRawFiles == target)
     }
 
+    @Test("a meeting moved to another drive keeps its tracks as its own", arguments: ["remove", "trim", "trash"])
+    func movedMeetingOwnsItsTracks(then operation: String) throws {
+        let root = try TestPaths.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let made = try Self.recorded(root: root, seconds: 30)
+        try Self.mix(made.store, tracks: [.mic, .remote])
+        _ = try AudioCompactor().compact(store: made.store)
+        // What a move between volumes is.
+        let url = root.appendingPathComponent("moved")
+        try FileManager.default.copyItem(at: made.store.layout.root, to: url)
+        try FileManager.default.removeItem(at: made.store.layout.root)
+        let moved = MeetingStore(layout: MeetingLayout(root: url))
+
+        switch operation {
+        case "remove":
+            #expect(try Self.removeNow(moved) == .removed)
+            #expect(try Self.names(in: Self.tracks(root)).isEmpty)
+        case "trash":
+            try moved.layout.bringRawFilesInside()
+            #expect(try Self.names(in: Self.tracks(root)).isEmpty)
+            #expect(Self.exists(moved.layout.trackArchiveFile(track: .mic)))
+        default:
+            // A check that stopped part way left the whole recording.
+            try FileManager.default.copyItem(at: moved.layout.recordingAudio, to: moved.layout.recordingCheck)
+            let range = try #require(TrimRange(start: 10, end: 20, duration: 30))
+            try MeetingTrimmer().trim(store: moved, to: range, at: Date())
+            #expect(try Self.names(in: Self.tracks(root)).count == 1, "no uncut set is left behind")
+            let mic = try AudioFileInspector().decode(url: moved.layout.trackArchiveFile(track: .mic))
+            #expect(abs(mic.seconds - 10) < 0.2)
+            #expect(!Self.exists(moved.layout.recordingCheck))
+        }
+    }
+
+    @Test("a copy does not take over the tracks of an original that was renamed")
+    func renamedOriginalIsStillThere() throws {
+        let root = try TestPaths.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let made = try Self.recorded(root: root)
+        try Self.mix(made.store, tracks: [.mic, .remote])
+        let renamed = root.appendingPathComponent("renamed")
+        let copy = root.appendingPathComponent("copy")
+        try FileManager.default.moveItem(at: made.store.layout.root, to: renamed)
+        try FileManager.default.copyItem(at: renamed, to: copy)
+        #expect(try Self.removeNow(MeetingStore(layout: MeetingLayout(root: copy))) == .removed)
+        #expect(try !Self.names(in: MeetingLayout(root: renamed).segments).isEmpty)
+    }
+
+    @Test("a meeting still to be processed waits for the Mac that has its tracks")
+    func unprocessedMeetingWaitsForItsTracks() async throws {
+        let root = try TestPaths.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let made = try Self.recorded(root: root, complete: false)
+        let elsewhere = root.appendingPathComponent("Elsewhere")
+        try FileManager.default.moveItem(at: Self.tracks(root), to: elsewhere)
+        let pipeline = PipelineFixtures.makePipeline(repository: made.repository, backend: Self.backend())
+        let before = try Data(contentsOf: made.store.layout.metadata)
+        await pipeline.process(meetingID: made.id)
+        await #expect(throws: (any Error).self) { try await pipeline.retry(meetingID: made.id) }
+        #expect(try Data(contentsOf: made.store.layout.metadata) == before)
+
+        try FileManager.default.moveItem(at: elsewhere, to: Self.tracks(root))
+        await pipeline.process(meetingID: made.id)
+        let found = try #require(made.repository.findMeeting(id: made.id))
+        #expect(found.metadata.processing.state == .complete)
+        #expect(try found.store.readCanonicalTranscript()?.utterances.isEmpty == false)
+    }
+
     @Test("tracks that are on another Mac are neither used nor recorded as deleted")
     func tracksOnAnotherMac() async throws {
         let root = try TestPaths.makeTemporaryDirectory()

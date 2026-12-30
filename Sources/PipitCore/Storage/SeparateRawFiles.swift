@@ -75,12 +75,20 @@ extension MeetingLayout {
         }
     }
 
-    /// Points `.pipit/tracks` at a folder and marks the folder as this
-    /// meeting's.
+    /// Points `.pipit/tracks` at a folder, once the folder is marked as this
+    /// meeting's. A link already there is replaced in one step, so a stop never
+    /// leaves files that nothing leads to.
     private func link(to target: URL) throws {
-        try Data(ownerMark().utf8).write(to: Self.ownerFile(in: target))
+        try mark(target)
+        let partial = raw.appendingPathComponent("tracks.link")
+        try? FileManager.default.removeItem(at: partial)
         try FileManager.default.createSymbolicLink(
-            atPath: rawFiles.path, withDestinationPath: target.standardizedFileURL.path)
+            atPath: partial.path, withDestinationPath: target.standardizedFileURL.path)
+        guard rename(partial.path, rawFiles.path) == 0 else {
+            let code = errno
+            try? FileManager.default.removeItem(at: partial)
+            throw StorageError.fileWriteFailed(path: rawFiles.path, underlying: "rename errno \(code)")
+        }
     }
 
     private static func unusedFolder(named name: String, in folder: URL) -> URL {
@@ -95,43 +103,91 @@ extension MeetingLayout {
 
     // MARK: whose they are
 
+    /// The `.pipit` folder that separate files were made for: its number on its
+    /// volume, which renaming or filing the meeting keeps and a copy does not
+    /// share, and the volume, because two drives can give out the same number.
+    private struct Owner: Codable, Equatable {
+        var folder: UInt64
+        var volume: String
+    }
+
+    private enum Ownership {
+        case ours
+        /// The folder they were made for is gone, so this meeting is it, moved
+        /// to another drive or put back from a copy.
+        case leftToUs
+        /// The folder they were made for is there, or cannot be looked for.
+        case anothers
+    }
+
     private static func ownerFile(in target: URL) -> URL { target.appendingPathComponent(".owner") }
 
-    /// The `.pipit` folder's own number on its volume. Renaming or moving the
-    /// meeting keeps it, and a copy of the meeting gets another.
-    private func ownerMark() throws -> String {
+    private func owner() throws -> Owner {
         let attributes = try FileManager.default.attributesOfItem(atPath: raw.path)
-        return "\((attributes[.systemFileNumber] as? NSNumber)?.uint64Value ?? 0)"
+        guard let number = (attributes[.systemFileNumber] as? NSNumber)?.uint64Value else {
+            throw StorageError.fileReadFailed(path: raw.path, underlying: "no file number")
+        }
+        let volume = try raw.resourceValues(forKeys: [.volumeUUIDStringKey]).volumeUUIDString
+        return Owner(folder: number, volume: volume ?? "")
     }
 
-    /// Whether the separate files were made for this folder. Copying a meeting
-    /// copies its link, and the files behind it are still the original's.
-    private func ownsSeparateRawFiles(_ target: URL) -> Bool {
-        guard let mark = try? String(contentsOf: Self.ownerFile(in: target), encoding: .utf8),
-            let own = try? ownerMark()
-        else { return false }
-        return mark == own
+    private func mark(_ target: URL) throws {
+        try JSONEncoder().encode(owner()).write(to: Self.ownerFile(in: target), options: .atomic)
     }
 
-    /// Gives a copied meeting files of its own, so that nothing done to it
-    /// reaches the original. Every operation that changes or deletes raw files
-    /// calls this first. On APFS the copy takes no space until it is changed.
+    private func ownership(of target: URL) -> Ownership {
+        guard let data = try? Data(contentsOf: Self.ownerFile(in: target)),
+            let marked = try? JSONDecoder().decode(Owner.self, from: data), let own = try? owner()
+        else { return .anothers }
+        if marked == own { return .ours }
+        return Self.isGone(marked) ? .leftToUs : .anothers
+    }
+
+    /// Whether the marked folder no longer exists anywhere on its volume,
+    /// whatever it is called now. False whenever that cannot be told: the volume
+    /// is not connected, or it is of a kind that cannot be asked by number.
+    private static func isGone(_ owner: Owner) -> Bool {
+        let keys: Set<URLResourceKey> = [.volumeUUIDStringKey, .volumeSupportsPersistentIDsKey]
+        let volumes = FileManager.default.mountedVolumeURLs(includingResourceValuesForKeys: Array(keys)) ?? []
+        for volume in volumes {
+            guard let values = try? volume.resourceValues(forKeys: keys),
+                values.volumeUUIDString == owner.volume, !owner.volume.isEmpty
+            else { continue }
+            guard values.volumeSupportsPersistentIDs == true else { return false }
+            var info = stat()
+            guard stat(volume.path, &info) == 0 else { return false }
+            // The system's own path to a file by number. The volume's root is
+            // asked for first, so that a volume which does not answer this way is
+            // not taken for one where the folder is gone.
+            let byNumber = "/.vol/\(info.st_dev)/"
+            var found = stat()
+            guard stat(byNumber + "\(info.st_ino)", &found) == 0 else { return false }
+            return stat(byNumber + "\(owner.folder)", &found) != 0 && errno == ENOENT
+        }
+        return false
+    }
+
+    /// Makes sure the separate files are this meeting's own, so that nothing
+    /// done to a copy of a meeting reaches the original. Every operation that
+    /// changes or deletes raw files calls this first.
+    ///
+    /// A meeting that was moved to another drive takes its files over. A copy is
+    /// given files of its own, which on APFS take no space until changed.
     public func ownRawFiles() throws {
-        guard let target = separateRawFiles, FileManager.default.fileExists(atPath: target.path),
-            !ownsSeparateRawFiles(target)
-        else { return }
-        let manager = FileManager.default
-        let own = Self.unusedFolder(named: target.lastPathComponent, in: target.deletingLastPathComponent())
-        do {
-            try manager.copyItem(at: target, to: own)
-            try manager.removeItem(at: rawFiles)
-            try link(to: own)
-        } catch {
-            try? manager.removeItem(at: own)
-            if separateRawFiles == nil {
-                try? manager.createSymbolicLink(atPath: rawFiles.path, withDestinationPath: target.path)
+        guard let target = separateRawFiles, FileManager.default.fileExists(atPath: target.path) else { return }
+        switch ownership(of: target) {
+        case .ours: return
+        case .leftToUs: try mark(target)
+        case .anothers:
+            let own = Self.unusedFolder(named: target.lastPathComponent, in: target.deletingLastPathComponent())
+            do {
+                try FileManager.default.copyItem(at: target, to: own)
+                try link(to: own)
+            } catch {
+                try? FileManager.default.removeItem(at: own)
+                throw error
             }
-            throw error
+            Log.storage.notice("a copied meeting was given raw files of its own")
         }
     }
 
@@ -143,8 +199,12 @@ extension MeetingLayout {
         guard appFolder == .hidden else { return }
         let manager = FileManager.default
         if let target = separateRawFiles {
-            if manager.fileExists(atPath: target.path), ownsSeparateRawFiles(target) {
-                try manager.removeItem(at: target)
+            if manager.fileExists(atPath: target.path) {
+                if ownership(of: target) == .anothers {
+                    Log.storage.notice("raw files left for the meeting they were made for")
+                } else {
+                    try manager.removeItem(at: target)
+                }
             }
             try manager.removeItem(at: rawFiles)
         } else if rawFilesExist {
@@ -160,13 +220,12 @@ extension MeetingLayout {
         guard let target = separateRawFiles, FileManager.default.fileExists(atPath: target.path)
         else { return }
         let manager = FileManager.default
+        // Into the meeting first, so a stop part way leaves them in it.
+        let arriving = raw.appendingPathComponent("tracks.arriving", isDirectory: true)
+        try? manager.removeItem(at: arriving)
+        try manager.moveItem(at: target, to: arriving)
         try manager.removeItem(at: rawFiles)
-        do {
-            try manager.moveItem(at: target, to: rawFiles)
-        } catch {
-            try? manager.createSymbolicLink(atPath: rawFiles.path, withDestinationPath: target.path)
-            throw error
-        }
+        try manager.moveItem(at: arriving, to: rawFiles)
     }
 }
 

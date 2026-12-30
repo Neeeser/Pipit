@@ -187,6 +187,9 @@ public struct MeetingTrimmer: Sendable {
             : try stageRecordingAlone(layout: layout, archive: archive, range: range, staging: &staging)
         let clusterSeconds = try stageTimelineFiles(store: store, range: range, staging: &staging)
         staging.remove(layout.apiResponses)
+        // A mix left by a check that stopped part way is the whole recording.
+        staging.remove(layout.recordingCheck)
+        staging.remove(layout.recordingCheckPartial)
         // Raw segments kept for a mislabelled track are cut audio too.
         staging.remove(layout.segments)
         // The folder suggestion quotes the speech it was made from.

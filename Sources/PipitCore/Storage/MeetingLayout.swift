@@ -53,6 +53,11 @@ public struct MeetingLayout: Sendable, Equatable {
         appFolder == .raw ? raw : raw.appendingPathComponent("tracks", isDirectory: true)
     }
 
+    /// A mix made to check the recording against, there only while it is used.
+    public var recordingCheck: URL { raw.appendingPathComponent("recording.check.m4a") }
+    /// The name `AudioMixer` writes it under until it is whole.
+    public var recordingCheckPartial: URL { raw.appendingPathComponent("recording.check.partial.m4a") }
+
     public var segments: URL { rawFiles.appendingPathComponent("segments", isDirectory: true) }
     /// Outside `segments/` because compaction deletes that directory and the
     /// manifest is the durable record of the recording timeline.

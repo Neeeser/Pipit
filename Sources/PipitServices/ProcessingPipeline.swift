@@ -696,15 +696,7 @@ public actor ProcessingPipeline {
         // be read beside the capture events of the same call. Nil for a
         // meeting recorded before diagnostics existed.
         let session = (try? store.readTimeline())?.diagnosticSession
-        if metadata.processing.state != .complete {
-            do {
-                try store.layout.ownRawFiles()
-            } catch {
-                // Processing would write into the original's files.
-                Log.processing.error("copied meeting not processed: \(logSafeDescription(error), privacy: .public)")
-                return
-            }
-        }
+        guard Self.canProcess(store: store, metadata: metadata) else { return }
         metadata = Self.recordingWrongSampleRates(store: store, metadata: metadata)
 
         // Failed attempts at each stage in this run, which bound the retries
@@ -1204,6 +1196,31 @@ public actor ProcessingPipeline {
         }
     }
 
+    /// Whether the stages have this meeting's own tracks to work on.
+    private static func canProcess(store: MeetingStore, metadata: MeetingMetadata) -> Bool {
+        guard metadata.processing.state != .complete else { return true }
+        if awaitsTracks(store: store, metadata: metadata) {
+            Log.processing.notice("meeting not processed: its tracks are not on this Mac")
+            return false
+        }
+        do {
+            try store.layout.ownRawFiles()
+            return true
+        } catch {
+            // Processing would write into the original's files.
+            Log.processing.error("copied meeting not processed: \(logSafeDescription(error), privacy: .public)")
+            return false
+        }
+    }
+
+    /// Whether a meeting is still to be processed and its tracks are elsewhere:
+    /// it was synced from another Mac before that Mac finished, or restored from
+    /// a backup, which leaves them out. Every stage would find nothing to do and
+    /// the meeting would be marked complete with no transcript.
+    private static func awaitsTracks(store: MeetingStore, metadata: MeetingMetadata) -> Bool {
+        metadata.processing.state != .complete && metadata.rawFilesRemovedAt == nil && !store.hasRawFiles(metadata)
+    }
+
     /// Whether a finished meeting's files are still to be reduced to what it
     /// keeps.
     private func hasStorageWork(store: MeetingStore, metadata: MeetingMetadata) -> Bool {
@@ -1303,6 +1320,11 @@ public actor ProcessingPipeline {
         // failure notification a silent no-op.
         guard let found = repository.findMeeting(id: meetingID, includingMerged: true) else {
             return
+        }
+        // Refused before the stage is changed, or it would read as running.
+        if Self.awaitsTracks(store: found.store, metadata: found.metadata) {
+            throw ProcessingError.localProcessingFailed(
+                reason: "This meeting's audio is not on this Mac.", retryable: false, cause: .sameResultEachTime)
         }
         var metadata = found.metadata
         guard metadata.processing.state == .failed, let stage = metadata.processing.resumeStage else {
