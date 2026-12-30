@@ -54,7 +54,8 @@ final class CohereTranscribe2Engine {
         tokenizer = try CohereTranscribe2Tokenizer(contentsOf: directory.appendingPathComponent(contract.tokenizer))
         let vocabulary = try JSONDecoder().decode(
             [String].self, from: Data(contentsOf: directory.appendingPathComponent(contract.timing.ctcVocab)))
-        aligner = try CohereTranscribe2Aligner(tokenizer: tokenizer, ctcVocabulary: vocabulary, timing: contract.timing)
+        aligner = try CohereTranscribe2Aligner(
+            tokenizer: tokenizer, ctcVocabulary: vocabulary, timing: contract.timing, melHop: contract.mel.hopLength)
 
         func load(_ file: String, _ units: String?, fallback: MLComputeUnits) throws -> MLModel {
             let configuration = MLModelConfiguration()
@@ -223,7 +224,7 @@ final class CohereTranscribe2Engine {
             tokens: tokens, noSpaces: noSpaces,
             ctcScore: { frame, label in ctcReader.value(0, frame, label) },
             boundary: { frame in (boundaryReader.value(0, frame, 0), boundaryReader.value(0, frame, 1)) },
-            melFrames: computed.validFrames, offset: offset)
+            samples: samples[span], melFrames: computed.validFrames, offset: offset)
         if let aligned, !aligned.isEmpty { return (text, aligned) }
         let end = Double(span.upperBound) / Double(contract.sampleRate)
         return (text, aligner.evenlySpaced(tokens: tokens, noSpaces: noSpaces, from: offset, to: end))
