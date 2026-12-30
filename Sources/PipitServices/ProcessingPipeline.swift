@@ -665,9 +665,9 @@ public actor ProcessingPipeline {
         // earlier one and hidden from the archive listing while its own segments
         // are the only copy of the second half of the call. Refusing it here
         // left that audio permanently untranscribed with nothing able to retry.
-        guard let found = repository.findMeeting(id: meetingID, includingMerged: true) else {
-            return
-        }
+        guard let found = repository.findMeeting(id: meetingID, includingMerged: true),
+            Self.canProcess(store: found.store, metadata: found.metadata)
+        else { return }
         running.insert(meetingID)
         holdFolder(meetingID)
         // Said before the wait, since another meeting's whole run can come
@@ -696,7 +696,6 @@ public actor ProcessingPipeline {
         // be read beside the capture events of the same call. Nil for a
         // meeting recorded before diagnostics existed.
         let session = (try? store.readTimeline())?.diagnosticSession
-        guard Self.canProcess(store: store, metadata: metadata) else { return }
         metadata = Self.recordingWrongSampleRates(store: store, metadata: metadata)
 
         // Failed attempts at each stage in this run, which bound the retries
