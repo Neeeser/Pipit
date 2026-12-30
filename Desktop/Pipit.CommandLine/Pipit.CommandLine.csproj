@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>pipit</AssemblyName>
+    <RootNamespace>Pipit.CommandLine</RootNamespace>
+    <Version>0.1.15-preview.1</Version>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Pipit.Archive/Pipit.Archive.csproj" />
+    <Content Include="../../LICENSE" Link="LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
+    <InternalsVisibleTo Include="Pipit.CommandLine.Tests" />
+  </ItemGroup>
+</Project>
