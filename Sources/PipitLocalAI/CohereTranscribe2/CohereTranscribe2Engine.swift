@@ -27,7 +27,8 @@ enum CohereTranscribe2Error: Error, CustomStringConvertible {
 /// model's own heads. A window whose text repeats one 8-word run three times
 /// has fallen into a decoding loop, which this model does on some audio; that
 /// window is cut in two at its quietest point near the middle and each half
-/// decoded again.
+/// decoded again. An empty window with one isolated burst gets one shorter
+/// pass in case the model missed a brief reply.
 ///
 /// Not `Sendable`: the loaded models are used from `LocalModelManager`'s actor
 /// only.
@@ -108,7 +109,10 @@ final class CohereTranscribe2Engine {
         for span in Self.windows(samples, rate: contract.sampleRate, windowSeconds: contract.largestWindow.seconds) {
             // Between windows, so a cancelled meeting stops within one window.
             try Task.checkCancellation()
-            for result in try transcribeGuarded(samples, span: span, mode: mode) where !result.text.isEmpty {
+            let results = try Self.transcribeGuarded(samples, span: span, rate: contract.sampleRate) {
+                try transcribeWindow(samples, span: $0, mode: mode)
+            }
+            for result in results where !result.text.isEmpty {
                 texts.append(result.text)
                 words += result.words
             }
@@ -119,18 +123,35 @@ final class CohereTranscribe2Engine {
         return (texts.joined(separator: separator), words)
     }
 
-    private func transcribeGuarded(_ samples: [Float], span: Range<Int>, mode: TranscriptWording) throws
-        -> [(text: String, words: [CtcForcedAlignment.AlignedWord])]
-    {
-        let first = try transcribeWindow(samples, span: span, mode: mode)
-        let search = Int(Self.searchSeconds * Double(contract.sampleRate))
+    typealias WindowTranscript = (text: String, words: [CtcForcedAlignment.AlignedWord])
+
+    static func transcribeGuarded(
+        _ samples: [Float], span: Range<Int>, rate: Int, decode: (Range<Int>) throws -> WindowTranscript
+    ) throws -> [WindowTranscript] {
+        let first = try decode(span)
+        if first.text.isEmpty, let burst = isolatedBurst(in: samples, span: span, rate: rate) {
+            // Keep the original sample indices so the retry returns meeting
+            // times. Include room for soft consonants on either side.
+            try Task.checkCancellation()
+            let pad = rate * 4 / 10
+            let start = max(span.lowerBound, burst.lowerBound - pad)
+            let end = min(span.upperBound, burst.upperBound + pad)
+            let reply = try decode(start..<end)
+            // A single short sound cannot support a whole sentence. Reject
+            // words the model placed in the padding around the sound.
+            if reply.words.count == 1, let word = reply.words.first,
+                word.start < Double(burst.upperBound) / Double(rate),
+                word.end > Double(burst.lowerBound) / Double(rate)
+            {
+                return [reply]
+            }
+            return [first]
+        }
+        let search = Int(Self.searchSeconds * Double(rate))
         guard Self.loops(first.text), span.count > 2 * search else { return [first] }
         let middle = (span.lowerBound + span.upperBound) / 2
         let cut = Self.quietest(samples, from: middle - search / 2, to: middle + search / 2)
-        return [
-            try transcribeWindow(samples, span: span.lowerBound..<cut, mode: mode),
-            try transcribeWindow(samples, span: cut..<span.upperBound, mode: mode),
-        ]
+        return [try decode(span.lowerBound..<cut), try decode(cut..<span.upperBound)]
     }
 
     /// One window: features, encoder, decoder, word timings.
@@ -312,6 +333,35 @@ final class CohereTranscribe2Engine {
             position = end
         }
         return spans
+    }
+
+    /// Find one brief sound in an otherwise quiet long window. Scattered
+    /// clicks, steady noise and turns spread across the window should never
+    /// trigger a second decode.
+    private static func isolatedBurst(in samples: [Float], span: Range<Int>, rate: Int) -> Range<Int>? {
+        guard span.count >= 30 * rate else { return nil }
+        let frame = rate / 50
+        let power = stride(from: span.lowerBound, through: span.upperBound - frame, by: frame).map { start in
+            samples[start..<(start + frame)].reduce(Float(0)) { $0 + $1 * $1 } / Float(frame)
+        }
+        // Use the level reached for at least 120 ms. A single click can
+        // exceed the voice by enough to bury it under a peak-based cutoff.
+        let minimumFrames = 6
+        let sorted = power.sorted()
+        let sustained = sorted[sorted.count - minimumFrames]
+        let floor = sorted[sorted.count / 2]
+        // Stay within 8 dB of that level, above -58 dBFS and 15 dB above
+        // the background. Ignore a spike with no adjacent active frame.
+        let threshold = max(sustained / powf(10, 0.8), powf(10, -5.8), floor * powf(10, 1.5))
+        let active = power.indices.filter { index in
+            guard power[index] >= threshold else { return false }
+            return (index > 0 && power[index - 1] >= threshold)
+                || (index + 1 < power.count && power[index + 1] >= threshold)
+        }
+        guard active.count >= minimumFrames, let first = active.first, let last = active.last,
+            last - first + 1 <= 40
+        else { return nil }
+        return (span.lowerBound + first * frame)..<(span.lowerBound + (last + 1) * frame)
     }
 
     /// The start of the quietest 100 ms block in `from..<to`, stepping a block
