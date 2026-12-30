@@ -7,20 +7,61 @@ import Foundation
 ///
 /// The root holds only files a person opens directly: the transcript, the
 /// recording, the summary and the notes. Everything the application maintains
-/// lives under `raw/`.
+/// lives in one folder beside them, `raw/` or the hidden `.pipit/`.
 public struct MeetingLayout: Sendable, Equatable {
-    public let root: URL
+    /// The folder holding what the application maintains.
+    ///
+    /// Chosen when the meeting is created and never changed, so nothing that
+    /// holds a path into it can have the folder renamed underneath it. It is
+    /// also what decides whether the raw files stay: they are only ever
+    /// removed from a meeting with a `.hidden` folder. See `RawFileRemover`.
+    public enum AppFolder: String, Sendable {
+        /// Visible in Finder. Every file in it is kept.
+        case raw
+        /// Out of sight in Finder. Holds what the app reads once processing is
+        /// done, and leads to the raw files while they last.
+        case hidden = ".pipit"
+    }
 
-    public init(root: URL) { self.root = root }
+    public let root: URL
+    public let appFolder: AppFolder
+
+    /// The layout of a meeting on disk. A folder without a `.pipit` is one
+    /// that uses `raw/`, which is every meeting recorded before `.pipit`.
+    public init(root: URL) {
+        let hidden = root.appendingPathComponent(AppFolder.hidden.rawValue, isDirectory: true)
+        self.init(root: root, appFolder: FileManager.default.fileExists(atPath: hidden.path) ? .hidden : .raw)
+    }
+
+    /// The layout of a meeting about to be created.
+    public init(root: URL, appFolder: AppFolder) {
+        self.root = root
+        self.appFolder = appFolder
+    }
 
     /// Application-maintained files: metadata, manifests, source audio, model
-    /// output. Users read the root; tooling reads here.
-    public var raw: URL { root.appendingPathComponent("raw", isDirectory: true) }
+    /// output. Users read the root; tooling reads here. Named for the visible
+    /// folder; in a meeting that uses the hidden one it is `.pipit/`.
+    public var raw: URL { root.appendingPathComponent(appFolder.rawValue, isDirectory: true) }
 
-    public var segments: URL { raw.appendingPathComponent("segments", isDirectory: true) }
+    /// What the meeting can be rebuilt from and does not need afterwards: the
+    /// tracks, the manifest, the raw transcription. In `raw/` it sits with the
+    /// rest. A hidden folder keeps it apart as `tracks`, usually a link into
+    /// Application Support (see `separateRawFiles`), so it can go in one
+    /// step.
+    public var rawFiles: URL {
+        appFolder == .raw ? raw : raw.appendingPathComponent("tracks", isDirectory: true)
+    }
+
+    /// A mix made to check the recording against, there only while it is used.
+    public var recordingCheck: URL { raw.appendingPathComponent("recording.check.m4a") }
+    /// The name `AudioMixer` writes it under until it is whole.
+    public var recordingCheckPartial: URL { raw.appendingPathComponent("recording.check.partial.m4a") }
+
+    public var segments: URL { rawFiles.appendingPathComponent("segments", isDirectory: true) }
     /// Outside `segments/` because compaction deletes that directory and the
     /// manifest is the durable record of the recording timeline.
-    public var manifest: URL { raw.appendingPathComponent("manifest.jsonl") }
+    public var manifest: URL { rawFiles.appendingPathComponent("manifest.jsonl") }
     public var metadata: URL { raw.appendingPathComponent("metadata.json") }
     /// Present while a trim writes its replacements, before the journal exists.
     public var trimStaging: URL { raw.appendingPathComponent("trim.staging") }
@@ -28,7 +69,7 @@ public struct MeetingLayout: Sendable, Equatable {
     public var trimVoicePending: URL { raw.appendingPathComponent("trim.voice.json") }
     /// Present only while a trim is being swapped in. See `TrimJournal`.
     public var trimJournal: URL { raw.appendingPathComponent("trim.journal.json") }
-    public var rawTranscript: URL { raw.appendingPathComponent("transcript.raw.json") }
+    public var rawTranscript: URL { rawFiles.appendingPathComponent("transcript.raw.json") }
     /// Who spoke when, as the diarizer produced it. Immutable, and separate from
     /// the words because the two come from independently chosen backends and
     /// re-analysing speakers must never invalidate a transcription.
@@ -66,16 +107,16 @@ public struct MeetingLayout: Sendable, Equatable {
     public var parts: URL { root.appendingPathComponent(Self.partsFolderName, isDirectory: true) }
     public static let partsFolderName = "Parts"
     /// Raw API responses, kept verbatim as ground truth for what the model said.
-    public var apiResponses: URL { raw.appendingPathComponent("api", isDirectory: true) }
+    public var apiResponses: URL { rawFiles.appendingPathComponent("api", isDirectory: true) }
     /// Derived timings for chunks whose model returned text alone. Regenerable
     /// from the segments and the raw transcript, like every derived file, and
     /// application-maintained, so it lives under `raw/` rather than beside the
     /// files a person opens.
-    public var alignments: URL { raw.appendingPathComponent("alignments", isDirectory: true) }
+    public var alignments: URL { rawFiles.appendingPathComponent("alignments", isDirectory: true) }
     /// Imported originals live here untouched.
-    public var originals: URL { raw.appendingPathComponent("original", isDirectory: true) }
+    public var originals: URL { rawFiles.appendingPathComponent("original", isDirectory: true) }
     /// Per-track archive files that replace the segment chain after compaction.
-    public var trackArchiveDirectory: URL { raw.appendingPathComponent("audio", isDirectory: true) }
+    public var trackArchiveDirectory: URL { rawFiles.appendingPathComponent("audio", isDirectory: true) }
 
     /// The microphone with the call audio subtracted out of it.
     ///

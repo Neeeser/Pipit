@@ -232,6 +232,7 @@ public struct MeetingDetailView: View {
         Menu {
             if detail.transcript != nil {
                 Button("Rebuild Transcript") { model.rebuildFocusedMeeting() }
+                    .disabled(!detail.hasRawFiles)
             }
             if detail.transcript != nil, detail.canRedoMicrophone {
                 Button("Remove Echo") { requestMicrophoneRedo() }
@@ -244,7 +245,11 @@ public struct MeetingDetailView: View {
                     .disabled(detail.isSuggestingNames)
             }
             Menu("Re-analyze speakers") { reanalyzeItems }
-                .disabled(detail.isReanalyzing)
+                .disabled(detail.isReanalyzing || !detail.hasRawFiles)
+            if !detail.hasRawFiles {
+                Divider()
+                Text("This meeting's raw files aren't on this Mac")
+            }
         } label: {
             Label("More", systemImage: "ellipsis")
         }

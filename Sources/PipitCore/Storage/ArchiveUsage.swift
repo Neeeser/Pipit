@@ -37,6 +37,10 @@ extension MeetingRepository {
             if !Self.isPartDirectory(directory) {
                 usage.bytes += Self.allocatedBytes(of: directory)
             }
+            // The walk does not follow the link out of the folder.
+            if let separate = MeetingLayout(root: directory).separateRawFiles {
+                usage.bytes += Self.allocatedBytes(of: separate)
+            }
             guard
                 let metadata = try? MeetingStore(layout: MeetingLayout(root: directory))
                     .readMetadata()

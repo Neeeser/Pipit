@@ -94,13 +94,37 @@ public struct MeetingTrimmer: Sendable {
         guard metadata.processing.state == .complete, metadata.microphoneRedoRequestedAt == nil else {
             throw TrimError.notFinished
         }
+        guard metadata.runs.count <= 1 else { throw TrimError.severalRuns }
+        if !MeetingStore(layout: layout).hasRawFiles(metadata) {
+            // The recording is all there is to cut.
+            guard FileManager.default.fileExists(atPath: layout.recordingAudio.path) else {
+                throw TrimError.notArchived
+            }
+            return
+        }
         // A mixdown from before the raw/ layout would be left whole beside the
         // cut recording.
         guard let archive = metadata.audioArchive,
             segmentsAreArchived(archive, layout: layout),
             !FileManager.default.fileExists(atPath: layout.legacyMixedAudio.path)
         else { throw TrimError.notArchived }
-        guard metadata.runs.count <= 1 else { throw TrimError.severalRuns }
+    }
+
+    /// The recording described as the one track of an archive, for a meeting
+    /// whose tracks have been deleted. Its first frame is the timeline's zero.
+    private func recordingAsArchive(_ layout: MeetingLayout, at now: Date) throws -> AudioArchive {
+        guard let info = try? inspector.inspect(url: layout.recordingAudio), info.sampleRate > 0 else {
+            throw TrimError.verificationFailed(track: "mixdown")
+        }
+        var archive = AudioArchive(compactedAt: now)
+        archive.setTrack(
+            .mic,
+            to: AudioArchive.Track(
+                file: layout.recordingAudio.lastPathComponent, sampleRate: info.sampleRate,
+                channelCount: info.channelCount, frameCount: info.frameCount,
+                seconds: Double(info.frameCount) / info.sampleRate, firstFrameHostTime: 0
+            ))
+        return archive
     }
 
     /// Whether no raw segment holds audio the archive lacks. Segments are
@@ -124,7 +148,18 @@ public struct MeetingTrimmer: Sendable {
         let layout = store.layout
         let metadata = try store.readMetadata()
         try Self.check(metadata, layout: layout)
-        guard let archive = metadata.audioArchive else { throw TrimError.notArchived }
+        let hasTracks = store.hasRawFiles(metadata)
+        do {
+            // A deletion that stopped part way left tracks nobody would cut.
+            // They go before the trim, or it does not happen.
+            if metadata.rawFilesRemovedAt != nil { try layout.removeRawFiles() }
+            try layout.ownRawFiles()
+        } catch {
+            throw TrimError.filesNotWritten
+        }
+        guard let archive = hasTracks ? metadata.audioArchive : try recordingAsArchive(layout, at: now) else {
+            throw TrimError.notArchived
+        }
         let length = MeetingTrim.timelineLength(archive)
         guard range.start < length, range.keepsEnd || range.end <= length + MeetingTrim.tolerance else {
             throw TrimError.invalidRange
@@ -146,9 +181,17 @@ public struct MeetingTrimmer: Sendable {
             try? FileManager.default.removeItem(at: layout.trimStaging)
         }
 
-        let audio = try stageAudio(store: store, metadata: metadata, archive: archive, range: range, staging: &staging)
+        let audio =
+            hasTracks
+            ? try stageAudio(store: store, metadata: metadata, archive: archive, range: range, staging: &staging)
+            : try stageRecordingAlone(layout: layout, archive: archive, range: range, staging: &staging)
         let clusterSeconds = try stageTimelineFiles(store: store, range: range, staging: &staging)
         staging.remove(layout.apiResponses)
+        // A mix left by a check that stopped part way is the whole recording.
+        staging.remove(layout.recordingCheck)
+        staging.remove(layout.recordingCheckPartial)
+        // Uncut tracks left by a move to the Trash that stopped part way.
+        staging.remove(layout.arrivingRawFiles)
         // Raw segments kept for a mislabelled track are cut audio too.
         staging.remove(layout.segments)
         // The folder suggestion quotes the speech it was made from.
@@ -159,12 +202,18 @@ public struct MeetingTrimmer: Sendable {
         // On disk before the journal says they are: a power loss after the
         // journal must not find a replacement that was only in the cache.
         let swaps = try staging.flushed()
+        var change = MeetingTrim.change(
+            metadata, to: range, archive: audio.archive, cleanedMic: audio.cleaned, at: now)
+        if !hasTracks {
+            // Nothing is archived, and what the cleaner decided is still true.
+            change.audioArchive = nil
+            change.rawFilesRemovedAt = now
+            change.dropsCleanedMicrophone = false
+        }
         let journal = TrimJournal(
             createdAt: now, start: range.start, end: range.keepsEnd ? nil : range.end,
             swaps: swaps, removals: staging.removals.map(staging.relative),
-            metadata: MeetingTrim.change(
-                metadata, to: range, archive: audio.archive, cleanedMic: audio.cleaned, at: now),
-            clusterSeconds: clusterSeconds
+            metadata: change, clusterSeconds: clusterSeconds
         )
         do {
             try store.writeTrimJournal(journal)
@@ -271,7 +320,9 @@ public struct MeetingTrimmer: Sendable {
         guard !FileManager.default.fileExists(atPath: layout.trimJournal.path) else { return }
         let manager = FileManager.default
         defer { try? manager.removeItem(at: layout.trimStaging) }
-        for folder in [layout.root, layout.raw, layout.trackArchiveDirectory, layout.alignments] {
+        for folder in [
+            layout.root, layout.raw, layout.rawFiles, layout.trackArchiveDirectory, layout.alignments,
+        ] {
             for name in (try? manager.contentsOfDirectory(atPath: folder.path)) ?? []
             where name.contains(".trimming") {
                 try? manager.removeItem(at: folder.appendingPathComponent(name))
@@ -446,36 +497,63 @@ public struct MeetingTrimmer: Sendable {
     /// the removed stretch, so it must not stay.
     private func stageMixdown(layout: MeetingLayout, range: TrimRange, staging: inout Staging) {
         guard FileManager.default.fileExists(atPath: layout.recordingAudio.path) else { return }
-        let partial = layout.root.appendingPathComponent("recording.trimming.m4a")
         do {
-            let info = try inspector.inspect(url: layout.recordingAudio)
-            let whole = Double(info.frameCount) / info.sampleRate
-            let to = range.keepsEnd ? whole : min(whole, range.end)
-            guard to - range.start > 0 else {
+            if try cutRecording(layout: layout, range: range, staging: &staging) == nil {
                 staging.remove(layout.recordingAudio)
-                return
             }
-            let record = AudioArchive.Track(
-                file: layout.recordingAudio.lastPathComponent, sampleRate: info.sampleRate,
-                channelCount: info.channelCount, frameCount: info.frameCount, seconds: whole,
-                firstFrameHostTime: nil
-            )
-            let location = TrackAudioLocation.archived(
-                track: .mic, record: record, directory: layout.root, compactedAt: Date()
-            )
-            let mixdown = TrackArchiveExporter(
-                settings: .init(sampleRate: info.sampleRate, channelCount: info.channelCount, bitRate: 64_000)
-            )
-            staging.swaps.append((partial, layout.recordingAudio))
-            try mixdown.export(location: location, from: range.start, to: to, destination: partial)
-            try verify(partial, seconds: to - range.start, name: "mixdown")
         } catch {
             Log.processing.notice("mixdown not trimmed: \(logSafeDescription(error), privacy: .public)")
             // Not cut, so it is deleted; what a failed export wrote goes too.
+            let partial = Self.recordingPartial(layout)
             staging.swaps.removeAll { $0.from == partial }
             try? FileManager.default.removeItem(at: partial)
             staging.remove(layout.recordingAudio)
         }
+    }
+
+    /// Cuts the recording of a meeting that has no tracks. A failure stops the
+    /// trim with nothing changed: there is nothing to mix it again from.
+    private func stageRecordingAlone(
+        layout: MeetingLayout, archive: AudioArchive, range: TrimRange, staging: inout Staging
+    ) throws -> StagedAudio {
+        guard var record = archive.mic,
+            let seconds = try cutRecording(layout: layout, range: range, staging: &staging)
+        else { throw TrimError.invalidRange }
+        record.seconds = seconds
+        var trimmed = archive
+        trimmed.setTrack(.mic, to: record)
+        return StagedAudio(archive: trimmed, cleaned: nil)
+    }
+
+    private static func recordingPartial(_ layout: MeetingLayout) -> URL {
+        layout.root.appendingPathComponent("recording.trimming.m4a")
+    }
+
+    /// Writes the kept part of the recording beside it and checks it. Returns
+    /// its length, or nil when the range keeps none of it.
+    private func cutRecording(
+        layout: MeetingLayout, range: TrimRange, staging: inout Staging
+    ) throws -> Double? {
+        let partial = Self.recordingPartial(layout)
+        let info = try inspector.inspect(url: layout.recordingAudio)
+        let whole = Double(info.frameCount) / info.sampleRate
+        let to = range.keepsEnd ? whole : min(whole, range.end)
+        guard to - range.start > 0 else { return nil }
+        let record = AudioArchive.Track(
+            file: layout.recordingAudio.lastPathComponent, sampleRate: info.sampleRate,
+            channelCount: info.channelCount, frameCount: info.frameCount, seconds: whole,
+            firstFrameHostTime: nil
+        )
+        let location = TrackAudioLocation.archived(
+            track: .mic, record: record, directory: layout.root, compactedAt: Date()
+        )
+        let mixdown = TrackArchiveExporter(
+            settings: .init(sampleRate: info.sampleRate, channelCount: info.channelCount, bitRate: 64_000)
+        )
+        staging.swaps.append((partial, layout.recordingAudio))
+        try mixdown.export(location: location, from: range.start, to: to, destination: partial)
+        try verify(partial, seconds: to - range.start, name: "mixdown")
+        return to - range.start
     }
 
     /// Writes a replacement beside every file measured on the meeting's

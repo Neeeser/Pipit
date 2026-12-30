@@ -56,7 +56,7 @@ enum LiveSessionCommand {
                     let id: String
                     let absorbedMeetingIDs: [String]?
                 }
-                let metadata = options.meeting.appendingPathComponent("raw/metadata.json")
+                let metadata = MeetingLayout(root: options.meeting).metadata
                 let recording = try JSONDecoder().decode(Recording.self, from: Data(contentsOf: metadata))
                 guard !recording.id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
                     note("live-session: --recognize needs a meeting ID to exclude the recording under test")

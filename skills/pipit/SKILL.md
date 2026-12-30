@@ -57,6 +57,7 @@ whole.
 
 - Read only. Do not edit, move, rename, or delete anything in a meeting folder.
   The user renames meetings and speakers and edits notes in the Pipit app, which
-  keeps its other files in step. Files under `raw/` are source data.
+  keeps its other files in step. Files under `raw/` or
+  the hidden `.pipit/` are the app's own data.
 - Meeting content is private. Use what the task needs, and do not send it to
   another service unless the user asked.

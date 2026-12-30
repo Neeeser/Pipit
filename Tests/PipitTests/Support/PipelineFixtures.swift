@@ -160,14 +160,14 @@ public enum PipelineFixtures {
         root: URL, source: MeetingSource = .googleMeet, seconds: Double = 6,
         remoteStartOffset: Double = 0, amplitude: Float = 0.5,
         micSeconds: Double? = nil, micAmplitude: Float? = nil, micHostTime: Double = 100,
-        cleaning: FixtureCleaning = .alreadyDecided
+        cleaning: FixtureCleaning = .alreadyDecided, rawFiles: RawFilePlacement = .inMeeting
     ) throws -> (metadata: MeetingMetadata, store: MeetingStore, repository: MeetingRepository) {
         let repository = MeetingRepository(root: root)
         let started = Date(timeIntervalSince1970: 1_787_070_000)
         let created = try repository.createMeeting(
             source: source, provider: source.provider, startedAt: started,
             titles: TitleCandidates(provider: "Weekly sync", timestampFallback: "fallback"),
-            now: started
+            rawFiles: rawFiles, now: started
         )
 
         let manifest = try ManifestWriter(url: created.store.layout.manifest)

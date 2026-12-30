@@ -5,13 +5,14 @@ import PipitServices
 /// Trim, from the meeting pane: which stretch may be kept, and the cut itself.
 extension MeetingReviewModel {
     /// Whether the meeting can be trimmed now: every recording in it has
-    /// finished processing, has its audio saved as one file per track, and
-    /// was recorded in one piece. An imported meeting keeps its original file
+    /// finished processing, has its audio saved as one file per track or as
+    /// the recording alone, and was recorded in one piece. An imported meeting keeps its original file
     /// whole, so it cannot be cut.
     public var canTrim: Bool {
         guard !isTrimming, !isRedoingMicrophone, playback.hasAudio, !recordings.isEmpty else { return false }
         return recordings.allSatisfy { metadata in
-            metadata.source != .imported && metadata.audioArchive != nil && metadata.runs.count <= 1
+            metadata.source != .imported && metadata.runs.count <= 1
+                && (metadata.audioArchive != nil || metadata.rawFilesRemovedAt != nil)
                 && metadata.processing.state == .complete && metadata.microphoneRedoRequestedAt == nil
         }
     }

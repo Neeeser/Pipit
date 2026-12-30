@@ -71,7 +71,7 @@ enum LiveCommand {
     static let windowSeconds = Double(LiveVoiceActivity.windowSamples) / 16_000
 
     static func run(_ options: Options) async -> Int32 {
-        let audioFolder = options.meeting.appendingPathComponent("raw/audio", isDirectory: true)
+        let audioFolder = MeetingLayout(root: options.meeting).trackArchiveDirectory
         let micFile = audioFolder.appendingPathComponent(options.cleanedMic ? "mic.cleaned.m4a" : "mic.m4a")
         let systemFile = audioFolder.appendingPathComponent("system.m4a")
         var tracks: [TrackAudio] = []
@@ -513,7 +513,7 @@ enum LiveCommand {
 
     /// The post-call transcript's utterances, by track, in time order.
     private static func finalTranscript(meeting: URL) -> [String: [RawTranscriptSegment]] {
-        let file = meeting.appendingPathComponent("raw/transcript.json")
+        let file = MeetingLayout(root: meeting).canonicalTranscript
         guard let data = try? Data(contentsOf: file),
             let decoded = try? JSONDecoder().decode(FinalTranscript.self, from: data)
         else {
