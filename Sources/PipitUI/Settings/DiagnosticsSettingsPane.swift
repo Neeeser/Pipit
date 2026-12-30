@@ -53,17 +53,13 @@ struct DiagnosticsSettingsPane: View {
             }
             Section {
                 Picker(selection: retentionBinding) {
-                    Text("Don't keep").tag(DiagnosticFileRetention.none)
-                    Text("7 days").tag(DiagnosticFileRetention.sevenDays)
-                    Text("30 days").tag(DiagnosticFileRetention.thirtyDays)
-                    Text("Always").tag(DiagnosticFileRetention.always)
+                    Text("Don't keep").tag(RawFileRetention.none)
+                    Text("7 days").tag(RawFileRetention.sevenDays)
+                    Text("30 days").tag(RawFileRetention.thirtyDays)
+                    Text("Always").tag(RawFileRetention.always)
                 } label: {
-                    Text("Keep each meeting's diagnostic files")
-                    Text(
-                        "Separate audio for each side and the original transcription. Needed to remove echo, "
-                            + "re-analyze speakers or rebuild the transcript. Always puts them in a raw folder "
-                            + "inside new meetings."
-                    )
+                    Text("Keep raw files")
+                    Text("Raw files are kept temporarily to rebuild transcriptions, but take up slightly more space.")
                 }
                 HStack {
                     Spacer()
@@ -133,19 +129,19 @@ struct DiagnosticsSettingsPane: View {
 
     // MARK: - meeting files
 
-    private var retentionBinding: Binding<DiagnosticFileRetention> {
+    private var retentionBinding: Binding<RawFileRetention> {
         Binding(
-            get: { model.runtime.settings.diagnosticFileRetention },
+            get: { model.runtime.settings.rawFileRetention },
             set: { retention in
                 var settings = model.runtime.settings
-                settings.diagnosticFileRetention = retention
+                settings.rawFileRetention = retention
                 model.runtime.update(settings: settings)
             }
         )
     }
 
     private func showMeetingFiles() {
-        let folder = model.runtime.diagnosticFilesDirectory
+        let folder = model.runtime.rawFilesDirectory
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         NSWorkspace.shared.open(folder)
     }

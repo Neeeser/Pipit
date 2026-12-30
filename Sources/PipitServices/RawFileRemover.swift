@@ -20,7 +20,7 @@ import PipitCore
 /// tracks first. The metadata says the files are gone before the first is
 /// deleted, so a crash leaves files to delete and never a record of tracks that
 /// are not there.
-public struct DiagnosticFileRemover: Sendable {
+public struct RawFileRemover: Sendable {
     public enum Outcome: Sendable, Equatable {
         case removed
         /// The recording could not be shown to hold everything the tracks do.
@@ -50,7 +50,7 @@ public struct DiagnosticFileRemover: Sendable {
     /// Whether the files are due to go. They are kept from when processing last
     /// finished, so a meeting processed again starts over.
     public static func hasWork(
-        store: MeetingStore, metadata: MeetingMetadata, retention: DiagnosticFileRetention, now: Date
+        store: MeetingStore, metadata: MeetingMetadata, retention: RawFileRetention, now: Date
     ) -> Bool {
         let layout = store.layout
         let manager = FileManager.default
@@ -59,28 +59,28 @@ public struct DiagnosticFileRemover: Sendable {
             // A trim that is not finished still reads and replaces these files.
             !manager.fileExists(atPath: layout.trimJournal.path),
             !manager.fileExists(atPath: layout.trimStaging.path),
-            layout.hasDiagnosticFilesEntry
+            layout.hasRawFilesEntry
         else { return false }
         // A removal that began is finished whatever the setting says now, and a
         // link that leads nowhere, in a meeting copied from another Mac or
         // restored from a backup, is recorded as what it is.
-        if metadata.diagnosticFilesRemovedAt != nil || isMissing(layout) { return true }
+        if metadata.rawFilesRemovedAt != nil || isMissing(layout) { return true }
         guard let seconds = retention.seconds else { return false }
         // Not by the clock when nothing is kept: it can have been set back.
         return seconds == 0 || now.timeIntervalSince(metadata.processing.updatedAt) >= seconds
     }
 
     private static func isMissing(_ layout: MeetingLayout) -> Bool {
-        !FileManager.default.fileExists(atPath: layout.diagnosticFiles.path)
+        !FileManager.default.fileExists(atPath: layout.rawFiles.path)
     }
 
-    public func remove(store: MeetingStore, retention: DiagnosticFileRetention) throws -> Outcome {
+    public func remove(store: MeetingStore, retention: RawFileRetention) throws -> Outcome {
         let metadata = try store.readMetadata()
         guard Self.hasWork(store: store, metadata: metadata, retention: retention, now: clock.now) else {
             return .nothingToDo
         }
         let layout = store.layout
-        if metadata.diagnosticFilesRemovedAt == nil {
+        if metadata.rawFilesRemovedAt == nil {
             if !Self.isMissing(layout) {
                 if let reason = try reasonToKeep(store: store, metadata: metadata) { return .kept(reason) }
                 // On disk before the tracks go, or a power loss could take both.
@@ -88,14 +88,14 @@ public struct DiagnosticFileRemover: Sendable {
                 try AtomicFile.flush(layout.root)
             }
             try store.updateMetadata {
-                $0.diagnosticFilesRemovedAt = clock.now
+                $0.rawFilesRemovedAt = clock.now
                 $0.audioArchive = nil
             }
         }
         do {
-            try layout.removeDiagnosticFiles()
+            try layout.removeRawFiles()
         } catch {
-            throw StorageError.fileWriteFailed(path: layout.diagnosticFiles.path, underlying: "\(error)")
+            throw StorageError.fileWriteFailed(path: layout.rawFiles.path, underlying: "\(error)")
         }
         return .removed
     }

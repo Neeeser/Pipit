@@ -372,7 +372,7 @@ public struct MeetingMetadata: Codable, Sendable, Equatable, Identifiable {
     /// once the time Settings keeps them for is over. From then on
     /// `recording.m4a` is the only audio, so nothing that reads a track can run:
     /// Remove Echo, re-analysing speakers, rebuilding the transcript.
-    public var diagnosticFilesRemovedAt: Date?
+    public var rawFilesRemovedAt: Date?
     /// Set once the microphone has been cleaned and the result was worth
     /// keeping. Nil on every meeting the cleaner bypassed, skipped or has not
     /// reached, and on every meeting recorded before the cleaner existed.
@@ -455,7 +455,7 @@ public struct MeetingMetadata: Codable, Sendable, Equatable, Identifiable {
         self.captureWarnings = []
         self.hadOtherAudibleTabs = false
         self.audioArchive = nil
-        self.diagnosticFilesRemovedAt = nil
+        self.rawFilesRemovedAt = nil
         self.cleanedMic = nil
         self.cleaningOutcome = nil
         self.microphoneRedoRequestedAt = nil
@@ -499,7 +499,7 @@ public struct MeetingMetadata: Codable, Sendable, Equatable, Identifiable {
     /// was actually recorded is a fact about the files and is checked against
     /// them when the action runs.
     public var canRedoMicrophone: Bool {
-        source.micTrackIsLocalUser && processing.state == .complete && diagnosticFilesRemovedAt == nil
+        source.micTrackIsLocalUser && processing.state == .complete && rawFilesRemovedAt == nil
     }
 
     /// How this meeting is named in the log.

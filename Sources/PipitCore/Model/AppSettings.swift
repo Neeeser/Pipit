@@ -503,7 +503,7 @@ public struct AppSettings: Codable, Sendable, Equatable {
     /// existed. Whether they are in a visible `raw` folder, which is what
     /// `.always` means, is settled when the meeting is created; the number of
     /// days is read when they are due to go.
-    public var diagnosticFileRetention: DiagnosticFileRetention
+    public var rawFileRetention: RawFileRetention
     /// The transcript shown while a meeting records.
     public var live: LiveTranscriptSettings
     /// The headings the meetings list is grouped under.
@@ -536,7 +536,7 @@ public struct AppSettings: Codable, Sendable, Equatable {
         firefoxAddOnVersion: String? = nil,
         lastLaunchedVersion: String? = nil,
         sharesDiagnosticsAutomatically: Bool = false,
-        diagnosticFileRetention: DiagnosticFileRetention = .sevenDays,
+        rawFileRetention: RawFileRetention = .sevenDays,
         live: LiveTranscriptSettings = LiveTranscriptSettings(),
         meetingsGrouping: MeetingsGrouping = .automatic
     ) {
@@ -565,7 +565,7 @@ public struct AppSettings: Codable, Sendable, Equatable {
         self.firefoxAddOnVersion = firefoxAddOnVersion
         self.lastLaunchedVersion = lastLaunchedVersion
         self.sharesDiagnosticsAutomatically = sharesDiagnosticsAutomatically
-        self.diagnosticFileRetention = diagnosticFileRetention
+        self.rawFileRetention = rawFileRetention
         self.live = live
         self.meetingsGrouping = meetingsGrouping
     }
@@ -672,9 +672,9 @@ public struct AppSettings: Codable, Sendable, Equatable {
         // or with one that does not read as a boolean, is off.
         sharesDiagnosticsAutomatically =
             (try? container.decodeIfPresent(Bool.self, forKey: .sharesDiagnosticsAutomatically)) ?? false
-        diagnosticFileRetention =
-            (try? container.decodeIfPresent(DiagnosticFileRetention.self, forKey: .diagnosticFileRetention))
-            ?? defaults.diagnosticFileRetention
+        rawFileRetention =
+            (try? container.decodeIfPresent(RawFileRetention.self, forKey: .rawFileRetention))
+            ?? defaults.rawFileRetention
         live =
             try container.decodeIfPresent(LiveTranscriptSettings.self, forKey: .live) ?? defaults.live
         // A value this build does not know, written by a newer one, reads as

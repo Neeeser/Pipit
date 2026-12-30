@@ -12,7 +12,7 @@ extension MeetingReviewModel {
         guard !isTrimming, !isRedoingMicrophone, playback.hasAudio, !recordings.isEmpty else { return false }
         return recordings.allSatisfy { metadata in
             metadata.source != .imported && metadata.runs.count <= 1
-                && (metadata.audioArchive != nil || metadata.diagnosticFilesRemovedAt != nil)
+                && (metadata.audioArchive != nil || metadata.rawFilesRemovedAt != nil)
                 && metadata.processing.state == .complete && metadata.microphoneRedoRequestedAt == nil
         }
     }

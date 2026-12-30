@@ -136,8 +136,7 @@ meeting/
     └── transcript.json
 ```
 
-That is a meeting recorded with **Keep each meeting's diagnostic files** set to
-Always (Settings, Diagnostics; `diagnosticFileRetention`), and every meeting
+That is a meeting recorded with **Keep raw files** set to Always (Settings, Diagnostics; `rawFileRetention`), and every meeting
 recorded before that setting. With any other choice, seven days being the
 default, Finder shows only the files a person opens:
 
@@ -162,7 +161,7 @@ Which layout a meeting has is chosen when it is created and never changes;
 `MeetingLayout` finds it from what is on disk. Paths written as `raw/` in this
 document are under `.pipit/` or `.pipit/tracks/` in such a meeting.
 
-`DiagnosticFileRemover` deletes `tracks` once the chosen time has passed since
+`RawFileRemover` deletes `tracks` once the chosen time has passed since
 processing last finished. It looks when a meeting completes, at launch and every
 twelve hours, and never touches a meeting with a `raw/` folder. The diarization,
 sensor and speech records stay in `.pipit/`, because naming a speaker or clearing
@@ -173,7 +172,7 @@ decodes it with the tracks first. It must be as long as they are, and must not
 be quiet for two seconds running where a track is audible. A recording that
 fails is mixed again and checked again. The files are kept when it still fails,
 when a track ran at another rate than its label, or when a segment file is not
-in the manifest. `diagnosticFilesRemovedAt` is written to the metadata before
+in the manifest. `rawFilesRemovedAt` is written to the metadata before
 anything is deleted, and an interrupted deletion is finished later.
 
 Without its tracks a meeting cannot have its echo removed, its speakers

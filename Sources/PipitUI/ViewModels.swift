@@ -991,10 +991,10 @@ public final class MeetingReviewModel {
 
     /// Whether the files a transcript is rebuilt and speakers are re-analysed
     /// from are still there. Settings says how long they are kept.
-    public var hasDiagnosticFiles: Bool { metadata?.diagnosticFilesRemovedAt == nil }
+    public var hasRawFiles: Bool { metadata?.rawFilesRemovedAt == nil }
 
     public var canReanalyze: Bool {
-        hasDiagnosticFiles && !isReanalyzing && localModelsReady && hasValidReanalyzeCount
+        hasRawFiles && !isReanalyzing && localModelsReady && hasValidReanalyzeCount
     }
 
     public func reanalyzeSpeakers() {

@@ -10,8 +10,8 @@ import Testing
 
 /// A meeting is a plain folder, and what it can be rebuilt from is kept outside
 /// it for a while and then deleted.
-@Suite("Diagnostic files are removed", .tags(.slow))
-struct DiagnosticFileRemovalTests {
+@Suite("Raw files are removed", .tags(.slow))
+struct RawFileRemovalTests {
     private struct Made {
         var id: String
         var store: MeetingStore
@@ -24,7 +24,7 @@ struct DiagnosticFileRemovalTests {
     ) throws -> Made {
         let made = try PipelineFixtures.makeRecordedMeeting(
             root: root.appendingPathComponent("Meetings"), seconds: seconds, remoteStartOffset: remoteStartOffset,
-            diagnosticFiles: inMeeting ? .inMeeting : .separately(under: tracks(root))
+            rawFiles: inMeeting ? .inMeeting : .separately(under: tracks(root))
         )
         if complete {
             try made.store.updateMetadata {
@@ -36,15 +36,15 @@ struct DiagnosticFileRemovalTests {
 
     private static func tracks(_ root: URL) -> URL { root.appendingPathComponent("Tracks", isDirectory: true) }
 
-    private static func keeping(_ retention: DiagnosticFileRetention) -> AppSettings {
+    private static func keeping(_ retention: RawFileRetention) -> AppSettings {
         var settings = AppSettings()
-        settings.diagnosticFileRetention = retention
+        settings.rawFileRetention = retention
         return settings
     }
 
     /// Removes the files as if they were due.
-    private static func removeNow(_ store: MeetingStore) throws -> DiagnosticFileRemover.Outcome {
-        try DiagnosticFileRemover().remove(store: store, retention: .none)
+    private static func removeNow(_ store: MeetingStore) throws -> RawFileRemover.Outcome {
+        try RawFileRemover().remove(store: store, retention: .none)
     }
 
     private static func backend() -> FakeAIBackend {
@@ -95,7 +95,7 @@ struct DiagnosticFileRemovalTests {
 
         let found = try #require(made.repository.findMeeting(id: made.id))
         #expect(found.metadata.processing.state == .complete)
-        #expect(found.metadata.diagnosticFilesRemovedAt != nil)
+        #expect(found.metadata.rawFilesRemovedAt != nil)
         let layout = found.store.layout
         let visible = try Self.names(in: layout.root).filter { !$0.hasPrefix(".") }
         #expect(visible == ["recording.m4a", "summary.md", "transcript.md"])
@@ -118,7 +118,7 @@ struct DiagnosticFileRemovalTests {
     func keepsThemForAWhile() async throws {
         let root = try TestPaths.makeTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
-        #expect(AppSettings().diagnosticFileRetention == .sevenDays)
+        #expect(AppSettings().rawFileRetention == .sevenDays)
         let made = try Self.recorded(root: root, complete: false)
         await PipelineFixtures.makePipeline(repository: made.repository, backend: Self.backend())
             .process(meetingID: made.id)
@@ -127,7 +127,7 @@ struct DiagnosticFileRemovalTests {
         let layout = found.store.layout
         let visible = try Self.names(in: layout.root).filter { !$0.hasPrefix(".") }
         #expect(visible == ["recording.m4a", "summary.md", "transcript.md"])
-        let separate = try #require(layout.separateDiagnosticFiles)
+        let separate = try #require(layout.separateRawFiles)
         #expect(separate.deletingLastPathComponent().lastPathComponent == "Tracks")
         #expect(
             try Self.names(in: separate).isSuperset(of: ["audio", "transcript.raw.json", "manifest.jsonl"]))
@@ -136,8 +136,8 @@ struct DiagnosticFileRemovalTests {
         #expect(size >= MeetingRepository.allocatedBytes(of: separate), "and counted in the archive's size")
 
         let done = found.metadata.processing.updatedAt
-        func due(_ days: Double, _ retention: DiagnosticFileRetention) -> Bool {
-            DiagnosticFileRemover.hasWork(
+        func due(_ days: Double, _ retention: RawFileRetention) -> Bool {
+            RawFileRemover.hasWork(
                 store: found.store, metadata: found.metadata, retention: retention,
                 now: done.addingTimeInterval(days * 86_400))
         }
@@ -146,7 +146,7 @@ struct DiagnosticFileRemovalTests {
         #expect(!due(1000, .always) && due(0, .none))
 
         #expect(try Self.removeNow(found.store) == .removed)
-        #expect(!Self.exists(separate) && !layout.hasDiagnosticFilesEntry)
+        #expect(!Self.exists(separate) && !layout.hasRawFilesEntry)
     }
 
     @Test("set to Always everything stays in a raw folder")
@@ -162,7 +162,7 @@ struct DiagnosticFileRemovalTests {
 
         let found = try #require(made.repository.findMeeting(id: made.id))
         #expect(found.store.layout.raw.lastPathComponent == "raw")
-        #expect(found.metadata.audioArchive != nil && found.metadata.diagnosticFilesRemovedAt == nil)
+        #expect(found.metadata.audioArchive != nil && found.metadata.rawFilesRemovedAt == nil)
         for url in [
             found.store.layout.trackArchiveFile(track: .mic), found.store.layout.trackArchiveFile(track: .remote),
             found.store.layout.rawTranscript, found.store.layout.manifest,
@@ -190,7 +190,7 @@ struct DiagnosticFileRemovalTests {
         backend.failEnrichment = nil
         try await pipeline.retry(meetingID: made.id)
         let done = try #require(made.repository.findMeeting(id: made.id))
-        #expect(done.metadata.diagnosticFilesRemovedAt != nil && done.metadata.audioArchive == nil)
+        #expect(done.metadata.rawFilesRemovedAt != nil && done.metadata.audioArchive == nil)
         #expect(!Self.exists(done.store.layout.trackArchiveDirectory))
     }
 
@@ -212,7 +212,7 @@ struct DiagnosticFileRemovalTests {
         // The call audio is loud and the microphone near silent, so a mix of
         // the microphone alone has the right length and almost nothing in it.
         let made = try PipelineFixtures.makeRecordedMeeting(
-            root: root, seconds: 6, micAmplitude: 0.001, diagnosticFiles: .separately(under: Self.tracks(root))
+            root: root, seconds: 6, micAmplitude: 0.001, rawFiles: .separately(under: Self.tracks(root))
         )
         try made.store.updateMetadata {
             $0.processing = ProcessingStatus(state: .complete, updatedAt: $0.startedAt)
@@ -259,7 +259,7 @@ struct DiagnosticFileRemovalTests {
 
         #expect(try Self.removeNow(made.store) == .kept(.incompleteRecording))
         #expect(Self.exists(made.store.layout.segments) && Self.exists(made.store.layout.manifest))
-        #expect(try made.store.readMetadata().diagnosticFilesRemovedAt == nil)
+        #expect(try made.store.readMetadata().rawFilesRemovedAt == nil)
     }
 
     @Test("tracks stay when a segment is not in the manifest or a rate was mislabelled")
@@ -286,7 +286,7 @@ struct DiagnosticFileRemovalTests {
         #expect(throws: (any Error).self) { try Self.removeNow(made.store) }
         try FileManager.default.setAttributes([.immutable: false], ofItemAtPath: locked.path)
         let halfway = try made.store.readMetadata()
-        #expect(halfway.diagnosticFilesRemovedAt != nil, "recorded before anything is deleted")
+        #expect(halfway.rawFilesRemovedAt != nil, "recorded before anything is deleted")
         #expect(!AudioCompactor.hasWork(store: made.store, metadata: halfway))
 
         await PipelineFixtures.makePipeline(repository: made.repository, backend: FakeAIBackend()).compactPending()
@@ -352,12 +352,12 @@ struct DiagnosticFileRemovalTests {
     }
 
     /// A processed 30 s call with words at 2 s, 12 s and 24 s.
-    private static func processedCall(root: URL, retention: DiagnosticFileRetention) async throws -> (
+    private static func processedCall(root: URL, retention: RawFileRetention) async throws -> (
         made: Made, pipeline: ProcessingPipeline
     ) {
         let meeting = try PipelineFixtures.makeRecordedMeeting(
             root: root.appendingPathComponent("Meetings"), seconds: 30,
-            diagnosticFiles: .separately(under: tracks(root)))
+            rawFiles: .separately(under: tracks(root)))
         func line(_ text: String, _ at: Double) -> RawTranscriptSegment {
             RawTranscriptSegment(
                 start: at, end: at + 1.5, text: " \(text)", speaker: nil,
@@ -383,13 +383,13 @@ struct DiagnosticFileRemovalTests {
 
     @Test(
         "Trim cuts the recording, the transcript and any tracks to the same stretch",
-        arguments: [DiagnosticFileRetention.none, .sevenDays])
-    func trims(retention: DiagnosticFileRetention) async throws {
+        arguments: [RawFileRetention.none, .sevenDays])
+    func trims(retention: RawFileRetention) async throws {
         let root = try TestPaths.makeTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
         let (made, pipeline) = try await Self.processedCall(root: root, retention: retention)
         let before = try #require(made.repository.findMeeting(id: made.id))
-        #expect((before.metadata.diagnosticFilesRemovedAt != nil) == (retention == .none))
+        #expect((before.metadata.rawFilesRemovedAt != nil) == (retention == .none))
         let bravo = try #require(
             try before.store.readCanonicalTranscript()?.utterances.first { $0.text.contains("bravoword") })
 
@@ -408,7 +408,7 @@ struct DiagnosticFileRemovalTests {
         // Everywhere this meeting has files, not only its own folder.
         #expect(TrimFixtures.textFiles(in: root, containing: ["alphaword", "charlieword", "deltaword"]).isEmpty)
         if retention == .none {
-            #expect(found.metadata.audioArchive == nil && !layout.hasDiagnosticFilesEntry)
+            #expect(found.metadata.audioArchive == nil && !layout.hasRawFilesEntry)
             // It can be trimmed again.
             let again = try #require(TrimRange(start: 1, end: 9, duration: 10))
             #expect(await pipeline.trim(meetingID: made.id, to: again) == ProcessingPipeline.TrimOutcome())
@@ -466,14 +466,14 @@ struct DiagnosticFileRemovalTests {
         let unmixed = try Self.recorded(root: root)
         let present = try Self.recorded(root: root)
         _ = try AudioCompactor().compact(store: present.store)
-        let gone = try #require(archived.store.layout.separateDiagnosticFiles)
-        let only = try #require(unmixed.store.layout.separateDiagnosticFiles)
-        let claimed = try #require(present.store.layout.separateDiagnosticFiles)
+        let gone = try #require(archived.store.layout.separateRawFiles)
+        let only = try #require(unmixed.store.layout.separateRawFiles)
+        let claimed = try #require(present.store.layout.separateRawFiles)
         try FileManager.default.removeItem(at: archived.store.layout.root)
         try FileManager.default.removeItem(at: unmixed.store.layout.root)
 
         func sweep(_ days: Double) -> Int {
-            present.repository.removeUnclaimedDiagnosticFiles(
+            present.repository.removeUnclaimedRawFiles(
                 under: Self.tracks(root), now: Date().addingTimeInterval(days * 86_400))
         }
         #expect(sweep(29) == 0)
@@ -487,9 +487,9 @@ struct DiagnosticFileRemovalTests {
         defer { try? FileManager.default.removeItem(at: root) }
         let made = try Self.recorded(root: root)
         try FileManager.default.removeItem(at: Self.tracks(root))
-        #expect(try DiagnosticFileRemover().remove(store: made.store, retention: .always) == .removed)
-        #expect(try made.store.readMetadata().diagnosticFilesRemovedAt != nil)
-        #expect(!made.store.layout.hasDiagnosticFilesEntry)
+        #expect(try RawFileRemover().remove(store: made.store, retention: .always) == .removed)
+        #expect(try made.store.readMetadata().rawFilesRemovedAt != nil)
+        #expect(!made.store.layout.hasRawFilesEntry)
     }
 
     @Test("a recording starts when the folder outside cannot be made, and its tracks still go in time")
@@ -498,35 +498,35 @@ struct DiagnosticFileRemovalTests {
         defer { try? FileManager.default.removeItem(at: root) }
         try Data().write(to: Self.tracks(root))
         let made = try Self.recorded(root: root)
-        #expect(made.store.layout.separateDiagnosticFiles == nil)
+        #expect(made.store.layout.separateRawFiles == nil)
         #expect(try !Self.names(in: made.store.layout.segments).isEmpty)
         #expect(try Self.removeNow(made.store) == .removed)
-        #expect(!made.store.layout.hasDiagnosticFilesEntry)
+        #expect(!made.store.layout.hasRawFilesEntry)
     }
 
     // MARK: the setting
 
     @Test("an older settings file, or one that does not read, keeps them seven days")
     func settingDefault() throws {
-        for text in [#"{"version":3}"#, #"{"version":3,"diagnosticFileRetention":"later"}"#] {
+        for text in [#"{"version":3}"#, #"{"version":3,"rawFileRetention":"later"}"#] {
             #expect(
-                try JSONDecoder().decode(AppSettings.self, from: Data(text.utf8)).diagnosticFileRetention
+                try JSONDecoder().decode(AppSettings.self, from: Data(text.utf8)).rawFileRetention
                     == .sevenDays)
         }
         let saved = try JSONEncoder().encode(Self.keeping(.thirtyDays))
-        #expect(try JSONDecoder().decode(AppSettings.self, from: saved).diagnosticFileRetention == .thirtyDays)
+        #expect(try JSONDecoder().decode(AppSettings.self, from: saved).rawFileRetention == .thirtyDays)
     }
 
     @Test(
         "a new meeting goes in the folder the setting says when it is created",
-        arguments: [DiagnosticFileRetention.none, .sevenDays, .always])
+        arguments: [RawFileRetention.none, .sevenDays, .always])
     @MainActor
-    func settingReachesNewMeetings(retention: DiagnosticFileRetention) async throws {
+    func settingReachesNewMeetings(retention: RawFileRetention) async throws {
         let root = try TestPaths.makeTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
         let runtime = RuntimeFixtures.makeRuntime(root: root)
         var settings = runtime.settings
-        settings.diagnosticFileRetention = retention
+        settings.rawFileRetention = retention
         runtime.update(settings: settings)
         // Not audio, so the import stops after the folder is made and no
         // processing starts.
@@ -538,6 +538,6 @@ struct DiagnosticFileRemovalTests {
             MeetingRepository(root: root.appendingPathComponent("Meetings")).meetingDirectories().first)
         let isRaw = retention == .always
         #expect(try Self.names(in: directory).filter { $0 != ".DS_Store" } == [isRaw ? "raw" : ".pipit"])
-        #expect(Self.exists(runtime.diagnosticFilesDirectory) == !isRaw)
+        #expect(Self.exists(runtime.rawFilesDirectory) == !isRaw)
     }
 }

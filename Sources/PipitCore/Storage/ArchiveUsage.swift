@@ -38,7 +38,7 @@ extension MeetingRepository {
                 usage.bytes += Self.allocatedBytes(of: directory)
             }
             // The walk does not follow the link out of the folder.
-            if let separate = MeetingLayout(root: directory).separateDiagnosticFiles {
+            if let separate = MeetingLayout(root: directory).separateRawFiles {
                 usage.bytes += Self.allocatedBytes(of: separate)
             }
             guard

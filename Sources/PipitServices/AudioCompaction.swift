@@ -43,7 +43,7 @@ public struct AudioCompactor: Sendable {
     /// leftovers an interrupted run kept, or a mixdown to regenerate.
     public static func hasWork(store: MeetingStore, metadata: MeetingMetadata) -> Bool {
         // Whatever an interrupted removal left is not a track to archive.
-        guard metadata.diagnosticFilesRemovedAt == nil else { return false }
+        guard metadata.rawFilesRemovedAt == nil else { return false }
         guard metadata.processing.isDoneWithAudio else { return false }
         let fileManager = FileManager.default
         let hasSegments =
@@ -65,7 +65,7 @@ public struct AudioCompactor: Sendable {
             return .nothingToDo
         }
         var metadata = try store.readMetadata()
-        guard metadata.processing.isDoneWithAudio, metadata.diagnosticFilesRemovedAt == nil else {
+        guard metadata.processing.isDoneWithAudio, metadata.rawFilesRemovedAt == nil else {
             return .nothingToDo
         }
         let timeline = try store.readTimeline()

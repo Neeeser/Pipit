@@ -2,7 +2,7 @@ import Foundation
 
 /// How long a processed meeting keeps the files it can be rebuilt from: its
 /// separate tracks and the raw transcription.
-public enum DiagnosticFileRetention: String, Codable, Sendable, CaseIterable {
+public enum RawFileRetention: String, Codable, Sendable, CaseIterable {
     case none
     case sevenDays
     case thirtyDays
@@ -20,15 +20,15 @@ public enum DiagnosticFileRetention: String, Codable, Sendable, CaseIterable {
     }
 }
 
-/// Where a new meeting's diagnostic files go. Settled when it is created.
-public enum DiagnosticFilePlacement: Sendable, Equatable {
+/// Where a new meeting's raw files go. Settled when it is created.
+public enum RawFilePlacement: Sendable, Equatable {
     /// In the meeting's `raw/` folder with everything else, for good.
     case inMeeting
     /// In a folder of their own under this one, for as long as Settings says.
     case separately(under: URL)
 }
 
-/// The folder in Application Support that holds a meeting's diagnostic files.
+/// The folder in Application Support that holds a meeting's raw files.
 ///
 /// The meeting reaches it through a link, `.pipit/tracks`, so every path into
 /// the meeting works the same whichever side the files are on, and renaming or
@@ -38,9 +38,9 @@ public enum DiagnosticFilePlacement: Sendable, Equatable {
 extension MeetingLayout {
     /// Where the link leads, whether or not anything is there. Nil when the
     /// files are in the meeting itself.
-    public var separateDiagnosticFiles: URL? {
+    public var separateRawFiles: URL? {
         guard appFolder == .hidden,
-            let path = try? FileManager.default.destinationOfSymbolicLink(atPath: diagnosticFiles.path)
+            let path = try? FileManager.default.destinationOfSymbolicLink(atPath: rawFiles.path)
         else { return nil }
         return URL(fileURLWithPath: path, isDirectory: true)
     }
@@ -48,7 +48,7 @@ extension MeetingLayout {
     /// Makes the folder and the link to it. When Application Support cannot be
     /// written the files go in the meeting's hidden folder instead, and are
     /// deleted from there on the same schedule: a recording starts either way.
-    public func separateDiagnosticFiles(under folder: URL, named name: String) {
+    public func separateRawFiles(under folder: URL, named name: String) {
         let manager = FileManager.default
         do {
             try manager.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -68,47 +68,47 @@ extension MeetingLayout {
             try manager.createDirectory(at: raw, withIntermediateDirectories: true)
             do {
                 try manager.createSymbolicLink(
-                    atPath: diagnosticFiles.path, withDestinationPath: target.standardizedFileURL.path)
+                    atPath: rawFiles.path, withDestinationPath: target.standardizedFileURL.path)
             } catch {
                 try? manager.removeItem(at: target)
                 throw error
             }
         } catch {
             Log.storage.error(
-                "diagnostic files kept in the meeting: \(logSafeDescription(error), privacy: .public)")
+                "raw files kept in the meeting: \(logSafeDescription(error), privacy: .public)")
         }
     }
 
-    /// Deletes a hidden meeting's diagnostic files, and the link to them last:
+    /// Deletes a hidden meeting's raw files, and the link to them last:
     /// while it is there a removal that stopped is known to be unfinished.
-    public func removeDiagnosticFiles() throws {
+    public func removeRawFiles() throws {
         guard appFolder == .hidden else { return }
         let manager = FileManager.default
-        if let target = separateDiagnosticFiles, manager.fileExists(atPath: target.path) {
+        if let target = separateRawFiles, manager.fileExists(atPath: target.path) {
             try manager.removeItem(at: target)
         }
-        if hasDiagnosticFilesEntry { try manager.removeItem(at: diagnosticFiles) }
+        if hasRawFilesEntry { try manager.removeItem(at: rawFiles) }
     }
 
     /// Whether `.pipit/tracks` is there, as a folder or as a link, even one
     /// that leads nowhere.
-    public var hasDiagnosticFilesEntry: Bool {
-        (try? FileManager.default.attributesOfItem(atPath: diagnosticFiles.path)) != nil
+    public var hasRawFilesEntry: Bool {
+        (try? FileManager.default.attributesOfItem(atPath: rawFiles.path)) != nil
     }
 
     /// Moves separate files into the meeting's own folder, for a meeting going
     /// to the Trash: emptying it then deletes them, and putting the meeting
     /// back brings them back.
-    public func bringDiagnosticFilesInside() throws {
-        guard let target = separateDiagnosticFiles, FileManager.default.fileExists(atPath: target.path)
+    public func bringRawFilesInside() throws {
+        guard let target = separateRawFiles, FileManager.default.fileExists(atPath: target.path)
         else { return }
         let manager = FileManager.default
-        try manager.removeItem(at: diagnosticFiles)
+        try manager.removeItem(at: rawFiles)
         do {
-            try manager.moveItem(at: target, to: diagnosticFiles)
+            try manager.moveItem(at: target, to: rawFiles)
         } catch {
             try? manager.createSymbolicLink(
-                atPath: diagnosticFiles.path, withDestinationPath: target.path)
+                atPath: rawFiles.path, withDestinationPath: target.path)
             throw error
         }
     }
@@ -123,7 +123,7 @@ extension MeetingRepository {
     ///
     /// Returns how many went.
     @discardableResult
-    public func removeUnclaimedDiagnosticFiles(under folder: URL, now: Date) -> Int {
+    public func removeUnclaimedRawFiles(under folder: URL, now: Date) -> Int {
         let manager = FileManager.default
         guard
             let entries = try? manager.contentsOfDirectory(
@@ -132,7 +132,7 @@ extension MeetingRepository {
         else { return 0 }
         let claimed = Set(
             meetingDirectories().compactMap {
-                MeetingLayout(root: $0).separateDiagnosticFiles?.resolvingSymlinksInPath().path
+                MeetingLayout(root: $0).separateRawFiles?.resolvingSymlinksInPath().path
             })
         var removed = 0
         for entry in entries where !claimed.contains(entry.resolvingSymlinksInPath().path) {

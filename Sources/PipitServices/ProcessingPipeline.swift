@@ -1198,31 +1198,31 @@ public actor ProcessingPipeline {
     /// Whether a finished meeting's files are still to be reduced to what it
     /// keeps.
     private func hasStorageWork(store: MeetingStore, metadata: MeetingMetadata) -> Bool {
-        DiagnosticFileRemover.hasWork(
-            store: store, metadata: metadata, retention: settingsProvider().diagnosticFileRetention, now: clock.now)
+        RawFileRemover.hasWork(
+            store: store, metadata: metadata, retention: settingsProvider().rawFileRetention, now: clock.now)
             || AudioCompactor.hasWork(store: store, metadata: metadata)
     }
 
     /// Returns whether the files are gone. Detached for the reason the
     /// transcode is: checking the recording decodes all of the meeting's audio.
-    private func removeDiagnosticFiles(store: MeetingStore) async -> Bool {
-        let remover = DiagnosticFileRemover(clock: clock)
-        let retention = settingsProvider().diagnosticFileRetention
+    private func removeRawFiles(store: MeetingStore) async -> Bool {
+        let remover = RawFileRemover(clock: clock)
+        let retention = settingsProvider().rawFileRetention
         do {
             let outcome = try await Task.detached(priority: .utility) {
                 try remover.remove(store: store, retention: retention)
             }.value
             switch outcome {
             case .removed:
-                Log.processing.info("diagnostic files removed")
+                Log.processing.info("raw files removed")
                 return true
             case .kept(let reason):
-                Log.processing.notice("diagnostic files kept: \(reason.rawValue, privacy: .public)")
+                Log.processing.notice("raw files kept: \(reason.rawValue, privacy: .public)")
             case .nothingToDo: break
             }
         } catch {
             Log.processing.error(
-                "diagnostic files not removed: \(logSafeDescription(error), privacy: .public)"
+                "raw files not removed: \(logSafeDescription(error), privacy: .public)"
             )
         }
         return false
@@ -1233,11 +1233,11 @@ public actor ProcessingPipeline {
     /// already held, and the actor must stay free to answer a rename or a line
     /// correction from the panel while the encode runs.
     ///
-    /// A meeting whose diagnostic files are due to go loses them here. One whose
+    /// A meeting whose raw files are due to go loses them here. One whose
     /// recording could not be shown to hold everything keeps them, and is
     /// compacted like any other.
     private func compactQuietly(meetingID: String, store: MeetingStore) async {
-        if await removeDiagnosticFiles(store: store) {
+        if await removeRawFiles(store: store) {
             onAudioArchived(meetingID)
             return
         }
@@ -1356,7 +1356,7 @@ public actor ProcessingPipeline {
         let store = found.store
         let metadata = (try? store.readMetadata()) ?? found.metadata
         guard metadata.source.micTrackIsLocalUser else { throw MicrophoneRedoError.oneTrack }
-        guard metadata.diagnosticFilesRemovedAt == nil else { throw MicrophoneRedoError.tracksNotKept }
+        guard metadata.rawFilesRemovedAt == nil else { throw MicrophoneRedoError.tracksNotKept }
         guard metadata.processing.state == .complete, metadata.microphoneRedoRequestedAt == nil
         else { throw MicrophoneRedoError.notFinished }
         let timeline = try store.readTimeline()
@@ -1427,7 +1427,7 @@ public actor ProcessingPipeline {
         for chunk in micChunks {
             try? manager.removeItem(at: layout.alignmentFile(chunkID: chunk.id))
             if let response = chunk.rawResponseFile {
-                try? manager.removeItem(at: layout.diagnosticFiles.appendingPathComponent(response))
+                try? manager.removeItem(at: layout.rawFiles.appendingPathComponent(response))
             }
         }
         let prefix = "\(CaptureTrack.mic.rawValue)_"
@@ -4144,7 +4144,7 @@ public actor ProcessingPipeline {
     ) async throws {
         let timeline = try store.readTimeline()
         // With the manifest deleted the length on record is the only one.
-        if metadata.diagnosticFilesRemovedAt == nil { metadata.durationSeconds = timeline.duration }
+        if metadata.rawFilesRemovedAt == nil { metadata.durationSeconds = timeline.duration }
 
         // The event is linked before the document is rendered, because a
         // calendar title is the one the document then carries.
@@ -4230,7 +4230,7 @@ public actor ProcessingPipeline {
         guard !raw.chunks.isEmpty else {
             // The raw transcription was deleted. A trim cut the assembled
             // transcript itself, and the document is written from that.
-            if found.metadata.diagnosticFilesRemovedAt != nil {
+            if found.metadata.rawFilesRemovedAt != nil {
                 try await rerenderMarkdown(store: found.store, metadata: found.metadata)
             }
             return

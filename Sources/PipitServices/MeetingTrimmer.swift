@@ -95,7 +95,7 @@ public struct MeetingTrimmer: Sendable {
             throw TrimError.notFinished
         }
         guard metadata.runs.count <= 1 else { throw TrimError.severalRuns }
-        if metadata.diagnosticFilesRemovedAt != nil {
+        if metadata.rawFilesRemovedAt != nil {
             // The recording is all there is to cut.
             guard FileManager.default.fileExists(atPath: layout.recordingAudio.path) else {
                 throw TrimError.notArchived
@@ -148,7 +148,7 @@ public struct MeetingTrimmer: Sendable {
         let layout = store.layout
         let metadata = try store.readMetadata()
         try Self.check(metadata, layout: layout)
-        let hasTracks = metadata.diagnosticFilesRemovedAt == nil
+        let hasTracks = metadata.rawFilesRemovedAt == nil
         guard let archive = hasTracks ? metadata.audioArchive : try recordingAsArchive(layout, at: now) else {
             throw TrimError.notArchived
         }
@@ -307,7 +307,7 @@ public struct MeetingTrimmer: Sendable {
         let manager = FileManager.default
         defer { try? manager.removeItem(at: layout.trimStaging) }
         for folder in [
-            layout.root, layout.raw, layout.diagnosticFiles, layout.trackArchiveDirectory, layout.alignments,
+            layout.root, layout.raw, layout.rawFiles, layout.trackArchiveDirectory, layout.alignments,
         ] {
             for name in (try? manager.contentsOfDirectory(atPath: folder.path)) ?? []
             where name.contains(".trimming") {
