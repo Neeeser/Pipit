@@ -90,7 +90,7 @@ public actor LiveTranscriptSession {
     public func start() async {
         do {
             for track in CaptureTrack.allCases {
-                engines[track] = try await models.liveEngine(engineChoice, wording: wording)
+                engines[track] = try await models.liveEngine(engineChoice, wording: wording, track: track)
             }
         } catch {
             Log.processing.notice(
@@ -180,7 +180,9 @@ public actor LiveTranscriptSession {
         heard = max(heard, converted.start + converted.samples.count)
         switch item.track {
         case .remote:
-            echo?.addReference(converted.samples, start: converted.start)
+            if let tail = echo?.addReference(converted.samples, start: converted.start) {
+                send(tail.samples, start: tail.start, to: .mic)
+            }
             writeRemoteTrack(converted.samples, start: converted.start)
             send(converted.samples, start: converted.start, to: .remote)
         case .mic:
@@ -278,18 +280,7 @@ public actor LiveTranscriptSession {
             usedLabels.formUnion(stable.labels.values)
             var names: [String: String] = [:]
             if let speakers {
-                let clusters = output.clusters.map { cluster in
-                    SpeakerClusterInput(
-                        clusterID: cluster.id, track: .remote, speechSeconds: cluster.speechSeconds,
-                        centroid: VoiceVector.centroid(
-                            output.chunkEmbeddings.filter { $0.clusterID == cluster.id }.map(\.vector)
-                        ),
-                        quality: cluster.quality,
-                        spans: output.intervals.filter { $0.clusterID == cluster.id }.map {
-                            AudioSpan(start: $0.start, end: $0.end)
-                        }
-                    )
-                }
+                let clusters = SpeakerClusterInput.remoteClusters(from: output)
                 let byCluster = try await speakers.liveNames(
                     meetingID: meetingID, clusters: clusters, settings: speakerSettings
                 )

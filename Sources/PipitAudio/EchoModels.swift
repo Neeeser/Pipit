@@ -8,6 +8,12 @@ import Foundation
 /// September 2026 in `Benchmarks/aec`, which is also where the weight file
 /// is produced from the published model.
 public enum EchoModels {
+    /// The microphone can hear the speakers before the call track's timestamp.
+    /// The filter can model a delayed echo but cannot see future samples.
+    /// Add eight 8 ms filter blocks to the original 10 ms lead. This keeps
+    /// the same within-block position for echoes already arriving on time.
+    public static let referenceLeadSeconds = 0.074
+
     public static let filterModel = "localvqe-v1.4-aec-2.7K-f32.gguf"
     public static let networkModel = "dtln-aec-512"
     static let directory = "EchoModels"

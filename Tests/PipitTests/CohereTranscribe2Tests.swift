@@ -104,6 +104,141 @@ struct CohereTranscribe2Tests {
         #expect(!CohereTranscribe2Aligner.isNoSpaceScript("hello there"))
     }
 
+    private static func speechAligner() throws -> CohereTranscribe2Aligner {
+        try CohereTranscribe2Aligner(
+            tokenizer: tokenizer(), ctcVocabulary: ["▁h", "er", "▁hi"],
+            timing: .init(
+                ctcClasses: 4, blank: 3, ctcVocab: "ctc_vocab.json", boundaryWindowFrames: 48,
+                boundaryPenalty: 0.05, boundaryMinDurationFrames: 6), melHop: 160)
+    }
+
+    private static func audio(frames: Int, voiced: [Range<Int>]) -> ArraySlice<Float> {
+        let lead = 5 * 160
+        var samples = [Float](repeating: 0.0005, count: lead + frames * 160)
+        for range in voiced {
+            for index in (range.lowerBound * 160)..<(range.upperBound * 160) {
+                samples[lead + index] = 0.2
+            }
+        }
+        return samples[lead...]
+    }
+
+    @Test("a weak syllable across a pause does not give a word to the next speaker", arguments: [27, 32])
+    func pauseInsideWord(falsePeak: Int) throws {
+        // The first speaker says "her". The second says "hi" after a pause.
+        // The timing head gives "er" a slightly higher score just before "hi".
+        let words = try Self.speechAligner().align(
+            tokens: [6, 12, 7], noSpaces: false,
+            ctcScore: { frame, label in
+                switch (frame, label) {
+                case (2, 0), (34, 2): 10
+                case (4, 1): -3
+                case (falsePeak, 1): -1
+                case (_, 3): 0
+                default: -20
+                }
+            },
+            boundary: { frame in
+                ([12, 260].contains(frame) ? 5 : -10, [42, 303].contains(frame) ? 5 : -10)
+            }, samples: Self.audio(frames: 320, voiced: [12..<42, 260..<303]),
+            melFrames: 320, offset: 0)
+        #expect(words.map(\.text) == ["her", "hi"])
+        #expect(words.map(\.start) == [0.12, 2.60])
+        #expect(words.map(\.end) == [0.42, 3.03])
+        let speakers = SpeakerAlignment.assign(
+            spans: words.map { TimedSpan(start: $0.start, end: $0.end) },
+            to: [
+                DiarizationInterval(start: 0, end: 0.45, clusterID: "first"),
+                DiarizationInterval(start: 1.7, end: 3.2, clusterID: "second"),
+            ])
+        #expect(speakers.clusters == ["first", "second"])
+    }
+
+    @Test("a weak final word stays with its audible boundaries before trailing silence")
+    func misplacedFinalWord() throws {
+        let words = try Self.speechAligner().align(
+            tokens: [6, 12, 7], noSpaces: false,
+            ctcScore: { frame, label in
+                switch (frame, label) {
+                case (2, 0), (4, 1): 10
+                case (8, 2): -4
+                case (120, 2): -2
+                case (_, 3): 0
+                default: -20
+                }
+            },
+            boundary: { frame in
+                ([12, 56].contains(frame) ? 5 : -10, [42, 84].contains(frame) ? 5 : -10)
+            }, samples: Self.audio(frames: 1_100, voiced: [12..<42, 56..<84]),
+            melFrames: 1_100, offset: 30)
+        #expect(words.map(\.start) == [30.12, 30.56])
+        #expect(words.map(\.end) == [30.42, 30.84])
+    }
+
+    @Test("two final words stay together even when both timing heads favor the silent tail")
+    func misplacedPhrase() throws {
+        let words = try Self.speechAligner().align(
+            tokens: [7, 6, 12, 7], noSpaces: false,
+            ctcScore: { frame, label in
+                switch (frame, label) {
+                case (2, 2): 8
+                case (6, 0), (8, 1), (13, 2): 2
+                case (155, 0), (185, 1), (187, 2): 6
+                case (_, 3): 0
+                default: -20
+                }
+            },
+            boundary: { frame in
+                let starts = [8, 42, 90, 1_240, 1_488]
+                let ends = [32, 80, 116, 1_488, 1_520]
+                return (starts.contains(frame) ? 5 : -10, ends.contains(frame) ? 5 : -10)
+            }, samples: Self.audio(frames: 1_600, voiced: [8..<116]),
+            melFrames: 1_600, offset: 0)
+        #expect(words.map(\.start) == [0.08, 0.42, 0.90])
+        #expect(words.map(\.end) == [0.32, 0.80, 1.16])
+    }
+
+    @Test("a real pause between words and a long voiced note both survive alignment")
+    func sustainedSpeech() throws {
+        let words = try Self.speechAligner().align(
+            tokens: [7, 7], noSpaces: false,
+            ctcScore: { frame, label in
+                let voiced = (2...25).contains(frame) || frame == 81
+                return label == (voiced ? 2 : 3) ? 0 : -12
+            },
+            boundary: { frame in
+                ([12, 633].contains(frame) ? 5 : -10, [210, 667].contains(frame) ? 5 : -10)
+            }, samples: Self.audio(frames: 700, voiced: [12..<210, 633..<667]),
+            melFrames: 700, offset: 0)
+        #expect(words.map(\.start) == [0.12, 6.33])
+        #expect(words.map(\.end) == [2.10, 6.67])
+    }
+
+    @Test("a quiet recording keeps the softer speaker's word")
+    func quietRecording() throws {
+        var samples = [Float](repeating: 0.0001, count: 160 * 300)
+        for index in 0..<(160 * 30) { samples[index] = 0.001 }
+        let words = try Self.speechAligner().align(
+            tokens: [7, 7], noSpaces: false,
+            ctcScore: { frame, label in
+                let voiced = frame == 2 || frame == 30
+                return label == (voiced ? 2 : 3) ? 0 : -10
+            },
+            boundary: { frame in
+                ([10, 232].contains(frame) ? 5 : -10, [28, 263].contains(frame) ? 5 : -10)
+            }, samples: samples[...], melFrames: 300, offset: 0)
+        #expect(words.map(\.start) == [0.10, 2.32])
+    }
+
+    @Test("the original timing path survives when the text cannot fit outside a pause")
+    func impossiblePause() throws {
+        let best = [0, 1, 0, 1, 0]
+        let spans = try CohereTranscribe2Aligner.ctcSpans(
+            frames: 5, labels: [1, 1], blank: 0, pauses: [true, true, false, true, true], wordLengths: [1, 1]
+        ) { frame, label in label == best[frame] ? 0 : -5 }
+        #expect(spans.map(\.start) == [1, 3])
+    }
+
     @Test("CTC alignment follows the frames where each label scores highest")
     func ctcSpans() throws {
         // Labels 1 then 2, blank 0. Frames: blank, 1, 1, blank, 2, blank.
@@ -157,6 +292,99 @@ struct CohereTranscribe2Tests {
     }
 
     // MARK: - Windows and the loop guard
+
+    private static let rate = 16_000
+
+    private static func replySamples(at times: [Int], duration: Double = 0.26) -> [Float] {
+        var samples = [Float](repeating: 0.0001, count: 40 * rate)
+        for second in times {
+            for i in 0..<Int(duration * Double(rate)) {
+                samples[second * rate + i] = 0.012 * sin(Float(i) * 0.08)
+            }
+        }
+        return samples
+    }
+
+    @Test("one brief reply in an empty window gets a second pass at its original time")
+    func isolatedReply() throws {
+        let span = (5 * Self.rate)..<(40 * Self.rate)
+        var calls: [Range<Int>] = []
+        let result = try CohereTranscribe2Engine.transcribeGuarded(
+            Self.replySamples(at: [18]), span: span, rate: Self.rate
+        ) { range in
+            calls.append(range)
+            if range == span { return ("", []) }
+            return ("Sure.", [.init(text: "Sure.", start: 18.01, end: 18.25)])
+        }
+        #expect(calls.count == 2)
+        let retry = try #require(calls.last)
+        let halfSecond = Self.rate / 2
+        #expect(retry.lowerBound <= 18 * Self.rate - halfSecond)
+        #expect(retry.upperBound >= Int(18.26 * Double(Self.rate)) + halfSecond)
+        #expect(retry.count < 2 * Self.rate)
+        #expect(result.map(\.text) == ["Sure."])
+        #expect(result.flatMap(\.words).map(\.start) == [18.01])
+    }
+
+    @Test("incidental sounds do not hide a sustained reply", arguments: [1, 2, 3])
+    func noisyReply(knockFrames: Int) throws {
+        var samples = Self.replySamples(at: [18])
+        for second in [6, 27] {
+            for i in 0..<(Self.rate / 25) { samples[second * Self.rate + i] = 0.002 }
+        }
+        for index in 0..<(knockFrames * Self.rate / 50) {
+            samples[9 * Self.rate + index] = 0.08 * sin(Float(index) * 0.06)
+        }
+        var attempts = 0
+        let result = try CohereTranscribe2Engine.transcribeGuarded(
+            samples, span: samples.indices, rate: Self.rate
+        ) { _ in
+            attempts += 1
+            if attempts == 1 { return ("", []) }
+            return ("Sure.", [.init(text: "Sure.", start: 18.01, end: 18.25)])
+        }
+        #expect(attempts == 2)
+        #expect(result.map(\.text) == ["Sure."])
+    }
+
+    @Test("a retry cannot introduce a sentence or a word timed outside the sound")
+    func unreliableReply() throws {
+        let samples = Self.replySamples(at: [8])
+        let word = CtcForcedAlignment.AlignedWord(text: "No.", start: 8.03, end: 8.21)
+        let early = CtcForcedAlignment.AlignedWord(text: "No.", start: 7.62, end: 7.72)
+        for retry in [[word, word], [early], []] {
+            var attempts = 0
+            let result = try CohereTranscribe2Engine.transcribeGuarded(
+                samples, span: samples.indices, rate: Self.rate
+            ) { _ in
+                attempts += 1
+                return attempts == 1 ? ("", []) : ("No.", retry)
+            }
+            #expect(attempts == 2)
+            #expect(result.allSatisfy { $0.text.isEmpty })
+        }
+    }
+
+    @Test("silence, clicks, multiple bursts and nonempty results skip the retry")
+    func skipReplyRetry() throws {
+        let quiet = Self.replySamples(at: [])
+        let reply = Self.replySamples(at: [18])
+        for (samples, text) in [
+            (quiet, ""), (Self.replySamples(at: [18], duration: 0.04), ""),
+            (Self.replySamples(at: [6, 31]), ""), (Self.replySamples(at: [8], duration: 1.9), ""),
+            (reply, "Right."), (Array(reply[(17 * Self.rate)..<(19 * Self.rate)]), ""),
+        ] {
+            var attempts = 0
+            let result = try CohereTranscribe2Engine.transcribeGuarded(
+                samples, span: samples.indices, rate: Self.rate
+            ) { _ in
+                attempts += 1
+                return (text, [])
+            }
+            #expect(attempts == 1)
+            #expect(result.map(\.text) == [text])
+        }
+    }
 
     @Test("one 8-word run three times is a loop, twice is not")
     func loopGuard() {
@@ -305,7 +533,7 @@ struct CohereTranscribe2ReviewFixTests {
             tokenizer: tokenizer, ctcVocabulary: ["<unk>", "▁hi"],
             timing: .init(
                 ctcClasses: 3, blank: 2, ctcVocab: "", boundaryWindowFrames: 48, boundaryPenalty: 0.05,
-                boundaryMinDurationFrames: 6))
+                boundaryMinDurationFrames: 6), melHop: 160)
         let words = aligner.evenlySpaced(tokens: [1, 3, 2, 4], noSpaces: false, from: 10, to: 12)
         #expect(words.map(\.text) == ["hi,", "there"])
         #expect(words.map(\.start) == [10, 11])

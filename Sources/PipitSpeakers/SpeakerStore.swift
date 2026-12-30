@@ -1495,9 +1495,13 @@ public actor SpeakerStore {
         return family
     }
 
-    /// Rebuilds the centroid an identity is scored against, over its own
-    /// verified vectors and those of anything merged into it.
-    public func recomputeProfiles(for id: IdentityID, now: Date = Date()) throws {
+    private typealias ProfileSamples = (
+        vectors: [[Float]], dimension: Int, seconds: Double, recordings: Set<String>
+    )
+
+    private func profileSamples(
+        for id: IdentityID, excluding meetings: Set<String> = []
+    ) throws -> [String: ProfileSamples] {
         let family = try identityFamily(id)
         let placeholders = family.map { _ in "?" }.joined(separator: ",")
         // A named profile only ever holds material a person stood behind.
@@ -1505,7 +1509,7 @@ public actor SpeakerStore {
         // voice into a person must not smuggle one in through the back door.
         let isPerson = (try loadIdentity(id))?.kind == .person
         let purity = isPerson ? " AND is_human_verified = 1" : ""
-        var byModel: [String: (vectors: [[Float]], dimension: Int, seconds: Double, recordings: Set<String>)] = [:]
+        var byModel: [String: ProfileSamples] = [:]
         try database.query(
             """
             SELECT model_identifier, embedding, embedding_dim, speech_seconds, source_meeting
@@ -1513,6 +1517,9 @@ public actor SpeakerStore {
             """,
             family.map { SQLValue.int64($0) }
         ) { row in
+            if !meetings.isEmpty {
+                guard let meeting = row.optionalText(4), !meetings.contains(meeting) else { return }
+            }
             let model = row.text(0)
             guard let vector = row.vector(1) else { return }
             var entry = byModel[model] ?? ([], row.int(2), 0, [])
@@ -1523,6 +1530,13 @@ public actor SpeakerStore {
             byModel[model] = entry
         }
 
+        return byModel
+    }
+
+    /// Rebuilds the centroid an identity is scored against, over its own
+    /// verified vectors and those of anything merged into it.
+    public func recomputeProfiles(for id: IdentityID, now: Date = Date()) throws {
+        let byModel = try profileSamples(for: id)
         try database.transaction {
             try database.run(
                 "DELETE FROM derived_profile WHERE identity_id = ?", [.int64(id.rawValue)]
@@ -1589,6 +1603,24 @@ public actor SpeakerStore {
         try allProfiles(model: model).filter {
             try $0.identity.kind == .anonymous
                 && !hasEmbeddingOutside(meetingID: meetingID, identityID: $0.identity.id)
+        }
+    }
+
+    /// Rebuilds named profiles in memory for a replay. A saved centroid can
+    /// mix the recording under test with earlier meetings. Keep only vectors
+    /// we can trace to a different meeting, including across merged identities.
+    public func replayProfiles(
+        model: EmbeddingModelIdentifier, excluding meetings: Set<String>
+    ) throws -> [SpeakerProfile] {
+        try allProfiles(model: model).compactMap { profile in
+            guard profile.identity.isNamed,
+                let samples = try profileSamples(for: profile.identity.id, excluding: meetings)[model.rawValue]
+            else { return nil }
+            return SpeakerProfile(
+                identity: profile.identity, centroid: VoiceVector.centroid(samples.vectors),
+                sampleCount: samples.vectors.count, recordingCount: samples.recordings.count,
+                speechSeconds: samples.seconds
+            )
         }
     }
 

@@ -60,24 +60,6 @@ public struct EchoCancellationPass {
         var windows: [Window]
     }
 
-    /// Seconds the call audio is handed to the canceller early, on top of
-    /// wherever the pair was lined up.
-    ///
-    /// A canceller models an echo that arrives after its reference. The
-    /// manifest lines the pair up on host time, and the tap's timestamps can
-    /// run a few milliseconds behind the microphone's, so an exact alignment
-    /// can land the echo just ahead of the reference. On the Zoom call of 11
-    /// September 2026 the pair sat 2.4 ms the wrong way and the canceller
-    /// then shipped took 10.6 dB off the call audio where the same pass with
-    /// the call audio 10 ms earlier took 29.8 dB. The canceller now shipped
-    /// finds the lag itself across the next second, so on speech the lead
-    /// costs nothing.
-    ///
-    /// Applied inside `run`, so every caller lines the pair up and reports
-    /// where it lined them up, and the lead is the pass's own business. The
-    /// windows are still measured against the call audio where it was lined up.
-    static let referenceLeadSeconds = 0.01
-
     /// Runs the canceller over the pair and hands each cleaned block to `sink`.
     ///
     /// `sink` receives the samples the microphone actually recorded, on the
@@ -86,29 +68,6 @@ public struct EchoCancellationPass {
     /// the cleaned file is the same position in the recording. A caller that only
     /// wants the levels passes a sink that does nothing, and nothing is
     /// written anywhere.
-    ///
-    /// - Parameter referenceOffset: seconds the call audio has to move to line up
-    ///   with the microphone, held for the whole recording. A caller passing
-    ///   anything but what the recording says is deliberately measuring a
-    ///   misalignment. The call audio is then handed to the canceller
-    ///   `referenceLeadSeconds` earlier than that.
-    /// - Parameter canceller: the canceller to run. The shipped one by default.
-    static func run(
-        microphone: TrackAudioLocation, reference: TrackAudioLocation,
-        referenceOffset: Double,
-        canceller makeCanceller: () throws -> any EchoCancelling = {
-            try EchoModels.shippedCanceller(sampleRate: Int(readFormat.sampleRate), wholeRecording: true)
-        },
-        sink: (ArraySlice<Float>) throws -> Void
-    ) throws -> Result {
-        try run(
-            microphone: microphone, reference: reference,
-            placements: [Placement(startSeconds: 0, offsetSeconds: referenceOffset)],
-            canceller: makeCanceller, sink: sink
-        )
-    }
-
-    /// The same pass with the call audio placed once per run.
     ///
     /// - Parameter placements: where the call audio sits against the microphone
     ///   from each point on, in the microphone's order. `placements(of:)` is
@@ -146,10 +105,10 @@ public struct EchoCancellationPass {
         }
         let referenceReader = try PlacedReferenceReader(
             location: reference, format: readFormat, placements: placements,
-            leadSeconds: referenceLeadSeconds
+            forCancellation: true
         )
         let alignedReferenceReader = try PlacedReferenceReader(
-            location: reference, format: readFormat, placements: placements, leadSeconds: 0
+            location: reference, format: readFormat, placements: placements, forCancellation: false
         )
 
         var result = Result(frames: 0, windows: [])
@@ -288,6 +247,8 @@ public struct EchoCancellationPass {
 
     // MARK: - alignment
 
+    static let standardLeadSeconds = 0.01
+
     /// Where the call audio actually sits against the microphone, and whether that
     /// is worth believing.
     public struct Alignment: Sendable, Equatable {
@@ -308,11 +269,22 @@ public struct EchoCancellationPass {
         /// meeting weight each run by the audio it was measured on.
         public let measuredSeconds: Double
 
+        /// A loud reply can put the global peak seconds away. For the filter
+        /// lead, compare just the nearby offsets the timeline already handles.
+        let nearbyLag: Int?
+
+        var leadSeconds: Double {
+            guard !isUsable, let nearbyLag, nearbyLag <= 1,
+                Double(nearbyLag) * alignmentWindowSeconds >= -EchoModels.referenceLeadSeconds
+            else { return standardLeadSeconds }
+            return EchoModels.referenceLeadSeconds
+        }
+
         /// A measurement that found nothing to compare, at zero agreement.
         static func unmeasured(timelineOffset: Double) -> Alignment {
             Alignment(
                 offsetSeconds: timelineOffset, correlation: 0, correlationAtTimeline: 0,
-                isUsable: false, measuredSeconds: 0
+                isUsable: false, measuredSeconds: 0, nearbyLag: nil
             )
         }
     }
@@ -415,10 +387,16 @@ public struct EchoCancellationPass {
         let scale = (magnitude(a) * magnitude(b))
         guard scale > 0 else { return unusable }
 
+        var nearbyLag = 0
+        var nearbyBest = -Double.greatestFiniteMagnitude
         var bestLag = 0
         var best = -Double.greatestFiniteMagnitude
         for lag in -span...span {
             let value = dot(a, b, lag: lag) / scale
+            if Double(abs(lag)) * alignmentWindowSeconds < minimumAlignmentShiftSeconds, value > nearbyBest {
+                nearbyBest = value
+                nearbyLag = lag
+            }
             if value > best {
                 best = value
                 bestLag = lag
@@ -439,7 +417,7 @@ public struct EchoCancellationPass {
             correlation: best,
             correlationAtTimeline: atTimeline,
             isUsable: usable,
-            measuredSeconds: Double(count) * alignmentWindowSeconds
+            measuredSeconds: Double(count) * alignmentWindowSeconds, nearbyLag: nearbyLag
         )
     }
 

@@ -217,6 +217,37 @@ struct LiveTranscriptTests {
         #expect(canceller.references == [[5, 6, 7, 8]])
     }
 
+    @Test("a delayed speaker echo keeps the live filter on the original clock")
+    func delayedEchoKeepsReference() {
+        let lead = Int(EchoModels.referenceLeadSeconds * LiveTrackResampler.sampleRate)
+        for (delay, transient) in [(1_440, false), (-480, false), (1_440, true)] {
+            let recorder = RecordingCanceller(block: 128)
+            let remover = LiveEchoRemover(canceller: recorder, leadFrames: lead)
+            var seed: UInt32 = 21
+            let remote: [Float] = (0..<32_000).map { _ in
+                seed = seed &* 1_664_525 &+ 1_013_904_223
+                return Float(seed) / Float(UInt32.max) - 0.5
+            }
+            let mic = remote.indices.map { index -> Float in
+                // A single early match can come from a brief overlap, even
+                // when the rest of the echo arrives after playback.
+                let source = index - (transient && index < 6_000 ? -480 : delay)
+                return remote.indices.contains(source) ? 0.4 * remote[source] : 0
+            }
+            for first in stride(from: 0, to: remote.count, by: 128) {
+                let range = first..<(first + 128)
+                remover.addReference(Array(remote[range]), start: first)
+                _ = remover.addMicrophone(Array(mic[range]), start: first)
+            }
+            _ = remover.flush()
+            let heard = recorder.references.flatMap { $0 }
+            #expect(heard.count == mic.count)
+            let expected = delay < 0 ? lead : 0
+            #expect(heard[24_000] == remote[24_000 + expected])
+            if delay > 0 { #expect(heard.first == remote.first) }
+        }
+    }
+
     @Test("the microphone waits for the call audio, then goes ahead with silence")
     func echoWaitsThenGivesUp() {
         let canceller = RecordingCanceller(block: 160)
@@ -226,6 +257,33 @@ struct LiveTranscriptTests {
         let later = remover.addMicrophone([Float](repeating: 0.1, count: wait), start: 160)
         #expect(later?.start == 0)
         #expect(canceller.references.first == [Float](repeating: 0, count: 160))
+    }
+
+    @Test("a pause preserves the last reply even while the echo filter waits for call audio")
+    func echoPause() {
+        for remoteFirst in [false, true] {
+            let recorder = RecordingCanceller(block: 160)
+            let remover = LiveEchoRemover(canceller: recorder, leadFrames: 1_184)
+            let initial = [Float](repeating: 0.25, count: 1_603)
+            let later = [Float](repeating: 0.5, count: 1_600)
+            var chunks: [(samples: [Float], start: Int)] = []
+            func receive(_ chunk: (samples: [Float], start: Int)?) {
+                if let chunk { chunks.append(chunk) }
+            }
+            remover.addReference(initial, start: 0)
+            receive(remover.addMicrophone(initial, start: 0))
+            if remoteFirst { receive(remover.addReference(later, start: 64_000)) }
+            receive(remover.addMicrophone(later, start: 64_000))
+            if !remoteFirst { receive(remover.addReference(later, start: 64_000)) }
+            receive(remover.flush())
+            let before = chunks.filter { $0.start < 64_000 }
+            let after = chunks.filter { $0.start >= 64_000 }
+            #expect(before.map(\.start) == [0, 320])
+            #expect(before.flatMap(\.samples) == initial)
+            #expect(after.first?.start == 64_000)
+            #expect(after.flatMap(\.samples) == later)
+            #expect(recorder.references[2].first == initial.first)
+        }
     }
 
     @Test("after a paused recording the microphone starts again at the new position")

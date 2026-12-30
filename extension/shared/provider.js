@@ -153,6 +153,8 @@ export function rosterFromTiles(tiles) {
 // Text Meet renders inside a participant row that is a control rather than a
 // person. A people-panel row concatenates all of it onto the name with no
 // separator, so the name is whatever comes before the first of these.
+// Meet also appends microphone controls directly to the name in a panel row.
+const MEET_MIC_CONTROL = /Mute this participant['’]s microphone|You can['’]t turn on the mic here/i;
 const MEET_TILE_CHROME = [
   'Meeting host', 'More actions', 'More options', 'Remove from meeting',
   'Deny entry', 'Admit', 'Visitor', 'Presenting', 'is presenting',
@@ -187,7 +189,6 @@ const MEET_TILE_CONTROL_LINE = [
   // text fallback returned on a live probe that day. `meetParticipantName` reads the
   // name from where Meet marks it and only reaches this list when that mark is
   // missing, so these are a backstop rather than the fix.
-  /^Mute this participant's microphone$/i,
   /^Reframe$/i,
   /^Backgrounds and effects$/i,
   /^Zoom in$/i,
@@ -255,7 +256,7 @@ function meetLineName(raw) {
   // Tested after the strip as well as before it. A pin glued to the front of a
   // pin control left the whole control standing as a name.
   if (MEET_TILE_CONTROL_LINE.some((pattern) => pattern.test(head))) return undefined;
-  let cut = head.length;
+  let cut = MEET_MIC_CONTROL.exec(head)?.index ?? head.length;
   for (const marker of [...MEET_TILE_CHROME, ...MEET_TILE_LIGATURE]) {
     const at = head.indexOf(marker);
     if (at >= 0 && at < cut) cut = at;
@@ -267,6 +268,8 @@ function meetLineName(raw) {
   // A cut lands mid-phrase often enough that the punctuation leading into it
   // survives: "Bob (Presenting)" would otherwise read "Bob (".
   const name = head.slice(0, cut).replace(/[\s([{,\-\u2013\u2014]+$/, '').trim();
+  // A trailing icon can hide a button label until the cut above.
+  if (cut < head.length && MEET_TILE_CONTROL_LINE.some((pattern) => pattern.test(name))) return undefined;
   return name ? name.slice(0, 80) : undefined;
 }
 

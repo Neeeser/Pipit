@@ -24,6 +24,7 @@ from meeteval.io import SegLST
 from meeteval.wer import cpwer
 
 from sources import normalise
+from call_inputs import possible_bleed, verify_audio
 
 
 def seglst(segments):
@@ -46,13 +47,23 @@ def score(ref, hyp):
 
 
 inputs = json.loads((RUN / "inputs.json").read_text())
+for item in inputs:
+    verify_audio(item)
 rows = []
 for path in sorted((RUN / "out").glob("*.json")):
     engine = path.stem
     outputs = json.loads(path.read_text())
     for item in inputs:
         if item["id"] in outputs:
-            s = score(item["reference"], outputs[item["id"]]["segments"])
+            result = outputs[item["id"]]
+            s = score(item["reference"], result["segments"])
+            if "otherChannel" in item:
+                words = result.get("words")
+                if words is None and engine.startswith("pipit-"):
+                    words = result["segments"]  # run_pipit_engine writes one segment per word
+                s["possibleBleedSeconds"] = (
+                    possible_bleed(words, item["reference"], item["otherChannel"]) if words else None
+                )
             rows.append({"engine": engine, "id": item["id"], "group": item["group"],
                          "seconds": item["seconds"], "rtfx": item["seconds"] / max(outputs[item["id"]]["processingSeconds"], 1e-3), **s})
 (RUN / "scores.json").write_text(json.dumps(rows, indent=1))
@@ -78,3 +89,9 @@ for engine in engines:
     rs = [r for r in rows if r["engine"] == engine]
     line += "%10.1f" % (sum(r["seconds"] for r in rs) / sum(r["seconds"] / r["rtfx"] for r in rs))
     print(line)
+
+for engine in engines:
+    checked = [r["possibleBleedSeconds"] for r in rows
+               if r["engine"] == engine and r.get("possibleBleedSeconds") is not None]
+    if checked:
+        print(f"{engine}: check {sum(map(len, checked))} possible headset leaks on {len(checked)} timed tracks in scores.json")

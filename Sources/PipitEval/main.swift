@@ -13,6 +13,7 @@ import PipitSpeakers
 //   pipit-eval diarize   --audio FILE [--fa 0.07 --fa 0.20] [--speakers N]
 //   pipit-eval diarize   --audio FILE --diarizer nemotron3 [--embed] [--json OUT]
 //   pipit-eval identity  --audio FILE [--audio FILE ...]
+//   pipit-eval voice-bench [--live-only [--seconds N]] [--out FILE]
 //   pipit-eval voices
 //   pipit-eval gate      --meeting DIR
 //   pipit-eval echo      --meeting DIR [--json OUT] [--offset SECONDS] [--full-id]
@@ -30,6 +31,7 @@ import PipitSpeakers
 struct Arguments {
     var command: String
     var audio: [URL] = []
+    var liveVoicesOnly = false
     var acousticScalings: [Double] = []
     var speakerCount: Int?
     var engine = "whisper"
@@ -86,7 +88,16 @@ struct Arguments {
     }
 
     /// Flags of the other commands that take no value.
-    static let switches: Set<String> = ["--full-id", "--recognize", "--show-text", "--cleaned-mic", "--embed"]
+    static let switches: Set<String> = [
+        "--full-id", "--recognize", "--show-text", "--cleaned-mic", "--embed", "--live-only",
+    ]
+
+    /// The voice benchmark needs disjoint recordings and a fixed enrolment
+    /// roster. Reject input overrides rather than silently ignoring them.
+    private static func validVoiceFlag(_ flag: String, command: String) -> Bool {
+        guard command == "voice-bench" else { return flag != "--live-only" }
+        return ["--out", "--support", "--audio-dir", "--live-only", "--seconds"].contains(flag)
+    }
 
     /// The commands that act on `--attribution`.
     static let attributionCommands: Set<String> = ["bench", "reprocess"]
@@ -177,6 +188,7 @@ struct Arguments {
         while index < raw.count {
             let flag = raw[index]
             index += 1
+            guard Self.validVoiceFlag(flag, command: command) else { return nil }
             // Flags that take no value, read before the value is demanded: a
             // trailing --keep-scratch would otherwise fall off the end and be
             // dropped without a word.
@@ -226,7 +238,9 @@ struct Arguments {
                 guard let seconds = Double(value), seconds > 0 else { return nil }
                 maximumPhraseSeconds = seconds
             case "--seconds":
-                guard let seconds = Double(value), seconds > 0 else { return nil }
+                guard let seconds = Double(value), seconds.isFinite, seconds > 0,
+                    command != "voice-bench" || (raw.contains("--live-only") && seconds >= 1)
+                else { return nil }
                 limitSeconds = seconds
             case "--suite": benchOptions.suite = value
             case "--case": benchOptions.meetings.append(value)
@@ -248,6 +262,7 @@ struct Arguments {
         recognize = switchedOn.contains("--recognize")
         showText = switchedOn.contains("--show-text")
         cleanedMic = switchedOn.contains("--cleaned-mic")
+        liveVoicesOnly = switchedOn.contains("--live-only")
         embedVectors = switchedOn.contains("--embed")
         Self.refuseMisplacedEmbed(embedVectors, command: command, diarizer: benchOptions.diarizer)
         // `bench` takes engines repeatably; the single-engine commands read the
@@ -258,6 +273,11 @@ struct Arguments {
         summaries.meetings = benchOptions.meetings
         summaries.out = benchOptions.out
         summaries.benchmarks = benchOptions.benchmarks.appendingPathComponent("summaries", isDirectory: true)
+        if command == "live-session",
+            benchOptions.truthFiles.count > 1 || (recognize && !benchOptions.truthFiles.isEmpty)
+        {
+            return nil
+        }
         guard readEngine(command: command, named: engines.last) else { return nil }
     }
 }
@@ -296,6 +316,7 @@ func usage() -> Never {
           pipit-eval diarize  --audio FILE [--fa 0.07 --fa 0.20] [--speakers N]
           pipit-eval diarize  --audio FILE --diarizer nemotron3 [--embed] [--json OUT]
           pipit-eval identity --audio FILE [--audio FILE ...]
+          pipit-eval voice-bench [--live-only [--seconds N]] [--out FILE] [--audio-dir DIR] [--support DIR]
           pipit-eval voices
           pipit-eval gate     --meeting MEETING_FOLDER
           pipit-eval echo     --meeting MEETING_FOLDER [--json OUT] [--offset SECONDS]
@@ -331,7 +352,9 @@ func usage() -> Never {
                                  # replays a meeting through the live transcript;
                                  # --show-text and --json carry meeting text
           pipit-eval live-session --meeting MEETING_FOLDER --engine ENGINE[-clean] [--pace 1]
-                                 [--seconds N] [--recognize] [--support DIR]
+                                 [--seconds N] [--recognize] [--support DIR] [--show-text]
+          pipit-eval live-session --meeting CALL_CASE_FOLDER --truth REFERENCE.json --engine ENGINE[-clean]
+                                 [--seconds N] [--pace 1] [--show-text]
                                  # ENGINE is apple, parakeet, cohere-2-nano or cohere-2;
                                  # -clean leaves out hesitations (Cohere only).
                                  # Replays a meeting through the app's live session
@@ -553,6 +576,15 @@ case "identity":
             + " >= \(SpeakerResolutionPolicy.shipping.namedHighMargin) and"
             + " >= \(Int(SpeakerResolutionPolicy.shipping.namedHighSpeechSeconds))s of speech")
 
+case "voice-bench":
+    do {
+        try await VoiceBenchCommand.run(
+            arguments.bench, manager: manager, liveOnly: arguments.liveVoicesOnly, limit: arguments.limitSeconds)
+    } catch {
+        note("voice-bench: \(error)")
+        exit(1)
+    }
+
 case "voices":
     let store = try SpeakerStore(
         url: SpeakerStore.defaultURL(applicationSupport: arguments.applicationSupport)
@@ -657,7 +689,8 @@ case "live-session":
             meeting: folder, applicationSupport: arguments.applicationSupport,
             engine: arguments.liveSessionEngine,
             wording: arguments.liveSessionWording,
-            pace: arguments.pace, limitSeconds: arguments.limitSeconds, recognize: arguments.recognize
+            pace: arguments.pace, limitSeconds: arguments.limitSeconds, recognize: arguments.recognize,
+            truth: arguments.bench.truthFiles.first, showText: arguments.showText
         ))
     if code != 0 { exit(code) }
 

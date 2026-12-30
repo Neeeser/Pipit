@@ -5,6 +5,9 @@ meeting output with published reference transcripts. The benchmark covers
 transcription, speaker separation, attribution, chunking, and transcript
 assembly together.
 
+`pipit-eval voice-bench` checks whether Pipit recognises people across meetings
+and keeps overlapping speakers separate. See [Voice matching](#voice-matching).
+
 `pipit-eval summaries` scores the summary and notes a language model writes
 from a transcript. See [Summary evaluation](#summary-evaluation).
 
@@ -24,6 +27,7 @@ by default. See [Meeting audit](audit/README.md).
 | `summaries/human/*.json` | The summaries the AMI annotators wrote, kept for comparison |
 | `results/` | Dated benchmark runs kept as records, with commit, versions and transcripts. See [Recorded results](results/README.md) |
 | `synthetic/` | Generator for invented meetings voiced by Gemini text to speech. See [Synthetic meetings](synthetic/README.md) |
+| [Live transcription](live/README.md) | Replay a two-track call to check displayed words, short replies and the delay before text appears. |
 | `engines/` | Runs other speech engines on single tracks, scores their words and word timings, and serves `--engine external:<name>` |
 
 Audio is downloaded into `~/Library/Caches/pipit-bench`. The repository contains
@@ -50,6 +54,60 @@ support a fair model ranking. `manifest.json` records each case as `ami-train`,
 `ami-dev`, `ami-eval`, `excluded`, or `clean`. Tests restrict `deciding` to
 `ami-eval` and `clean` cases.
 
+## Voice matching
+
+Run both speaker passes locally on the same recordings.
+
+```sh
+scripts/fetch-bench-audio.sh deciding
+scripts/eval.sh voice-bench --out bench-scratch/voices.json
+```
+
+The command builds five voice profiles in a temporary store. It uses solo
+speech from the annotated turns of `EN2002a` and `IS1009a`. Each person has
+at least 45 seconds of speech. The test uses later meetings `EN2002b`,
+`EN2002d` and `IS1009c`, where three other speakers have no profile. All
+speakers in the five NOTSOFAR meetings are strangers. The command checks
+the recording hashes, learns nothing from test audio and removes the
+temporary store when it finishes.
+
+Each meeting gets two rows. The live row runs a single speaker pass on the
+whole clip and measures the final labels. The finished row runs the after-call
+diarizer and matcher. Both rows record which diarizer actually ran. Use
+`--live-only` to skip the finished pass. Add `--seconds 60` to test the
+first minute of each scored clip with the same enrolment audio. The scorer
+cuts the recording and reference turns together and drops words cut in
+half. Each row includes the audio duration and actual model used.
+`livePassSeconds` includes model loading and naming. It measures one
+speaker pass, so it cannot tell you when a name first appeared on screen.
+
+- **Voice matching** uses speech with one reference speaker. For a known
+  speaker, Pipit can give the correct name, give a wrong name or miss the
+  name entirely. If Pipit gives both the right and a wrong name while only
+  one person speaks, the frame counts as wrong. For strangers, the error
+  is giving them any name.
+  `falseNameFrames` also counts names that belong to nobody speaking during
+  overlap or silence.
+- **Separation** pairs each detected voice with at most one reference speaker
+  and vice versa. The JSON counts 10 ms frames per speaker. If two people
+  speak for a second and Pipit detects one, it covers 100 of 200 frames.
+  `separated` counts how many frames also match the paired speaker. `extra`
+  counts voices beyond the reference count. `all` includes the entire clip
+  and `overlap` isolates the times when at least two people spoke.
+- **Overlapping words** use the same words that the transcript attribution
+  score excludes. At each word's midpoint, `overlapWords` counts one correct
+  label, one wrong label, multiple possible labels or no label.
+  `liveWordNames` puts every reference word on its own line and asks the live
+  transcript which name it would show. `liveOverlapWordNames` reports the
+  same counts just for words that overlap another speaker. A word counts
+  once even if several other people speak during it. These checks hold word
+  timing fixed to isolate speaker errors. Use `bench` to measure transcription
+  errors.
+
+For a spot check, `bySpeaker` gives the first wrong name on solo speech in
+seconds from the clip start. Add the reference file's `windowStart` (zero
+for a full meeting) to find the same point in the downloaded audio.
+
 ## Simulated calls
 
 Every other suite imports one recording as a file on the microphone track.
@@ -65,21 +123,15 @@ headset channels of five held-out AMI meetings (`ami-eval` or `clean`):
 - Each headset channel is gated to its owner's reference speech: it is silent
   more than 0.25 s from the owner's words, and a pause shorter than 0.6 s is
   kept. A headset also hears the other people in the room, at 7 dB to 32 dB
-  below its owner when they speak alone in these meetings, so the local
-  channel is muted as well wherever another participant has a word and the
-  local person has none within 0.1 s. That margin keeps word edges that the
-  corpus alignment places slightly off; at 0.05 s about half as much
-  others-only speech would stay. The mute never touches the local person's
-  annotated words, so other voices that overlap those words stay: across the
-  five meetings, 34 s to 135 s of other participants' speech falls under the
-  local person's words, against 2.7 s to 6.2 s left where they speak alone
-  (7.3 s to 17.6 s before the mute). A least-squares subtraction of the other
-  headsets from the local one, fitted on half of each meeting, took at most
-  4 dB off the other voices in the other half, so the generator does not
-  subtract. `case.json` records these seconds under `localChannel`, and
-  generation exits with an error if the mute silenced a sample of the local
-  person's words or a case has no such record. The remote track is the sum of
-  the other participants, passed through an Opus voice-call round trip.
+  below its owner when they speak alone in these meetings. Generator version 3
+  mutes each headset where another participant has a word and its owner has
+  none within 0.1 s. Earlier versions applied this extra mute only to the
+  local headset. The margin protects word edges when annotations are slightly
+  off. The generator checks that the mute leaves every annotated owner sample
+  intact. The remote track mixes the other headsets through Opus.
+  `case.json` reports the other speakers' time before and after the mute
+  separately for `localChannel` and each headset in `remoteChannels`. These
+  times count exposure to other voices. They do not measure audibility.
 - The microphone track is the local channel plus the remote track played
   through a simulated laptop speaker: a high-pass and soft clip, a playback
   delay, and a synthetic room impulse response.
@@ -196,7 +248,24 @@ ffmpeg for the codec cases and skip those without it):
 
 ```sh
 uv run --with numpy --with scipy --with soundfile python -m unittest discover -s Benchmarks/calls
+python3 -m unittest discover -s Benchmarks/engines -p test_call_inputs.py
 ```
+
+### Comparing engines after the remix
+
+Regenerate the calls and use a fresh `ENGINE_RUN` directory for
+`Benchmarks/engines/make_inputs.py` and the engine runners. To use a separate
+audio cache, set `PIPIT_BENCH_AUDIO` to the directory containing `calls/`.
+The input builder checks the call files against their recorded hashes and
+refuses to reuse old transcripts when the inputs change. The scorer checks
+each audio hash again. Compare engines on the same generation of audio.
+
+Overlapping voices can still leak between headsets. For AMI tracks with word
+times, `score.py` lists positions to listen to in `possibleBleedSeconds` in
+`scores.json`. A word of at least three letters matches the opposite track
+within half a second and has no such match on the expected track. A null
+value means the run supplied no usable word times. A match can be a
+coincidence. The word error rate still counts all errors.
 
 Two numbers are added for each call case, both per minute of the scored
 window. They follow `Benchmarks/aec/metrics.py`:
@@ -237,6 +306,29 @@ there is no packet loss in the codec and no gain control; every meeting has
 four participants; and the local person's share of speech is fixed by the
 meeting, so reaching a very high echo correlation takes a louder echo than a
 real call would have. Baselines for this suite are not in `baselines.json`.
+
+## Brief replies
+
+To check whether a transcriber misses a single word surrounded by silence,
+generate the clips once on macOS with `uv` and the system speech voices.
+Listen to the WAVs before comparing builds. Use the same folder each time.
+The scorer checks the audio hashes and writes each prediction to the result file.
+
+```sh
+./scripts/build.sh debug --product pipit-eval
+Benchmarks/engines/check_replies.py generate .build/replies
+Benchmarks/engines/check_replies.py score .build/replies --binary .build/debug/pipit-eval --out .build/replies.json
+```
+
+The default engine is `cohere-2-clean`. Pass `--engine cohere-2` to check the
+verbatim transcript. The report counts exact replies and how many have both
+word boundaries within 250 ms of the rendered speech. It reports pickup of a
+distant announcement separately from words on noise or silence.
+
+For a volume comparison, run `generate .build/levels --levels` and score that
+folder separately. Each of ten utterances has two versions, 15 dB apart,
+over identical noise. Treat them as pairs when comparing results. A change
+in the default set can reflect both the voice level and the noise level.
 
 ## Smoke check
 

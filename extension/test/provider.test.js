@@ -408,6 +408,12 @@ test("a tile button's label above the name is not a name", () => {
     'Bryn Callister'
   );
   assert.equal(meetTileName("Mute this participant's microphone"), undefined);
+  assert.equal(meetTileName("You can't turn on the mic here\nBryn Callister"), 'Bryn Callister');
+  assert.equal(meetParticipantName({ rowLabel: "You can't turn on the mic here" }), undefined);
+  assert.equal(meetTileName("Mute this participant's microphonemore_vert"), undefined);
+  assert.equal(meetTileName('You can’t turn on the mic here.'), undefined);
+  assert.equal(meetTileName('Mute this participant’s microphone'), undefined);
+  assert.equal(meetTileName("Bryn CallisterYou can't turn on the mic here"), 'Bryn Callister');
 });
 
 test("a people-panel row's label is the name", () => {
