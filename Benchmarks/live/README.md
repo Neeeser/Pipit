@@ -35,10 +35,47 @@ scripts/eval.sh live-session \
   --truth Benchmarks/ground-truth/EN2002a.json --engine parakeet --pace 1
 ```
 
-Omit `--pace 1` to run as fast as the session can drain. Use `--seconds N` to
-replay only the first N seconds. The scorer excludes words cut by either end
-of the replay. Cases with dropouts lose samples partway through a track and
-need new timestamps before they can be scored.
+Use `--seconds N` to replay the first N seconds. The scorer excludes words
+cut by either end of the replay. Cases with dropouts lose samples partway
+through a track and need new timestamps before they can be scored.
+
+## Choose the playback speed
+
+Use `--pace 1` for live speaker labels and delays. Speaker passes run on a
+timer. Fast playback can finish before the next pass, leaving many lines
+without labels. The label counts measure coverage. Use the
+[voice benchmark](../README.md#voice-matching) to check who got the right
+name. On a recorded meeting, `--recognize` requires `--pace 1` and cannot be
+combined with `--truth`.
+
+Omit `--pace` or use `--pace 0` to check words and line timestamps as fast as
+the session can drain. At any speed other than 1, `live-session` omits speaker
+and delay measurements. The separate `live` command also omits delay
+estimates from its table, text display and JSON. The JSON keeps audio
+timestamps and model runtime.
+
+## Check that fast playback preserves speech
+
+A long replay once lost audio without reporting any dropped buffers.
+Use `--check-replay` to play the same audio at recorded speed and then as
+fast as possible. The check sets both speeds, so omit `--pace`.
+
+After generating the simulated calls, run this check with Parakeet or
+replace `parakeet` with `cohere-2-nano-clean` to test Nano with clean wording.
+
+```sh
+scripts/eval.sh live-session --check-replay --engine parakeet \
+  --meeting ~/Library/Caches/pipit-bench/calls/IS1009c-headphones \
+  --truth Benchmarks/ground-truth/IS1009c.json --seconds 1200
+```
+
+Allow 20 minutes for the first pass, plus model loading and the fast pass.
+The remote track must extend past ten minutes, the size of the original
+engine queue, and contain speech recognized after that point. Either pass
+fails on dropped buffers. The check also fails if a line is missing or its
+text, start or end changes on either track. Simultaneous lines on different
+tracks can appear in either order. The check reports counts and the first
+difference without printing words unless you add `--show-text`.
 
 ## Read the numbers
 

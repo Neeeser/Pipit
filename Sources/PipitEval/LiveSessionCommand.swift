@@ -10,9 +10,9 @@ import PipitSpeakers
 ///
 /// Both raw tracks are cut into buffers the size the sources deliver and
 /// pushed into the session's queue, as capture does, at recorded speed or as
-/// fast as the machine allows. The report says whether the session kept up:
-/// how far its processed audio fell behind the audio fed, and how many
-/// buffers it dropped. The speaker store is opened only with `--recognize`,
+/// fast as the machine allows. Every pass reports dropped buffers. Only
+/// recorded speed measures delay and speaker labels. The speaker store is
+/// opened only with `--recognize`,
 /// which scores named voices using only samples traceable to other meetings.
 /// Replaying a meeting leaves the stored profiles intact.
 enum LiveSessionCommand {
@@ -28,6 +28,7 @@ enum LiveSessionCommand {
         var recognize = false
         var truth: URL?
         var showText = false
+        var checkReplay = false
     }
 
     /// Frames per buffer at 16 kHz: the microphone tap delivers about 85 ms,
@@ -43,8 +44,45 @@ enum LiveSessionCommand {
             note("live-session: \(error)")
             return 1
         }
-        let seconds = replay.seconds
+        if options.checkReplay && !LiveReplayCheck.canExerciseBacklog(replay.tracks) {
+            note("live-session: --check-replay needs more than ten minutes of remote audio.")
+            return 1
+        }
+        var first = options
+        if options.checkReplay {
+            first.pace = 1
+            print("Checking playback at recorded speed.")
+        }
+        switch await play(replay, options: first) {
+        case .failed(let code): return code
+        case .completed(let recorded):
+            guard options.checkReplay else { return 0 }
+            print("Checking fast playback.")
+            var fast = options
+            fast.pace = 0
+            switch await play(replay, options: fast) {
+            case .failed(let code): return code
+            case .completed(let accelerated):
+                let lead = replay.tracks.first { $0.track == .remote }?.leadFrames ?? 0
+                if let problem = LiveReplayCheck.mismatch(
+                    recorded: recorded, fast: accelerated, remoteStart: Double(lead) / 16_000)
+                {
+                    note("live-session: \(problem)")
+                    return 4
+                }
+                print("All \(recorded.count) lines matched by track, text and timestamps.")
+                return 0
+            }
+        }
+    }
 
+    private enum Playback {
+        case failed(Int32)
+        case completed([LiveTranscriptLine])
+    }
+
+    private static func play(_ replay: LiveReplay, options: Options) async -> Playback {
+        let seconds = replay.seconds
         let models = LocalModelManager(applicationSupport: options.applicationSupport)
         let model = await LiveTranscriptModel()
         let scratch = options.applicationSupport.appendingPathComponent("live-replay/\(UUID())", isDirectory: true)
@@ -60,7 +98,7 @@ enum LiveSessionCommand {
                 let recording = try JSONDecoder().decode(Recording.self, from: Data(contentsOf: metadata))
                 guard !recording.id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
                     note("live-session: --recognize needs a meeting ID to exclude the recording under test")
-                    return 1
+                    return .failed(1)
                 }
                 meetingID = recording.id
                 let store = try SpeakerStore(
@@ -69,7 +107,7 @@ enum LiveSessionCommand {
                     store: store, replayMeetings: Set([meetingID] + (recording.absorbedMeetingIDs ?? [])))
             } catch {
                 note("live-session: cannot prepare voice recognition: \(error)")
-                return 1
+                return .failed(1)
             }
         }
         let session = LiveTranscriptSession(
@@ -107,7 +145,7 @@ enum LiveSessionCommand {
         note(String(format: "live-session: engine ready in %.1fs", Date().timeIntervalSince(began)))
         if case .unavailable(let reason) = await model.state {
             note("live-session: \(reason)")
-            return 2
+            return .failed(2)
         }
 
         let fedBox = LockedBox<Double>(0)
@@ -146,7 +184,7 @@ enum LiveSessionCommand {
                 await session.stop()
                 monitor.cancel()
                 note("live-session: cannot create an audio buffer")
-                return 1
+                return .failed(1)
             }
             session.queue.push(packet, track: next.track)
             tracks[index].position += count
@@ -171,21 +209,17 @@ enum LiveSessionCommand {
         let transcript = await model.transcript
         let dropped = await session.droppedBuffers
         let speech = transcript.lines.filter { $0.kind != .note }
-        let labelled = Set(transcript.turns.map(\.speaker))
-        let passes = await session.speakerPasses
         print(
             String(
                 format: """
                     audio            %.0f s
                     fed in           %.0f s, settled after %.0f s (%.1fx real time)
-                    worst lag        %.1f s behind the audio fed
                     dropped buffers  %d
                     lines            %d (%d you, %d others)
-                    speakers         %d labelled on the call audio, %d speaker passes
                     """,
-                seconds, fedFor, total, seconds / max(total, 0.001), worstLag, dropped,
+                seconds, fedFor, total, seconds / max(total, 0.001), dropped,
                 speech.count, speech.filter { $0.kind == .speech(.mic) }.count,
-                speech.filter { $0.kind == .speech(.remote) }.count, labelled.count, passes
+                speech.filter { $0.kind == .speech(.remote) }.count
             ))
         if options.showText {
             for line in speech {
@@ -199,13 +233,20 @@ enum LiveSessionCommand {
                 print(label + reference.score(speech, track: track).report)
             }
         }
-        if options.pace == 1 {
-            let measured = delays.withLock { $0 }
-            let timing = replay.reference == nil ? "engine boundaries" : "reference speech"
-            print("line timing      from \(timing)")
-            print("first words      " + summary(measured.first) + " after start")
-            print("line settles     " + summary(measured.final) + " after end")
+        guard dropped == 0 else { return .failed(3) }
+        guard options.pace == 1 else {
+            if !options.checkReplay { print("Use --pace 1 to measure speaker labels and live delays.") }
+            return .completed(speech)
         }
+        print(String(format: "worst lag        %.1f s behind the audio fed", worstLag))
+        let labelled = Set(transcript.turns.map(\.speaker))
+        let passes = await session.speakerPasses
+        print("speakers         \(labelled.count) labelled on the call audio, \(passes) speaker passes")
+        let measured = delays.withLock { $0 }
+        let timing = replay.reference == nil ? "engine boundaries" : "reference speech"
+        print("line timing      from \(timing)")
+        print("first words      " + summary(measured.first) + " after start")
+        print("line settles     " + summary(measured.final) + " after end")
         // How the call audio's lines were labelled when the call ended: a
         // recognised name, a numbered speaker, or nothing yet.
         let remote = speech.filter { $0.kind == .speech(.remote) }
@@ -216,7 +257,7 @@ enum LiveSessionCommand {
             String(
                 format: "remote labels    %d named, %d numbered, %d unlabelled; %d of %d speakers named",
                 named, remote.count - named - unlabelled, unlabelled, transcript.names.count, labelled.count))
-        return dropped == 0 ? 0 : 3
+        return .completed(speech)
     }
 
     private static func summary(_ values: [Double]) -> String {

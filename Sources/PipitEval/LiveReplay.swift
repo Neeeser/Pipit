@@ -180,3 +180,44 @@ struct LiveTrackScore {
             + "\n                 \(missedShortTurns)/\(shortTurns) short turns not fully matched, \(wordsOutsideSpeech) words in lines outside reference speech"
     }
 }
+
+/// A remote track sends 100 buffers per second. Ten minutes filled the
+/// original 60,000-buffer engine queue even when its drop count read zero.
+enum LiveReplayCheck {
+    static let backlogSeconds = 600
+
+    static func canExerciseBacklog(_ tracks: [LiveReplayTrack]) -> Bool {
+        tracks.contains { $0.track == .remote && $0.samples.count > backlogSeconds * 16_000 }
+    }
+
+    /// Capture order can break a tie differently across tracks. The times,
+    /// text and order on each individual track must still match exactly.
+    static func mismatch(
+        recorded: [LiveTranscriptLine], fast: [LiveTranscriptLine], remoteStart: Double
+    ) -> String? {
+        let cutoff = remoteStart + Double(backlogSeconds)
+        guard
+            recorded.contains(where: {
+                $0.kind == .speech(.remote) && $0.end > cutoff && !$0.text.isEmpty
+            })
+        else {
+            return "No remote speech after ten minutes. Choose a longer call with speech near the end."
+        }
+        for track in CaptureTrack.allCases {
+            let normal = recorded.filter { $0.kind == .speech(track) }
+            let replayed = fast.filter { $0.kind == .speech(track) }
+            guard normal.count == replayed.count else {
+                return
+                    "\(track.rawValue) has \(normal.count) lines at recorded speed and \(replayed.count) at fast speed."
+            }
+            for (index, pair) in zip(normal, replayed).enumerated() {
+                let (lhs, rhs) = pair
+                if lhs.text != rhs.text { return "\(track.rawValue) line \(index + 1) has different text." }
+                if lhs.start != rhs.start || lhs.end != rhs.end {
+                    return "\(track.rawValue) line \(index + 1) has different timestamps."
+                }
+            }
+        }
+        return nil
+    }
+}
