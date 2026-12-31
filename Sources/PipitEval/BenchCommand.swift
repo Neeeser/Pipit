@@ -467,6 +467,16 @@ enum BenchCommand {
         }
 
         var rows: [Row] = existing
+        func saveProgress() -> Bool {
+            guard let out = options.out else { return true }
+            do {
+                try writeOut(rows, to: out)
+                return true
+            } catch {
+                note("Cannot save results to \(out.path). Check the output folder and available space. \(error)")
+                return false
+            }
+        }
         var failures: [String] = []
         var digests: [String: String] = [:]
         for engine in engines {
@@ -519,7 +529,7 @@ enum BenchCommand {
                             rows.append(row)
                             // Written after every case, so an interrupted run
                             // leaves everything it finished for --resume.
-                            writeOut(rows, to: options.out)
+                            guard saveProgress() else { return 1 }
                             report(row, of: max(1, options.repeats))
                         } catch {
                             note("\(benchCase.truth.meeting) on \(engine.name) failed: \(error)")
@@ -547,7 +557,7 @@ enum BenchCommand {
         }
 
         if let out = options.out {
-            writeOut(rows, to: out)
+            guard saveProgress() else { return 1 }
             note("wrote \(rows.count) results to \(out.path)")
         }
         summarise(rows, repeats: max(1, options.repeats))
@@ -559,14 +569,13 @@ enum BenchCommand {
         return 0
     }
 
-    static func writeOut(_ rows: [Row], to out: URL?) {
-        guard let out else { return }
+    static func writeOut(_ rows: [Row], to out: URL) throws {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         // Atomic, because this file is rewritten after every case and a kill
         // mid-write must leave the previous complete version, not a
         // truncated one nothing can resume from.
-        if let data = try? encoder.encode(rows) { try? data.write(to: out, options: .atomic) }
+        try encoder.encode(rows).write(to: out, options: .atomic)
     }
 
     static func runOne(

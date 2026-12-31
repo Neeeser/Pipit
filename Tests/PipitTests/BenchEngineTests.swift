@@ -6,6 +6,17 @@ import Testing
 
 @Suite("BenchEngines")
 struct BenchEngineTests {
+    @Test("the benchmark reports an unwritable results file")
+    func unwritableBenchmarkResults() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try Data().write(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+
+        #expect(throws: CocoaError.self) {
+            try BenchCommand.writeOut([], to: file.appendingPathComponent("results.json"))
+        }
+    }
+
     @Test("a live replay without reference words cannot report a perfect score")
     func emptyLiveReference() {
         let report = LiveCommand.wordError(reference: [], live: ["test"])
