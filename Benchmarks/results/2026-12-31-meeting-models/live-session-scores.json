@@ -1,0 +1,125 @@
+[
+ {
+  "case": "EN2002d-laptop",
+  "generatorVersion": 3,
+  "engine": "cohere-2-clean",
+  "lines": 99,
+  "droppedBuffers": 0,
+  "tracks": {
+   "microphone": {
+    "words": 591,
+    "substitutions": 27,
+    "insertions": 2,
+    "deletions": 73,
+    "shortTurns": 13,
+    "fullyMatched": 8,
+    "outsideSpeech": 0
+   },
+   "remote": {
+    "words": 875,
+    "substitutions": 62,
+    "insertions": 10,
+    "deletions": 200,
+    "shortTurns": 41,
+    "fullyMatched": 16,
+    "outsideSpeech": 0
+   }
+  },
+  "firstWords": {
+   "lines": 101,
+   "medianSeconds": 1.27,
+   "p90Seconds": 4.17
+  },
+  "finalText": {
+   "lines": 99,
+   "medianSeconds": 1.45,
+   "p90Seconds": 2.61
+  },
+  "speakerPasses": 16,
+  "remoteNumbered": 45,
+  "remoteUnlabelled": 3,
+  "matchesUnpacedPerTrackAtPrintedPrecision": true
+ },
+ {
+  "case": "EN2002d-laptop",
+  "generatorVersion": 3,
+  "engine": "cohere-2-nano-clean",
+  "lines": 100,
+  "droppedBuffers": 0,
+  "tracks": {
+   "microphone": {
+    "words": 591,
+    "substitutions": 40,
+    "insertions": 3,
+    "deletions": 74,
+    "shortTurns": 13,
+    "fullyMatched": 6,
+    "outsideSpeech": 0
+   },
+   "remote": {
+    "words": 875,
+    "substitutions": 70,
+    "insertions": 17,
+    "deletions": 196,
+    "shortTurns": 41,
+    "fullyMatched": 16,
+    "outsideSpeech": 0
+   }
+  },
+  "firstWords": {
+   "lines": 101,
+   "medianSeconds": 1.09,
+   "p90Seconds": 3.41
+  },
+  "finalText": {
+   "lines": 100,
+   "medianSeconds": 1.15,
+   "p90Seconds": 2.44
+  },
+  "speakerPasses": 17,
+  "remoteNumbered": 47,
+  "remoteUnlabelled": 1,
+  "matchesUnpacedPerTrackAtPrintedPrecision": true
+ },
+ {
+  "case": "EN2002d-laptop",
+  "generatorVersion": 3,
+  "engine": "parakeet",
+  "lines": 102,
+  "droppedBuffers": 0,
+  "tracks": {
+   "microphone": {
+    "words": 591,
+    "substitutions": 37,
+    "insertions": 5,
+    "deletions": 62,
+    "shortTurns": 13,
+    "fullyMatched": 9,
+    "outsideSpeech": 2
+   },
+   "remote": {
+    "words": 875,
+    "substitutions": 52,
+    "insertions": 18,
+    "deletions": 283,
+    "shortTurns": 41,
+    "fullyMatched": 12,
+    "outsideSpeech": 0
+   }
+  },
+  "firstWords": {
+   "lines": 104,
+   "medianSeconds": 0.75,
+   "p90Seconds": 3.0
+  },
+  "finalText": {
+   "lines": 100,
+   "medianSeconds": 1.02,
+   "p90Seconds": 1.26
+  },
+  "speakerPasses": 16,
+  "remoteNumbered": 46,
+  "remoteUnlabelled": 2,
+  "matchesUnpacedPerTrackAtPrintedPrecision": true
+ }
+]

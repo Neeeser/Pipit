@@ -1,0 +1,725 @@
+{
+ "enrolments": {
+  "EN2002a": [
+   "FEO070",
+   "FEO072",
+   "MEE071"
+  ],
+  "IS1009a": [
+   "FIE088",
+   "FIO089"
+  ]
+ },
+ "rows": [
+  {
+   "audioSeconds": 360,
+   "diarizer": "nemotron3",
+   "liveOverlapWordNames": {
+    "correct": 238,
+    "missed": 214,
+    "unknown": 216,
+    "unknownNamed": 58,
+    "wrong": 58
+   },
+   "livePassSeconds": 1.909229040145874,
+   "liveWordNames": {
+    "correct": 646,
+    "missed": 218,
+    "unknown": 337,
+    "unknownNamed": 60,
+    "wrong": 58
+   },
+   "meeting": "EN2002b",
+   "pass": "live",
+   "score": {
+    "all": {
+     "covered": 33100,
+     "extra": 782,
+     "reference": 50914,
+     "separated": 32334
+    },
+    "bySpeaker": {
+     "FEO070": {
+      "correctlyNamed": 3572,
+      "firstWrongSecond": 28.78,
+      "reference": 12485,
+      "separated": 7670,
+      "solo": 4686,
+      "wronglyNamed": 97
+     },
+     "FEO072": {
+      "correctlyNamed": 4946,
+      "firstWrongSecond": 130.58,
+      "reference": 14319,
+      "separated": 10469,
+      "solo": 6006,
+      "wronglyNamed": 84
+     },
+     "MEE071": {
+      "correctlyNamed": 3057,
+      "firstWrongSecond": 132.38,
+      "reference": 10883,
+      "separated": 6592,
+      "solo": 3469,
+      "wronglyNamed": 48
+     },
+     "MEE073": {
+      "correctlyNamed": 0,
+      "firstWrongSecond": 95.68,
+      "reference": 13227,
+      "separated": 7603,
+      "solo": 3452,
+      "wronglyNamed": 109
+     }
+    },
+    "detectedSpeakers": 4,
+    "falseNameFrames": 1383,
+    "frameSeconds": 0.01,
+    "overlap": {
+     "covered": 18623,
+     "extra": 184,
+     "reference": 33301,
+     "separated": 17962
+    },
+    "overlapWords": {
+     "ambiguous": 382,
+     "missing": 50,
+     "oneCorrect": 222,
+     "oneWrong": 72
+    },
+    "referenceSpeakers": 4,
+    "soloNames": {
+     "correct": 11575,
+     "missed": 2357,
+     "unknown": 3452,
+     "unknownNamed": 109,
+     "wrong": 229
+    }
+   }
+  },
+  {
+   "audioSeconds": 360,
+   "diarizer": "nemotron3",
+   "liveOverlapWordNames": {
+    "correct": 251,
+    "missed": 265,
+    "unknown": 352,
+    "unknownNamed": 78,
+    "wrong": 47
+   },
+   "livePassSeconds": 1.8668489456176758,
+   "liveWordNames": {
+    "correct": 551,
+    "missed": 266,
+    "unknown": 584,
+    "unknownNamed": 78,
+    "wrong": 48
+   },
+   "meeting": "EN2002d",
+   "pass": "live",
+   "score": {
+    "all": {
+     "covered": 36045,
+     "extra": 549,
+     "reference": 53840,
+     "separated": 35612
+    },
+    "bySpeaker": {
+     "FEO070": {
+      "correctlyNamed": 2205,
+      "firstWrongSecond": 18.11,
+      "reference": 11839,
+      "separated": 7221,
+      "solo": 2946,
+      "wronglyNamed": 45
+     },
+     "FEO072": {
+      "correctlyNamed": 3941,
+      "firstWrongSecond": 8.34,
+      "reference": 12716,
+      "separated": 9654,
+      "solo": 4445,
+      "wronglyNamed": 34
+     },
+     "MEE071": {
+      "correctlyNamed": 2373,
+      "firstWrongSecond": 63.96,
+      "reference": 8042,
+      "separated": 5377,
+      "solo": 2840,
+      "wronglyNamed": 32
+     },
+     "MEE073": {
+      "correctlyNamed": 0,
+      "firstWrongSecond": 0.04,
+      "reference": 21243,
+      "separated": 13360,
+      "solo": 7724,
+      "wronglyNamed": 102
+     }
+    },
+    "detectedSpeakers": 4,
+    "falseNameFrames": 735,
+    "frameSeconds": 0.01,
+    "overlap": {
+     "covered": 21757,
+     "extra": 128,
+     "reference": 35885,
+     "separated": 21444
+    },
+    "overlapWords": {
+     "ambiguous": 492,
+     "missing": 64,
+     "oneCorrect": 270,
+     "oneWrong": 89
+    },
+    "referenceSpeakers": 4,
+    "soloNames": {
+     "correct": 8519,
+     "missed": 1601,
+     "unknown": 7724,
+     "unknownNamed": 102,
+     "wrong": 111
+    }
+   }
+  },
+  {
+   "audioSeconds": 1789.69,
+   "diarizer": "nemotron3",
+   "liveOverlapWordNames": {
+    "correct": 113,
+    "missed": 144,
+    "unknown": 271,
+    "unknownNamed": 31,
+    "wrong": 9
+   },
+   "livePassSeconds": 5.7221280336380005,
+   "liveWordNames": {
+    "correct": 1562,
+    "missed": 156,
+    "unknown": 2734,
+    "unknownNamed": 35,
+    "wrong": 9
+   },
+   "meeting": "IS1009c",
+   "pass": "live",
+   "score": {
+    "all": {
+     "covered": 137655,
+     "extra": 3107,
+     "reference": 158525,
+     "separated": 136959
+    },
+    "bySpeaker": {
+     "FIE088": {
+      "correctlyNamed": 33053,
+      "firstWrongSecond": 750.47,
+      "reference": 43060,
+      "separated": 35962,
+      "solo": 39189,
+      "wronglyNamed": 93
+     },
+     "FIO084": {
+      "correctlyNamed": 0,
+      "firstWrongSecond": 770.5500000000001,
+      "reference": 57099,
+      "separated": 49633,
+      "solo": 53705,
+      "wronglyNamed": 252
+     },
+     "FIO087": {
+      "correctlyNamed": 0,
+      "firstWrongSecond": 306.08,
+      "reference": 34888,
+      "separated": 31077,
+      "solo": 30893,
+      "wronglyNamed": 332
+     },
+     "FIO089": {
+      "correctlyNamed": 16469,
+      "firstWrongSecond": 285.07,
+      "reference": 23478,
+      "separated": 20287,
+      "solo": 19082,
+      "wronglyNamed": 324
+     }
+    },
+    "detectedSpeakers": 4,
+    "falseNameFrames": 1814,
+    "frameSeconds": 0.01,
+    "overlap": {
+     "covered": 12015,
+     "extra": 288,
+     "reference": 15656,
+     "separated": 11749
+    },
+    "overlapWords": {
+     "ambiguous": 356,
+     "missing": 29,
+     "oneCorrect": 127,
+     "oneWrong": 25
+    },
+    "referenceSpeakers": 4,
+    "soloNames": {
+     "correct": 49522,
+     "missed": 8332,
+     "unknown": 84598,
+     "unknownNamed": 584,
+     "wrong": 417
+    }
+   }
+  },
+  {
+   "audioSeconds": 359.78,
+   "diarizer": "nemotron3",
+   "liveOverlapWordNames": {
+    "correct": 0,
+    "missed": 0,
+    "unknown": 673,
+    "unknownNamed": 0,
+    "wrong": 0
+   },
+   "livePassSeconds": 1.9977020025253296,
+   "liveWordNames": {
+    "correct": 0,
+    "missed": 0,
+    "unknown": 1458,
+    "unknownNamed": 0,
+    "wrong": 0
+   },
+   "meeting": "MTG_32000",
+   "pass": "live",
+   "score": {
+    "all": {
+     "covered": 38177,
+     "extra": 943,
+     "reference": 44413,
+     "separated": 37954
+    },
+    "bySpeaker": {
+     "Linda": {
+      "correctlyNamed": 0,
+      "reference": 12472,
+      "separated": 10587,
+      "solo": 6400,
+      "wronglyNamed": 0
+     },
+     "Rachel": {
+      "correctlyNamed": 0,
+      "reference": 15316,
+      "separated": 13037,
+      "solo": 9127,
+      "wronglyNamed": 0
+     },
+     "Ron": {
+      "correctlyNamed": 0,
+      "reference": 9970,
+      "separated": 8703,
+      "solo": 5886,
+      "wronglyNamed": 0
+     },
+     "Sarah": {
+      "correctlyNamed": 0,
+      "reference": 6655,
+      "separated": 5627,
+      "solo": 3641,
+      "wronglyNamed": 0
+     }
+    },
+    "detectedSpeakers": 4,
+    "falseNameFrames": 0,
+    "frameSeconds": 0.01,
+    "overlap": {
+     "covered": 15162,
+     "extra": 62,
+     "reference": 19359,
+     "separated": 15054
+    },
+    "overlapWords": {
+     "ambiguous": 476,
+     "missing": 5,
+     "oneCorrect": 164,
+     "oneWrong": 28
+    },
+    "referenceSpeakers": 4,
+    "soloNames": {
+     "correct": 0,
+     "missed": 0,
+     "unknown": 25054,
+     "unknownNamed": 0,
+     "wrong": 0
+    }
+   }
+  },
+  {
+   "audioSeconds": 356.29,
+   "diarizer": "nemotron3",
+   "liveOverlapWordNames": {
+    "correct": 0,
+    "missed": 0,
+    "unknown": 101,
+    "unknownNamed": 0,
+    "wrong": 0
+   },
+   "livePassSeconds": 2.036107063293457,
+   "liveWordNames": {
+    "correct": 0,
+    "missed": 0,
+    "unknown": 1007,
+    "unknownNamed": 0,
+    "wrong": 0
+   },
+   "meeting": "MTG_32046",
+   "pass": "live",
+   "score": {
+    "all": {
+     "covered": 29671,
+     "extra": 160,
+     "reference": 33919,
+     "separated": 29669
+    },
+    "bySpeaker": {
+     "Beth": {
+      "correctlyNamed": 0,
+      "reference": 3948,
+      "separated": 3508,
+      "solo": 3315,
+      "wronglyNamed": 0
+     },
+     "Linda": {
+      "correctlyNamed": 0,
+      "reference": 19038,
+      "separated": 16629,
+      "solo": 17480,
+      "wronglyNamed": 0
+     },
+     "Rachel": {
+      "correctlyNamed": 0,
+      "reference": 3289,
+      "separated": 2723,
+      "solo": 3006,
+      "wronglyNamed": 0
+     },
+     "Ron": {
+      "correctlyNamed": 0,
+      "reference": 6540,
+      "separated": 5774,
+      "solo": 5965,
+      "wronglyNamed": 0
+     },
+     "Sarah": {
+      "correctlyNamed": 0,
+      "reference": 1104,
+      "separated": 1035,
+      "solo": 1037,
+      "wronglyNamed": 0
+     }
+    },
+    "detectedSpeakers": 5,
+    "falseNameFrames": 0,
+    "frameSeconds": 0.01,
+    "overlap": {
+     "covered": 1842,
+     "extra": 0,
+     "reference": 3116,
+     "separated": 1842
+    },
+    "overlapWords": {
+     "ambiguous": 33,
+     "missing": 6,
+     "oneCorrect": 50,
+     "oneWrong": 12
+    },
+    "referenceSpeakers": 5,
+    "soloNames": {
+     "correct": 0,
+     "missed": 0,
+     "unknown": 30803,
+     "unknownNamed": 0,
+     "wrong": 0
+    }
+   }
+  },
+  {
+   "audioSeconds": 357.53,
+   "diarizer": "nemotron3",
+   "liveOverlapWordNames": {
+    "correct": 0,
+    "missed": 0,
+    "unknown": 998,
+    "unknownNamed": 0,
+    "wrong": 0
+   },
+   "livePassSeconds": 1.902446985244751,
+   "liveWordNames": {
+    "correct": 0,
+    "missed": 0,
+    "unknown": 1583,
+    "unknownNamed": 0,
+    "wrong": 0
+   },
+   "meeting": "MTG_32052",
+   "pass": "live",
+   "score": {
+    "all": {
+     "covered": 42654,
+     "extra": 605,
+     "reference": 50733,
+     "separated": 41667
+    },
+    "bySpeaker": {
+     "Beth": {
+      "correctlyNamed": 0,
+      "reference": 9136,
+      "separated": 7578,
+      "solo": 2833,
+      "wronglyNamed": 0
+     },
+     "Linda": {
+      "correctlyNamed": 0,
+      "reference": 5518,
+      "separated": 3992,
+      "solo": 1141,
+      "wronglyNamed": 0
+     },
+     "Rachel": {
+      "correctlyNamed": 0,
+      "reference": 13851,
+      "separated": 11262,
+      "solo": 6239,
+      "wronglyNamed": 0
+     },
+     "Ron": {
+      "correctlyNamed": 0,
+      "reference": 9618,
+      "separated": 7836,
+      "solo": 3739,
+      "wronglyNamed": 0
+     },
+     "Sarah": {
+      "correctlyNamed": 0,
+      "reference": 12610,
+      "separated": 10999,
+      "solo": 6676,
+      "wronglyNamed": 0
+     }
+    },
+    "detectedSpeakers": 5,
+    "falseNameFrames": 0,
+    "frameSeconds": 0.01,
+    "overlap": {
+     "covered": 23835,
+     "extra": 252,
+     "reference": 30105,
+     "separated": 23335
+    },
+    "overlapWords": {
+     "ambiguous": 704,
+     "missing": 13,
+     "oneCorrect": 227,
+     "oneWrong": 54
+    },
+    "referenceSpeakers": 5,
+    "soloNames": {
+     "correct": 0,
+     "missed": 0,
+     "unknown": 20628,
+     "unknownNamed": 0,
+     "wrong": 0
+    }
+   }
+  },
+  {
+   "audioSeconds": 352.6,
+   "diarizer": "nemotron3",
+   "liveOverlapWordNames": {
+    "correct": 0,
+    "missed": 0,
+    "unknown": 1264,
+    "unknownNamed": 0,
+    "wrong": 0
+   },
+   "livePassSeconds": 1.826619029045105,
+   "liveWordNames": {
+    "correct": 0,
+    "missed": 0,
+    "unknown": 1766,
+    "unknownNamed": 0,
+    "wrong": 0
+   },
+   "meeting": "MTG_32093",
+   "pass": "live",
+   "score": {
+    "all": {
+     "covered": 48500,
+     "extra": 679,
+     "reference": 55829,
+     "separated": 48045
+    },
+    "bySpeaker": {
+     "Beth": {
+      "correctlyNamed": 0,
+      "reference": 9133,
+      "separated": 7832,
+      "solo": 2214,
+      "wronglyNamed": 0
+     },
+     "Donald": {
+      "correctlyNamed": 0,
+      "reference": 5128,
+      "separated": 4684,
+      "solo": 1562,
+      "wronglyNamed": 0
+     },
+     "Rachel": {
+      "correctlyNamed": 0,
+      "reference": 22018,
+      "separated": 18439,
+      "solo": 7332,
+      "wronglyNamed": 0
+     },
+     "Ron": {
+      "correctlyNamed": 0,
+      "reference": 11423,
+      "separated": 9709,
+      "solo": 4119,
+      "wronglyNamed": 0
+     },
+     "Sarah": {
+      "correctlyNamed": 0,
+      "reference": 8127,
+      "separated": 7381,
+      "solo": 1976,
+      "wronglyNamed": 0
+     }
+    },
+    "detectedSpeakers": 5,
+    "falseNameFrames": 0,
+    "frameSeconds": 0.01,
+    "overlap": {
+     "covered": 32397,
+     "extra": 263,
+     "reference": 38626,
+     "separated": 31968
+    },
+    "overlapWords": {
+     "ambiguous": 1034,
+     "missing": 1,
+     "oneCorrect": 208,
+     "oneWrong": 21
+    },
+    "referenceSpeakers": 5,
+    "soloNames": {
+     "correct": 0,
+     "missed": 0,
+     "unknown": 17203,
+     "unknownNamed": 0,
+     "wrong": 0
+    }
+   }
+  },
+  {
+   "audioSeconds": 473.4,
+   "diarizer": "nemotron3",
+   "liveOverlapWordNames": {
+    "correct": 0,
+    "missed": 0,
+    "unknown": 1383,
+    "unknownNamed": 0,
+    "wrong": 0
+   },
+   "livePassSeconds": 2.4521310329437256,
+   "liveWordNames": {
+    "correct": 0,
+    "missed": 0,
+    "unknown": 2119,
+    "unknownNamed": 0,
+    "wrong": 0
+   },
+   "meeting": "MTG_32102",
+   "pass": "live",
+   "score": {
+    "all": {
+     "covered": 56276,
+     "extra": 865,
+     "reference": 68089,
+     "separated": 53686
+    },
+    "bySpeaker": {
+     "Beth": {
+      "correctlyNamed": 0,
+      "reference": 15123,
+      "separated": 12308,
+      "solo": 5905,
+      "wronglyNamed": 0
+     },
+     "Donald": {
+      "correctlyNamed": 0,
+      "reference": 3243,
+      "separated": 2502,
+      "solo": 1347,
+      "wronglyNamed": 0
+     },
+     "John": {
+      "correctlyNamed": 0,
+      "reference": 4913,
+      "separated": 4061,
+      "solo": 1972,
+      "wronglyNamed": 0
+     },
+     "Linda": {
+      "correctlyNamed": 0,
+      "reference": 10056,
+      "separated": 7688,
+      "solo": 2811,
+      "wronglyNamed": 0
+     },
+     "Rachel": {
+      "correctlyNamed": 0,
+      "reference": 9145,
+      "separated": 5994,
+      "solo": 2980,
+      "wronglyNamed": 0
+     },
+     "Ron": {
+      "correctlyNamed": 0,
+      "reference": 8046,
+      "separated": 6082,
+      "solo": 1998,
+      "wronglyNamed": 0
+     },
+     "Sarah": {
+      "correctlyNamed": 0,
+      "reference": 17563,
+      "separated": 15051,
+      "solo": 8592,
+      "wronglyNamed": 0
+     }
+    },
+    "detectedSpeakers": 7,
+    "falseNameFrames": 0,
+    "frameSeconds": 0.01,
+    "overlap": {
+     "covered": 32922,
+     "extra": 311,
+     "reference": 42484,
+     "separated": 31013
+    },
+    "overlapWords": {
+     "ambiguous": 994,
+     "missing": 15,
+     "oneCorrect": 304,
+     "oneWrong": 70
+    },
+    "referenceSpeakers": 7,
+    "soloNames": {
+     "correct": 0,
+     "missed": 0,
+     "unknown": 25605,
+     "unknownNamed": 0,
+     "wrong": 0
+    }
+   }
+  }
+ ]
+}
