@@ -1,13 +1,48 @@
+import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import numpy as np
 
+import aecmos
+import candidates
 import check_timing
 import harness
 import metrics
+
+
+class ScorerSetupTests(TestCase):
+    def test_aecmos_extracts_features_without_downloading_weights(self) -> None:
+        with patch("onnxruntime.InferenceSession"):
+            scorer = aecmos.AECMOS()
+        features = scorer._mel(np.zeros(16000, dtype=np.float32))
+        self.assertEqual(features.shape[1], 160)
+        self.assertTrue(np.isfinite(features).all())
+
+    def test_dtln_finishes_the_last_partial_block(self) -> None:
+        with patch("onnxruntime.InferenceSession", side_effect=[MagicMock(), MagicMock()]):
+            network = candidates.DTLN(128)
+        network.names1 = network.names2 = ["input", "state", "reference"]
+        network.model1.run.return_value = (np.ones((1, 1, 257)), None)
+        network.model2.run.return_value = (np.ones((1, 1, 512)), None)
+        signal = np.ones(network.HOP + 1, dtype=np.float32)
+        output = network.process(signal, signal)
+        self.assertEqual(len(output), len(signal))
+        self.assertEqual(output[-1], 2)
+
+    def test_dtln_loads_each_network_once_across_clips(self) -> None:
+        with (
+            patch.dict(candidates._dtln_cache, clear=True),
+            patch.object(candidates, "DTLN") as load,
+            patch.object(candidates, "read"),
+            patch.object(candidates, "write"),
+        ):
+            run = candidates.dtln(512)
+            for name in ("first", "second"):
+                run(Path(name), Path("reference"), Path("output"))
+            load.assert_called_once_with(512)
 
 
 class SpeechPreservationTests(TestCase):
@@ -20,6 +55,52 @@ class SpeechPreservationTests(TestCase):
 
 
 class RealCasesTests(TestCase):
+    def test_missing_synthetic_audio_cannot_silently_reduce_the_suite(self) -> None:
+        with TemporaryDirectory() as folder, patch.object(harness, "CACHE", Path(folder)):
+            (Path(folder) / "synthetic_rows.json").write_text('[{"fileid": 1}]')
+            with self.assertRaisesRegex(FileNotFoundError, "nearend_mic_fileid_1.wav"):
+                harness.synthetic_cases(None)
+
+    def test_a_missing_device_is_still_in_the_download_listing(self) -> None:
+        with TemporaryDirectory() as folder, patch.object(harness, "CACHE", Path(folder)):
+            (Path(folder) / "blind_clean_listing.txt").write_text("device_doubletalk_lpb.wav")
+            with self.assertRaisesRegex(FileNotFoundError, "device_farend_singletalk_mic.wav"):
+                harness.real_cases(None)
+
+    def test_missing_device_track_cannot_silently_reduce_the_suite(self) -> None:
+        with TemporaryDirectory() as folder, patch.object(harness, "CACHE", Path(folder)):
+            mic = Path(folder) / "real/clean/device_farend_singletalk_mic.wav"
+            mic.parent.mkdir(parents=True)
+            mic.touch()
+            with self.assertRaisesRegex(FileNotFoundError, "device_farend_singletalk_lpb.wav"):
+                harness.real_cases(None)
+
+    def test_a_short_output_cannot_hide_the_microphone_tail(self) -> None:
+        with TemporaryDirectory() as folder:
+            mic = Path(folder) / "mic.wav"
+            out = Path(folder) / "short.wav"
+            candidates.write(mic, np.ones(16000) * 0.1)
+            candidates.write(out, np.ones(8000) * 0.1)
+            case = harness.Case("clip", "real", mic, mic, None, "st", 1)
+            with self.assertRaisesRegex(ValueError, "8000.*16000"):
+                harness.score_case(case, out, {str(mic): {}, str(out): {}}, None)
+
+    def test_reference_ends_at_the_microphone_boundary(self) -> None:
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            mic = root / "mic.wav"
+            candidates.write(mic, np.ones(10) * 0.25)
+            for size in (6, 10, 12):
+                ref = root / f"ref-{size}.wav"
+                harness.sf.write(ref, np.ones(size) * 0.5, harness.RATE, subtype="PCM_16")
+                case = harness.Case("device", "real", mic, ref, None, "dt", 10 / harness.RATE)
+                prepared = harness.match_reference_length(case, root / "input")
+                expected = np.zeros(10)
+                expected[:size] = 0.5
+                np.testing.assert_array_equal(candidates.read(prepared.ref), expected)
+                self.assertEqual(prepared.mic, mic)
+                self.assertEqual(harness.sf.info(ref).frames, size)
+
     def test_device_ids_can_contain_underscores(self) -> None:
         with TemporaryDirectory() as folder, patch.object(harness, "CACHE", Path(folder)):
             root = Path(folder) / "real/clean"
@@ -38,6 +119,28 @@ class RealCasesTests(TestCase):
 
 
 class FreshAudioTests(TestCase):
+    def test_switching_recognizers_cannot_reuse_another_engines_words(self) -> None:
+        with TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+            audio = root / "input.wav"
+            audio.write_bytes(b"same audio")
+            binary = root / "eval"
+            binary.write_bytes(b"same binary")
+
+            def transcribe(command, **kwargs):
+                engine = command[command.index("--engine") + 1]
+                output = Path(command[command.index("--json") + 1])
+                output.write_text(json.dumps([{"file": str(audio), "engine": engine}]))
+
+            with (
+                patch.object(candidates, "PIPIT_EVAL", binary),
+                patch.object(harness.subprocess, "run", side_effect=transcribe) as run,
+            ):
+                for engine in ("parakeet", "cohere-2", "parakeet"):
+                    records = harness.transcribe([audio], root, "candidate", engine)
+                    self.assertEqual(records[str(audio)]["engine"], engine)
+                self.assertEqual(run.call_count, 2)
+
     def test_a_rerun_processes_the_new_audio_in_the_same_work_directory(self) -> None:
         with TemporaryDirectory() as folder:
             root = Path(folder).resolve()

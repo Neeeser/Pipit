@@ -1,6 +1,6 @@
 """Scores for one cleaned clip.
 
-Signal scores need only the audio. Transcript scores need parakeet output for
+Signal scores need only the audio. Transcript scores use the same recognizer for
 the clip, the call audio, and the near-end truth, produced in one batch by
 ``pipit-eval asr --json`` so the model loads once per candidate.
 """

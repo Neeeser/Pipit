@@ -81,15 +81,17 @@ class DTLN:
 
     def process(self, mic: np.ndarray, ref: np.ndarray) -> np.ndarray:
         n = min(len(mic), len(ref))
-        mic, ref = mic[:n], ref[:n]
         block, hop = self.BLOCK, self.HOP
+        # The network takes complete hops. Keep the last partial hop in the score.
+        padding = -n % hop
+        mic, ref = np.pad(mic[:n], (0, padding)), np.pad(ref[:n], (0, padding))
         state1 = np.zeros((1, 2, self.units, 2), np.float32)
         state2 = np.zeros((1, 2, self.units, 2), np.float32)
         in_mic = np.zeros(block, np.float32)
         in_ref = np.zeros(block, np.float32)
         out_buffer = np.zeros(block, np.float32)
-        out = np.zeros(n, np.float32)
-        for i in range(n // hop):
+        out = np.zeros(len(mic), np.float32)
+        for i in range(len(mic) // hop):
             in_mic[:-hop] = in_mic[hop:]
             in_mic[-hop:] = mic[i * hop:(i + 1) * hop]
             in_ref[:-hop] = in_ref[hop:]
@@ -117,7 +119,7 @@ class DTLN:
             out_buffer[-hop:] = 0
             out_buffer += block_out[0, 0]
             out[i * hop:(i + 1) * hop] = out_buffer[:hop]
-        return out
+        return out[:n]
 
 
 _dtln_cache: dict[int, DTLN] = {}
@@ -125,7 +127,9 @@ _dtln_cache: dict[int, DTLN] = {}
 
 def dtln(units: int):
     def run(mic: Path, ref: Path, out: Path) -> None:
-        model = _dtln_cache.setdefault(units, DTLN(units))
+        if units not in _dtln_cache:
+            _dtln_cache[units] = DTLN(units)
+        model = _dtln_cache[units]
         write(out, model.process(read(mic), read(ref)))
 
     run.__name__ = f"dtln{units}"

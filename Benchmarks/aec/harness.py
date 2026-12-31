@@ -29,7 +29,7 @@ import os
 import subprocess
 import sys
 import time
-from dataclasses import dataclass, asdict
+from dataclasses import dataclass, asdict, replace
 from pathlib import Path
 
 import numpy as np
@@ -57,6 +57,12 @@ class Case:
 # --- case lists ---------------------------------------------------------------
 
 
+def require_inputs(*paths: Path) -> None:
+    for path in paths:
+        if not path.is_file():
+            raise FileNotFoundError(f"Missing {path.name}. Run Benchmarks/aec/fetch.py to restore the public clips.")
+
+
 def synthetic_cases(limit: int | None) -> list[Case]:
     rows = json.load(open(CACHE / "synthetic_rows.json"))
     cases = []
@@ -65,8 +71,7 @@ def synthetic_cases(limit: int | None) -> list[Case]:
         mic = CACHE / "synthetic/nearend_mic_signal" / f"nearend_mic_fileid_{fid}.wav"
         ref = CACHE / "synthetic/farend_speech" / f"farend_speech_fileid_{fid}.wav"
         truth = CACHE / "synthetic/nearend_speech" / f"nearend_speech_fileid_{fid}.wav"
-        if not (mic.exists() and ref.exists() and truth.exists()):
-            continue
+        require_inputs(mic, ref, truth)
         cases.append(Case(f"syn{fid}", "synthetic", mic, ref, truth, "dt", 10.0))
     return cases
 
@@ -76,18 +81,34 @@ def real_cases(limit: int | None) -> list[Case]:
     cases = []
     # Device ids can hold underscores, so the scenario suffix is cut off rather
     # than splitting at the first one, which dropped 28 of the 100 devices.
-    scenarios = ("_farend_singletalk_mic.wav", "_nearend_singletalk_mic.wav", "_doubletalk_mic.wav")
-    devices = sorted({p.name[: -len(s)] for p in root.glob("*_mic.wav") for s in scenarios if p.name.endswith(s)})
+    scenarios = (("farend_singletalk", "st"), ("nearend_singletalk", "nst"), ("doubletalk", "dt"))
+    suffixes = [f"_{name}_{track}.wav" for name, _ in scenarios for track in ("mic", "lpb")]
+    listing = CACHE / "blind_clean_listing.txt"
+    names = listing.read_text().splitlines() if listing.is_file() else [p.name for p in root.glob("*.wav")]
+    devices = sorted({name[:-len(s)] for name in names for s in suffixes if name.endswith(s)})
     for device in devices[:limit]:
-        for scenario, talk in (("farend_singletalk", "st"), ("nearend_singletalk", "nst"), ("doubletalk", "dt")):
+        for scenario, talk in scenarios:
             mic = root / f"{device}_{scenario}_mic.wav"
             ref = root / f"{device}_{scenario}_lpb.wav"
-            if not (mic.exists() and ref.exists()):
-                continue
+            require_inputs(mic, ref)
             seconds = sf.info(mic).duration
             # Near-end single talk holds no echo, so the untouched microphone is the truth.
             cases.append(Case(f"{device}_{talk}", "real", mic, ref, mic if talk == "nst" else None, talk, seconds))
     return cases
+
+
+def match_reference_length(case: Case, folder: Path) -> Case:
+    """Some cancellers stop at the shorter track. Keep the entire microphone for every candidate."""
+    frames = sf.info(case.mic).frames
+    if sf.info(case.ref).frames == frames:
+        return case
+    ref = cand.read(case.ref)
+    matched = np.zeros(frames, dtype=np.float32)
+    matched[:len(ref)] = ref[:frames]
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / f"{case.id}.ref.wav"
+    sf.write(path, matched, RATE, subtype="PCM_16")
+    return replace(case, ref=path)
 
 
 def decode(source: Path, dest: Path, start: float | None = None, seconds: float | None = None) -> Path:
@@ -156,10 +177,10 @@ def mix_cases(spec: Path, work: Path) -> list[Case]:
 # --- transcription ------------------------------------------------------------
 
 
-def transcribe(files: list[Path], work: Path, tag: str) -> dict[str, dict]:
-    """parakeet over every file not already in the cache, one process."""
-    engine = hashlib.sha256(cand.PIPIT_EVAL.read_bytes()).hexdigest()
-    cache_dir = work / "asr" / engine
+def transcribe(files: list[Path], work: Path, tag: str, engine: str) -> dict[str, dict]:
+    """Transcribe every uncached file with one model load."""
+    binary = hashlib.sha256(cand.PIPIT_EVAL.read_bytes()).hexdigest()
+    cache_dir = work / "asr" / binary / engine
     cache_dir.mkdir(parents=True, exist_ok=True)
     results: dict[str, dict] = {}
     pending = []
@@ -171,8 +192,8 @@ def transcribe(files: list[Path], work: Path, tag: str) -> dict[str, dict]:
         else:
             pending.append((file, cached))
     if pending:
-        out = work / f"asr-{tag}-{int(time.time())}.json"
-        command = [str(cand.PIPIT_EVAL), "asr", "--engine", "parakeet", "--json", str(out)]
+        out = work / f"asr-{engine}-{tag}-{int(time.time())}.json"
+        command = [str(cand.PIPIT_EVAL), "asr", "--engine", engine, "--json", str(out)]
         for file, _ in pending:
             command += ["--audio", str(file)]
         subprocess.run(command, check=True, capture_output=True)
@@ -190,6 +211,8 @@ def transcribe(files: list[Path], work: Path, tag: str) -> dict[str, dict]:
 
 def score_case(case: Case, out: Path, asr: dict, aecmos, skip_seconds: float = 0.0) -> dict:
     mic, ref, output = cand.read(case.mic), cand.read(case.ref), cand.read(out)
+    if case.tier in ("synthetic", "real") and len(output) != len(mic):
+        raise ValueError(f"{case.id} produced {len(output)} frames for {len(mic)} microphone frames.")
     n = min(len(mic), len(ref), len(output))
     mic, ref, output = mic[:n], ref[:n], output[:n]
     row: dict = {"case": case.id, "tier": case.tier, "talk": case.talk_type, "seconds": case.seconds}
@@ -275,6 +298,10 @@ def main() -> int:
     parser.add_argument("--start", type=float, default=300.0, help="meetings: excerpt start")
     parser.add_argument("--seconds", type=float, help="meetings: excerpt length, whole meeting if unset")
     parser.add_argument("--offset-shift", type=float, default=0.0, help="shift the reference by this many seconds before every candidate")
+    parser.add_argument(
+        "--asr-engine", choices=("parakeet", "cohere-2", "cohere-2-nano"), default="parakeet",
+        help="Transcribe the reference and every candidate with this recognizer.",
+    )
     parser.add_argument("--no-aecmos", action="store_true")
     parser.add_argument("--skip-seconds", type=float, default=0.0, help="leave each clip's opening out of the transcript scores")
     args = parser.parse_args()
@@ -289,7 +316,7 @@ def main() -> int:
     if args.tier == "synthetic":
         cases = synthetic_cases(args.limit)
     elif args.tier == "real":
-        cases = real_cases(args.limit)
+        cases = [match_reference_length(case, work / "input") for case in real_cases(args.limit)]
     elif args.tier == "meetings":
         cases = meeting_cases(args.meetings, work, args.start, args.seconds)
         if args.limit:
@@ -321,7 +348,7 @@ def main() -> int:
     aecmos = None if args.no_aecmos or args.tier in ("meetings", "mixes") else __import__("aecmos").AECMOS()
 
     static_files = [c.ref for c in cases] + [c.truth for c in cases if c.truth] + ([c.mic for c in cases] if args.tier == "meetings" else [])
-    asr = transcribe(sorted(set(static_files)), args.work, "inputs")
+    asr = transcribe(sorted(set(static_files)), args.work, "inputs", args.asr_engine)
 
     results = {}
     for name, run in chosen.items():
@@ -337,7 +364,7 @@ def main() -> int:
         elapsed = time.time() - started
         rejected = [case.mic for case, decision in zip(cases, decisions)
                     if decision is not None and decision != "cleaned"]
-        asr.update(transcribe(outputs + rejected, args.work, name))
+        asr.update(transcribe(outputs + rejected, args.work, name, args.asr_engine))
         rows = [score_case(case, out, asr, aecmos, args.skip_seconds) for case, out in zip(cases, outputs)]
         variants = {name: rows}
         if name == "shipped":
@@ -362,6 +389,8 @@ def main() -> int:
             print(f"{label:28s} " + " ".join(f"{k}={v}" for k, v in summary.items()), flush=True)
 
     tag = f"{args.tier}{'-shift' + str(args.offset_shift) if args.offset_shift else ''}{'-skip' + str(args.skip_seconds) if args.skip_seconds else ''}"
+    if args.asr_engine != "parakeet":
+        tag += f"-{args.asr_engine}"
     # Only compare candidates run on the same cases in this invocation.
     result_file = args.work / f"results-{tag}.json"
     result_file.write_text(json.dumps(results, indent=1))
