@@ -1,33 +1,26 @@
 #!/usr/bin/env python3
-"""Write Benchmarks/baselines.json from a bench run's own output.
+"""Build score limits from complete pipit-eval bench runs.
 
-`pipit-eval bench --out FILE` writes one JSON object per case, holding the
-configuration it ran under and the score it produced. This reads those objects
-and keeps the six numbers the regression rule reads, keyed
-"<engine>/<diarizer>/<meeting>".
-
-    scripts/eval.sh bench --suite ami-core --engine parakeet --diarizer local \
-        --out /tmp/parakeet.json
-    python3 scripts/build-bench-baselines.py /tmp/parakeet.json \
-        --out Benchmarks/baselines.json
-
-Cases that did not reach `complete` are refused: a baseline recorded from a
-partial run pins a number the pipeline never actually produced. Tolerances are
-carried over from the existing file if there is one, so widening or narrowing
-them survives a regeneration.
-
-Several rows sharing a key, which is what `--repeats N` writes, are aggregated
-the way the gate aggregates them: the mean over wer, werNoFiller, attribution
-and der, and the worst over repeatedNgrams. That is `BenchAggregate.deciding`
-in `Sources/PipitBench`. Keeping the last row instead recorded run N while
-the gate compared the mean of N.
+Use --shipping-calls DIR to refresh the model comparison or --ami-controls
+for Parakeet's additional checks. For other configurations use --out FILE.
+Keep existing tolerances and aggregate repeats like BenchAggregate.deciding.
 """
 
 import argparse
 import json
-import os
-import sys
+import math
+from pathlib import Path
+from typing import Optional
 
+BENCHMARKS = Path(__file__).resolve().parents[1] / "Benchmarks"
+COMMITTED = BENCHMARKS / "baselines.json"
+SAVED_MODELS = {
+    "parakeet": "fluidaudio-parakeet-tdt-v3",
+    "cohere-2": "fluidvoice-cohere-transcribe-2-coreml-8bit",
+    "cohere-2-nano": "fluidvoice-cohere-transcribe-2-nano-coreml-8bit",
+    "apple": "apple-speechanalyzer",
+}
+DIARIZER = "fluidaudio-nemotron3-offline-0.18.7"
 DEFAULT_TOLERANCES = {"attribution": 1.0, "der": 2.0, "tcpWer": 2.0, "wer": 1.5}
 
 
@@ -56,36 +49,104 @@ def mean(values) -> float:
     return sum(values) / len(values)
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("results", nargs="+", help="bench --out files")
-    parser.add_argument("--out", default="Benchmarks/baselines.json")
-    args = parser.parse_args()
+def saved_pipeline(runs: dict[str, list[dict]], directory: Optional[Path], existing: dict) -> dict:
+    manifest = json.loads((BENCHMARKS / "manifest.json").read_text())
+    deciding = manifest["suites"]["deciding"]
+    calls = {
+        f"{meeting}-{variant['name']}" for meeting in manifest["calls"]["meetings"]
+        for variant in manifest["calls"]["variants"]
+    }
+    required = {f"{engine}/local/{case}" for engine in SAVED_MODELS for case in deciding}
+    required.update(f"{engine}/local/{case}" for engine in SAVED_MODELS if engine != "apple" for case in calls)
+    if directory is None:
+        core = set(manifest["suites"]["ami-core"])
+        for shared in core.intersection(deciding):
+            runs.pop(f"parakeet/local/{shared}", None)
+        required = {f"parakeet/local/{case}" for case in core.difference(deciding)}
+        if "savedPipeline" not in existing:
+            raise ValueError("Refresh the model comparison before updating the AMI controls.")
+    if required != runs.keys():
+        raise ValueError(f"Campaign is missing {len(required - runs.keys())} cases and has "
+                         f"{len(runs.keys() - required)} unexpected cases. Check the engines and suites.")
 
-    runs: dict[str, list[dict]] = {}
-    for path in args.results:
-        with open(path) as handle:
-            rows = json.load(handle)
+    files = {}
+    repeats = {}
+    for key, rows in runs.items():
+        sample = rows[0]
+        suite = "calls" if sample["score"]["meeting"] in calls else "deciding"
+        count = repeats.setdefault((sample["engine"], suite), len(rows))
+        if sorted(row["run"] for row in rows) != list(range(1, count + 1)):
+            raise ValueError(f"{key} has missing or duplicate run numbers.")
         for row in rows:
             score = row["score"]
-            meeting = score["meeting"]
-            if row.get("state") != "complete":
-                print(f"{meeting}: state {row.get('state')}, not a baseline", file=sys.stderr)
-                return 1
-            key = f"{row['engine']}/{row['diarizer']}/{meeting}"
-            runs.setdefault(key, []).append(score)
+            if (row.get("speakerGrouping") != "display-name" or row.get("sensorAttribution") != "current"
+                    or row["transcriptionModels"] != [SAVED_MODELS[row["engine"]]]
+                    or row["diarizationBackends"] != [DIARIZER]):
+                raise ValueError(f"{key} used a different model or scoring mode. Rerun the saved transcript suite.")
+            metrics = (score[name] for name in ("wer", "werNoFiller", "tcpWer", "der", "attribution"))
+            if not all(type(value) in (int, float) and math.isfinite(value) for value in metrics):
+                raise ValueError(f"{key} has invalid scores.")
+            if type(score["repeatedNgrams"]) is not int or score["repeatedNgrams"] < 0:
+                raise ValueError(f"{key} has an invalid count of repeated passages.")
+            case = score["meeting"]
+            if case not in calls:
+                continue
+            desc = json.loads((directory / case / "case.json").read_text())
+            call = row["call"]
+            if (desc["case"] != case or desc["generatorVersion"] != 3
+                    or call["generatedEchoCorrelation"] != desc["echo"]["correlation"]
+                    or call.get("echoToLocalVoiceDB") != desc["echo"].get("echoToLocalVoiceDB")
+                    or row.get("callFiles") != desc["files"]):
+                raise ValueError(f"{case} used a different mix. Supply the version 3 calls that produced these scores.")
+            files[case] = desc["files"]
+    if directory is None:
+        return existing["savedPipeline"]
+    return {"models": SAVED_MODELS, "diarizer": DIARIZER, "calls": files}
 
-    entries = {key: deciding(scores) for key, scores in runs.items()}
 
-    tolerances = DEFAULT_TOLERANCES
-    if os.path.exists(args.out):
-        with open(args.out) as handle:
-            tolerances = json.load(handle).get("tolerances", DEFAULT_TOLERANCES)
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("results", nargs="+", type=Path, help="bench --out files")
+    parser.add_argument("--out", type=Path, default=COMMITTED)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--shipping-calls", type=Path, help="Directory with the 30 generated call folders")
+    mode.add_argument("--ami-controls", action="store_true", help="Only update the extra ami-core cases")
+    args = parser.parse_args()
+    refreshing = bool(args.shipping_calls or args.ami_controls)
 
-    document = {"entries": dict(sorted(entries.items())), "tolerances": tolerances}
-    with open(args.out, "w") as handle:
-        handle.write(json.dumps(document, indent=2, sort_keys=True) + "\n")
-    print(f"wrote {len(entries)} baselines to {args.out}")
+    try:
+        existing = json.loads(args.out.read_text()) if args.out.exists() else {}
+        if (args.out.resolve() == COMMITTED or "savedPipeline" in existing) and not refreshing:
+            parser.error("Use --shipping-calls or --ami-controls, or choose a different --out file.")
+        runs: dict[str, list[dict]] = {}
+        for path in args.results:
+            for row in json.loads(path.read_text()):
+                key = f"{row['engine']}/{row['diarizer']}/{row['score']['meeting']}"
+                if row.get("state") != "complete":
+                    parser.error(f"{key} did not finish. Resume the benchmark before recording a baseline.")
+                runs.setdefault(key, []).append(row)
+
+        document = {"tolerances": existing.get("tolerances", DEFAULT_TOLERANCES)}
+        entries = {}
+        if refreshing:
+            document["savedPipeline"] = saved_pipeline(runs, args.shipping_calls, existing)
+            # Each campaign preserves the scores from the other one.
+            entries.update({key: entry for key, entry in existing.get("entries", {}).items()
+                            if args.ami_controls or key.startswith("parakeet/local/")})
+        if not runs:
+            parser.error("The result files contain no scores.")
+        for key, rows in runs.items():
+            entry = deciding([row["score"] for row in rows])
+            prior = existing.get("entries", {}).get(key)
+            if refreshing and prior and entry["repeatedNgrams"] > prior["repeatedNgrams"]:
+                parser.error(f"{key} exceeded its repeat budget. Check the transcript before refreshing the baseline.")
+            entries[key] = entry
+        document["entries"] = entries
+        data = json.dumps(document, indent=2, sort_keys=True, allow_nan=False)
+    except (KeyError, ValueError, TypeError, OSError) as error:
+        parser.error(f"Cannot build the baselines. Check the result files and call folders. {error}")
+    args.out.write_text(data + "\n")
+    print(f"Wrote {len(entries)} baselines to {args.out}")
     return 0
 
 

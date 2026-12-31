@@ -1,417 +1,1591 @@
 {
   "entries": {
     "apple/local/Bed016": {
-      "attribution": 0.5832012678288431,
-      "der": 0.6233193132455354,
-      "repeatedNgrams": 2,
-      "tcpWer": 0.8302687411598303,
-      "wer": 0.6343705799151343,
-      "werNoFiller": 0.6310319227913883
+      "attribution": 0.7400950871632329,
+      "der": 0.6007033027649452,
+      "repeatedNgrams": 0,
+      "tcpWer": 0.6803394625176803,
+      "wer": 0.6393210749646393,
+      "werNoFiller": 0.6362286562731997
     },
     "apple/local/Bmr019": {
-      "attribution": 0.6788685524126455,
-      "der": 0.5557122234531843,
+      "attribution": 0.8369384359400999,
+      "der": 0.5269748548024306,
       "repeatedNgrams": 5,
-      "tcpWer": 0.8426344896933132,
-      "wer": 0.6872800402212166,
-      "werNoFiller": 0.6815459989112683
+      "tcpWer": 0.751131221719457,
+      "wer": 0.681246857717446,
+      "werNoFiller": 0.6750136091453457
     },
     "apple/local/Bsr001": {
-      "attribution": 0.704225352112676,
-      "der": 0.413392764590028,
+      "attribution": 0.7211267605633803,
+      "der": 0.4091427386752358,
       "repeatedNgrams": 0,
-      "tcpWer": 0.734733756717147,
-      "wer": 0.5740107474352711,
-      "werNoFiller": 0.5593047034764826
+      "tcpWer": 0.6912554958475818,
+      "wer": 0.5744992672203224,
+      "werNoFiller": 0.5598159509202454
     },
     "apple/local/Btr001": {
-      "attribution": 0.4085545722713864,
-      "der": 0.8139344931797762,
+      "attribution": 0.4424778761061947,
+      "der": 0.763266084020801,
       "repeatedNgrams": 1,
-      "tcpWer": 0.842622950819672,
-      "wer": 0.7923497267759562,
-      "werNoFiller": 0.7924743443557581
+      "tcpWer": 0.8224043715846995,
+      "wer": 0.7923497267759563,
+      "werNoFiller": 0.7924743443557583
     },
     "apple/local/EN2002a": {
-      "attribution": 0.9323076923076923,
-      "der": 0.3300077002912719,
+      "attribution": 0.9784615384615385,
+      "der": 0.31323445712946535,
       "repeatedNgrams": 0,
-      "tcpWer": 0.5329341317365269,
+      "tcpWer": 0.4491017964071856,
       "wer": 0.44461077844311375,
-      "werNoFiller": 0.4244833068362481
+      "werNoFiller": 0.424483306836248
     },
     "apple/local/EN2002b": {
-      "attribution": 0.8630393996247655,
-      "der": 0.501776988005331,
+      "attribution": 0.9437148217636022,
+      "der": 0.4716237227898712,
       "repeatedNgrams": 0,
-      "tcpWer": 0.6637795275590551,
-      "wer": 0.48740157480314955,
-      "werNoFiller": 0.46
+      "tcpWer": 0.47716535433070867,
+      "wer": 0.4874015748031496,
+      "werNoFiller": 0.4608333333333333
     },
     "apple/local/EN2002d": {
-      "attribution": 0.8670411985018727,
-      "der": 0.5056044835868695,
+      "attribution": 0.9569288389513109,
+      "der": 0.47526592702733617,
       "repeatedNgrams": 0,
-      "tcpWer": 0.6616643929058663,
+      "tcpWer": 0.4870395634379263,
       "wer": 0.5075034106412005,
       "werNoFiller": 0.4862914862914863
     },
     "apple/local/IS1009a": {
-      "attribution": 0.9524421593830334,
-      "der": 0.1401859359709213,
+      "attribution": 0.9704370179948586,
+      "der": 0.1394170278204949,
       "repeatedNgrams": 0,
-      "tcpWer": 0.355877616747182,
-      "wer": 0.2898550724637681,
-      "werNoFiller": 0.23958333333333334
+      "tcpWer": 0.3244766505636071,
+      "wer": 0.2890499194847021,
+      "werNoFiller": 0.2387152777777778
     },
     "apple/local/IS1009c": {
-      "attribution": 0.9574413863404688,
-      "der": 0.07063397217427227,
-      "repeatedNgrams": 3,
-      "tcpWer": 0.30083078268473984,
+      "attribution": 0.9872579001019368,
+      "der": 0.06794877469422683,
+      "repeatedNgrams": 2,
+      "tcpWer": 0.24529951902055094,
       "wer": 0.2310887625710538,
-      "werNoFiller": 0.14803775459513163
+      "werNoFiller": 0.14754098360655737
     },
     "apple/local/MTG_32000": {
-      "attribution": 0.913375796178344,
-      "der": 0.2122990169930656,
+      "attribution": 0.9808917197452229,
+      "der": 0.18124666615865276,
       "repeatedNgrams": 0,
-      "tcpWer": 0.5157534246575343,
-      "wer": 0.39657534246575343,
-      "werNoFiller": 0.3659605551497444
+      "tcpWer": 0.41027397260273973,
+      "wer": 0.3958904109589041,
+      "werNoFiller": 0.36449963476990505
     },
     "apple/local/MTG_32046": {
-      "attribution": 0.9205298013245033,
-      "der": 0.0685619880223033,
+      "attribution": 0.9900662251655629,
+      "der": 0.04092379706752943,
       "repeatedNgrams": 0,
-      "tcpWer": 0.3785926660059465,
-      "wer": 0.23488602576808723,
-      "werNoFiller": 0.19659936238044637
+      "tcpWer": 0.24380574826560952,
+      "wer": 0.2348860257680872,
+      "werNoFiller": 0.19553666312433582
     },
     "apple/local/MTG_32052": {
-      "attribution": 0.7948717948717948,
-      "der": 0.3599262976321154,
+      "attribution": 0.9726495726495726,
+      "der": 0.265642151481888,
       "repeatedNgrams": 0,
-      "tcpWer": 0.7915617128463476,
-      "wer": 0.4527707808564232,
-      "werNoFiller": 0.42904290429042896
+      "tcpWer": 0.5314861460957179,
+      "wer": 0.45151133501259444,
+      "werNoFiller": 0.4277227722772277
     },
     "apple/local/MTG_32093": {
-      "attribution": 0.8745019920318725,
-      "der": 0.3720067127089653,
+      "attribution": 0.9880478087649402,
+      "der": 0.3497708642612793,
       "repeatedNgrams": 21,
-      "tcpWer": 0.760475651189128,
-      "wer": 0.5900339750849377,
-      "werNoFiller": 0.5769230769230769
+      "tcpWer": 0.6183465458663646,
+      "wer": 0.5894677236693092,
+      "werNoFiller": 0.5763313609467455
     },
     "apple/local/MTG_32102": {
-      "attribution": 0.751358695652174,
-      "der": 0.40452085323145487,
+      "attribution": 0.9375,
+      "der": 0.2994906080865966,
       "repeatedNgrams": 0,
-      "tcpWer": 0.8566037735849057,
-      "wer": 0.5028301886792453,
+      "tcpWer": 0.555188679245283,
+      "wer": 0.5033018867924528,
       "werNoFiller": 0.4912109375
     },
-    "parakeet/local/Bed016": {
-      "attribution": 0.6418383518225039,
-      "der": 0.6173550299937944,
+    "cohere-2-nano/local/Bed016": {
+      "attribution": 0.8335974643423137,
+      "der": 0.5357512238847135,
       "repeatedNgrams": 0,
-      "tcpWer": 0.8550212164073551,
-      "wer": 0.516973125884017,
-      "werNoFiller": 0.5115070527097253
+      "tcpWer": 0.611032531824611,
+      "wer": 0.49363507779349364,
+      "werNoFiller": 0.48552338530066813
+    },
+    "cohere-2-nano/local/Bmr019": {
+      "attribution": 0.8668885191347754,
+      "der": 0.4996810689226844,
+      "repeatedNgrams": 0,
+      "tcpWer": 0.7355455002513827,
+      "wer": 0.5982905982905983,
+      "werNoFiller": 0.5753946652150245
+    },
+    "cohere-2-nano/local/Bsr001": {
+      "attribution": 0.7718309859154929,
+      "der": 0.34767285166372963,
+      "repeatedNgrams": 0,
+      "tcpWer": 0.6590131900341963,
+      "wer": 0.47923790913532,
+      "werNoFiller": 0.4647239263803681
+    },
+    "cohere-2-nano/local/Btr001": {
+      "attribution": 0.4616519174041298,
+      "der": 0.7528655830542623,
+      "repeatedNgrams": 0,
+      "tcpWer": 0.8245901639344262,
+      "wer": 0.7081967213114754,
+      "werNoFiller": 0.7001140250855188
+    },
+    "cohere-2-nano/local/EN2002a": {
+      "attribution": 0.9923076923076923,
+      "der": 0.3171850413472162,
+      "repeatedNgrams": 0,
+      "tcpWer": 0.38173652694610777,
+      "wer": 0.37574850299401197,
+      "werNoFiller": 0.3600953895071542
+    },
+    "cohere-2-nano/local/EN2002a-headphones": {
+      "attribution": 0.9938461538461538,
+      "der": 0.2671666276072182,
+      "repeatedNgrams": 0,
+      "tcpWer": 0.2911676646706587,
+      "wer": 0.37200598802395207,
+      "werNoFiller": 0.35532591414944353
+    },
+    "cohere-2-nano/local/EN2002a-laptop": {
+      "attribution": 0.9938461538461538,
+      "der": 0.2757373865881014,
+      "repeatedNgrams": 0,
+      "tcpWer": 0.2964071856287425,
+      "wer": 0.3772455089820359,
+      "werNoFiller": 0.36089030206677264
+    },
+    "cohere-2-nano/local/EN2002a-laptop-far-end-dropouts": {
+      "attribution": 0.9923076923076923,
+      "der": 0.2785161873514346,
+      "repeatedNgrams": 0,
+      "tcpWer": 0.2949101796407186,
+      "wer": 0.38323353293413176,
+      "werNoFiller": 0.3696343402225755
+    },
+    "cohere-2-nano/local/EN2002a-laptop-far-end-late": {
+      "attribution": 0.9938461538461538,
+      "der": 0.2769426495697881,
+      "repeatedNgrams": 0,
+      "tcpWer": 0.2971556886227545,
+      "wer": 0.37649700598802394,
+      "werNoFiller": 0.3585055643879173
+    },
+    "cohere-2-nano/local/EN2002a-laptop-meet": {
+      "attribution": 0.9938461538461538,
+      "der": 0.2757373865881014,
+      "repeatedNgrams": 0,
+      "tcpWer": 0.2964071856287425,
+      "wer": 0.3772455089820359,
+      "werNoFiller": 0.36089030206677264
+    },
+    "cohere-2-nano/local/EN2002a-laptop-strong": {
+      "attribution": 0.9938461538461538,
+      "der": 0.27714352673340253,
+      "repeatedNgrams": 0,
+      "tcpWer": 0.2986526946107784,
+      "wer": 0.3772455089820359,
+      "werNoFiller": 0.36089030206677264
+    },
+    "cohere-2-nano/local/EN2002b": {
+      "attribution": 0.9718574108818011,
+      "der": 0.46365504220346515,
+      "repeatedNgrams": 0,
+      "tcpWer": 0.4,
+      "wer": 0.4086614173228346,
+      "werNoFiller": 0.3858333333333333
+    },
+    "cohere-2-nano/local/EN2002b-headphones": {
+      "attribution": 0.9718574108818011,
+      "der": 0.38307974233673925,
+      "repeatedNgrams": 0,
+      "tcpWer": 0.3283464566929134,
+      "wer": 0.4401574803149606,
+      "werNoFiller": 0.4225
+    },
+    "cohere-2-nano/local/EN2002b-laptop": {
+      "attribution": 0.9681050656660413,
+      "der": 0.39207574411372725,
+      "repeatedNgrams": 0,
+      "tcpWer": 0.3354330708661417,
+      "wer": 0.4440944881889764,
+      "werNoFiller": 0.4266666666666667
+    },
+    "cohere-2-nano/local/EN2002b-laptop-far-end-dropouts": {
+      "attribution": 0.9681050656660413,
+      "der": 0.39124278098622833,
+      "repeatedNgrams": 0,
+      "tcpWer": 0.33385826771653543,
+      "wer": 0.43622047244094486,
+      "werNoFiller": 0.4191666666666667
+    },
+    "cohere-2-nano/local/EN2002b-laptop-far-end-late": {
+      "attribution": 0.9568480300187617,
+      "der": 0.39043758329631273,
+      "repeatedNgrams": 0,
+      "tcpWer": 0.3354330708661417,
+      "wer": 0.4519685039370079,
+      "werNoFiller": 0.43666666666666665
+    },
+    "cohere-2-nano/local/EN2002b-laptop-meet": {
+      "attribution": 0.9681050656660413,
+      "der": 0.39207574411372725,
+      "repeatedNgrams": 0,
+      "tcpWer": 0.3354330708661417,
+      "wer": 0.4440944881889764,
+      "werNoFiller": 0.4266666666666667
+    },
+    "cohere-2-nano/local/EN2002b-laptop-strong": {
+      "attribution": 0.9718574108818011,
+      "der": 0.40001665926255,
+      "repeatedNgrams": 0,
+      "tcpWer": 0.3480314960629921,
+      "wer": 0.4456692913385827,
+      "werNoFiller": 0.42833333333333334
+    },
+    "cohere-2-nano/local/EN2002d": {
+      "attribution": 0.9756554307116105,
+      "der": 0.4678314079835297,
+      "repeatedNgrams": 0,
+      "tcpWer": 0.41268758526603,
+      "wer": 0.4542974079126876,
+      "werNoFiller": 0.443001443001443
+    },
+    "cohere-2-nano/local/EN2002d-headphones": {
+      "attribution": 0.9606741573033708,
+      "der": 0.3209996568683518,
+      "repeatedNgrams": 0,
+      "tcpWer": 0.23601637107776263,
+      "wer": 0.465893587994543,
+      "werNoFiller": 0.4531024531024531
+    },
+    "cohere-2-nano/local/EN2002d-laptop": {
+      "attribution": 0.9550561797752809,
+      "der": 0.33075031453734416,
+      "repeatedNgrams": 0,
+      "tcpWer": 0.25102319236016374,
+      "wer": 0.4768076398362892,
+      "werNoFiller": 0.46464646464646464
+    },
+    "cohere-2-nano/local/EN2002d-laptop-far-end-dropouts": {
+      "attribution": 0.9700374531835206,
+      "der": 0.3336955278508521,
+      "repeatedNgrams": 0,
+      "tcpWer": 0.23192360163710776,
+      "wer": 0.48090040927694405,
+      "werNoFiller": 0.4704184704184704
+    },
+    "cohere-2-nano/local/EN2002d-laptop-far-end-late": {
+      "attribution": 0.9644194756554307,
+      "der": 0.33066453162530024,
+      "repeatedNgrams": 0,
+      "tcpWer": 0.2421555252387449,
+      "wer": 0.4931787175989086,
+      "werNoFiller": 0.4834054834054834
+    },
+    "cohere-2-nano/local/EN2002d-laptop-meet": {
+      "attribution": 0.9662921348314607,
+      "der": 0.32760494109573374,
+      "repeatedNgrams": 0,
+      "tcpWer": 0.24556616643929058,
+      "wer": 0.4768076398362892,
+      "werNoFiller": 0.4653679653679654
+    },
+    "cohere-2-nano/local/EN2002d-laptop-strong": {
+      "attribution": 0.9569288389513109,
+      "der": 0.34052956651035116,
+      "repeatedNgrams": 0,
+      "tcpWer": 0.26330150068212826,
+      "wer": 0.4863574351978172,
+      "werNoFiller": 0.47474747474747475
+    },
+    "cohere-2-nano/local/IS1009a": {
+      "attribution": 0.987146529562982,
+      "der": 0.1322871522438138,
+      "repeatedNgrams": 0,
+      "tcpWer": 0.25925925925925924,
+      "wer": 0.22302737520128824,
+      "werNoFiller": 0.1892361111111111
+    },
+    "cohere-2-nano/local/IS1009a-headphones": {
+      "attribution": 0.993573264781491,
+      "der": 0.0984202432545785,
+      "repeatedNgrams": 0,
+      "tcpWer": 0.21336553945249598,
+      "wer": 0.2745571658615137,
+      "werNoFiller": 0.23958333333333334
+    },
+    "cohere-2-nano/local/IS1009a-laptop": {
+      "attribution": 0.993573264781491,
+      "der": 0.10261428771144974,
+      "repeatedNgrams": 0,
+      "tcpWer": 0.2214170692431562,
+      "wer": 0.27294685990338163,
+      "werNoFiller": 0.23958333333333334
+    },
+    "cohere-2-nano/local/IS1009a-laptop-far-end-dropouts": {
+      "attribution": 0.993573264781491,
+      "der": 0.10355794771424577,
+      "repeatedNgrams": 0,
+      "tcpWer": 0.21497584541062803,
+      "wer": 0.27375201288244766,
+      "werNoFiller": 0.2421875
+    },
+    "cohere-2-nano/local/IS1009a-laptop-far-end-late": {
+      "attribution": 0.9948586118251928,
+      "der": 0.1017754788200755,
+      "repeatedNgrams": 0,
+      "tcpWer": 0.20933977455716588,
+      "wer": 0.286634460547504,
+      "werNoFiller": 0.2543402777777778
+    },
+    "cohere-2-nano/local/IS1009a-laptop-meet": {
+      "attribution": 0.993573264781491,
+      "der": 0.10261428771144974,
+      "repeatedNgrams": 0,
+      "tcpWer": 0.2214170692431562,
+      "wer": 0.27294685990338163,
+      "werNoFiller": 0.23958333333333334
+    },
+    "cohere-2-nano/local/IS1009a-laptop-strong": {
+      "attribution": 0.9948586118251928,
+      "der": 0.10289389067524116,
+      "repeatedNgrams": 0,
+      "tcpWer": 0.21980676328502416,
+      "wer": 0.2665056360708535,
+      "werNoFiller": 0.23177083333333334
+    },
+    "cohere-2-nano/local/IS1009c": {
+      "attribution": 0.9895514780835881,
+      "der": 0.04503607311999292,
+      "repeatedNgrams": 5,
+      "tcpWer": 0.17512024486226496,
+      "wer": 0.16069086139046787,
+      "werNoFiller": 0.11251862891207154
+    },
+    "cohere-2-nano/local/IS1009c-headphones": {
+      "attribution": 0.9910805300713558,
+      "der": 0.03934847076528128,
+      "repeatedNgrams": 4,
+      "tcpWer": 0.1425448185395715,
+      "wer": 0.16418889374726717,
+      "werNoFiller": 0.11599602583209141
+    },
+    "cohere-2-nano/local/IS1009c-laptop": {
+      "attribution": 0.9920998980632009,
+      "der": 0.03902388645450656,
+      "repeatedNgrams": 5,
+      "tcpWer": 0.14276344556187145,
+      "wer": 0.15937909925666813,
+      "werNoFiller": 0.1137605563835072
+    },
+    "cohere-2-nano/local/IS1009c-laptop-far-end-dropouts": {
+      "attribution": 0.9808868501529052,
+      "der": 0.05434574130630431,
+      "repeatedNgrams": 4,
+      "tcpWer": 0.15566243987756886,
+      "wer": 0.16615653694796678,
+      "werNoFiller": 0.11922503725782414
+    },
+    "cohere-2-nano/local/IS1009c-laptop-far-end-late": {
+      "attribution": 0.9880224260958206,
+      "der": 0.04354593605689078,
+      "repeatedNgrams": 4,
+      "tcpWer": 0.14188893747267162,
+      "wer": 0.1630957586357674,
+      "werNoFiller": 0.11649279682066567
+    },
+    "cohere-2-nano/local/IS1009c-laptop-meet": {
+      "attribution": 0.9920998980632009,
+      "der": 0.03902388645450656,
+      "repeatedNgrams": 5,
+      "tcpWer": 0.14276344556187145,
+      "wer": 0.15937909925666813,
+      "werNoFiller": 0.1137605563835072
+    },
+    "cohere-2-nano/local/IS1009c-laptop-strong": {
+      "attribution": 0.9895514780835881,
+      "der": 0.041450891869163016,
+      "repeatedNgrams": 5,
+      "tcpWer": 0.14232619151727152,
+      "wer": 0.16134674245736774,
+      "werNoFiller": 0.11400894187779434
+    },
+    "cohere-2-nano/local/MTG_32000": {
+      "attribution": 0.978343949044586,
+      "der": 0.15770022098605502,
+      "repeatedNgrams": 0,
+      "tcpWer": 0.34794520547945207,
+      "wer": 0.3184931506849315,
+      "werNoFiller": 0.30825420014609206
+    },
+    "cohere-2-nano/local/MTG_32046": {
+      "attribution": 0.9944812362030905,
+      "der": 0.038411234253459076,
+      "repeatedNgrams": 0,
+      "tcpWer": 0.13478691774033696,
+      "wer": 0.12388503468780972,
+      "werNoFiller": 0.11158342189160468
+    },
+    "cohere-2-nano/local/MTG_32052": {
+      "attribution": 0.976068376068376,
+      "der": 0.26423082954367255,
+      "repeatedNgrams": 0,
+      "tcpWer": 0.4622166246851385,
+      "wer": 0.36523929471032746,
+      "werNoFiller": 0.3504950495049505
+    },
+    "cohere-2-nano/local/MTG_32093": {
+      "attribution": 0.9880478087649402,
+      "der": 0.37387852578583874,
+      "repeatedNgrams": 0,
+      "tcpWer": 0.5334088335220838,
+      "wer": 0.48924122310305773,
+      "werNoFiller": 0.48284023668639053
+    },
+    "cohere-2-nano/local/MTG_32102": {
+      "attribution": 0.9565217391304348,
+      "der": 0.28646927730022287,
+      "repeatedNgrams": 0,
+      "tcpWer": 0.5103773584905661,
+      "wer": 0.43113207547169813,
+      "werNoFiller": 0.42529296875
+    },
+    "cohere-2/local/Bed016": {
+      "attribution": 0.8415213946117274,
+      "der": 0.5285802937323313,
+      "repeatedNgrams": 0,
+      "tcpWer": 0.5968882602545968,
+      "wer": 0.471004243281471,
+      "werNoFiller": 0.46250927988121754
+    },
+    "cohere-2/local/Bmr019": {
+      "attribution": 0.8552412645590682,
+      "der": 0.5006546480008057,
+      "repeatedNgrams": 0,
+      "tcpWer": 0.7259929612870789,
+      "wer": 0.5952740070387129,
+      "werNoFiller": 0.5748502994011976
+    },
+    "cohere-2/local/Bsr001": {
+      "attribution": 0.7718309859154929,
+      "der": 0.3460661345496009,
+      "repeatedNgrams": 0,
+      "tcpWer": 0.6531509526135808,
+      "wer": 0.4763067904250122,
+      "werNoFiller": 0.4616564417177914
+    },
+    "cohere-2/local/Btr001": {
+      "attribution": 0.4646017699115044,
+      "der": 0.7556154537286612,
+      "repeatedNgrams": 0,
+      "tcpWer": 0.825136612021858,
+      "wer": 0.7043715846994536,
+      "werNoFiller": 0.6966932725199544
+    },
+    "cohere-2/local/EN2002a": {
+      "attribution": 0.9923076923076923,
+      "der": 0.3117948374568951,
+      "repeatedNgrams": 0,
+      "tcpWer": 0.36826347305389223,
+      "wer": 0.35778443113772457,
+      "werNoFiller": 0.33624801271860094
+    },
+    "cohere-2/local/EN2002a-headphones": {
+      "attribution": 0.9953846153846154,
+      "der": 0.26907496066155545,
+      "repeatedNgrams": 0,
+      "tcpWer": 0.281437125748503,
+      "wer": 0.35778443113772457,
+      "werNoFiller": 0.33465818759936405
+    },
+    "cohere-2/local/EN2002a-laptop": {
+      "attribution": 0.9953846153846154,
+      "der": 0.2810941109511534,
+      "repeatedNgrams": 0,
+      "tcpWer": 0.28817365269461076,
+      "wer": 0.36676646706586824,
+      "werNoFiller": 0.3441971383147854
+    },
+    "cohere-2/local/EN2002a-laptop-far-end-dropouts": {
+      "attribution": 0.9861538461538462,
+      "der": 0.2765074157152901,
+      "repeatedNgrams": 0,
+      "tcpWer": 0.2911676646706587,
+      "wer": 0.37949101796407186,
+      "werNoFiller": 0.35771065182829886
+    },
+    "cohere-2/local/EN2002a-laptop-far-end-late": {
+      "attribution": 0.9923076923076923,
+      "der": 0.2832368006963742,
+      "repeatedNgrams": 0,
+      "tcpWer": 0.29191616766467066,
+      "wer": 0.37574850299401197,
+      "werNoFiller": 0.3521462639109698
+    },
+    "cohere-2/local/EN2002a-laptop-meet": {
+      "attribution": 0.9953846153846154,
+      "der": 0.2810941109511534,
+      "repeatedNgrams": 0,
+      "tcpWer": 0.28817365269461076,
+      "wer": 0.36676646706586824,
+      "werNoFiller": 0.3441971383147854
+    },
+    "cohere-2/local/EN2002a-laptop-strong": {
+      "attribution": 0.9953846153846154,
+      "der": 0.2820315377146875,
+      "repeatedNgrams": 0,
+      "tcpWer": 0.2904191616766467,
+      "wer": 0.3652694610778443,
+      "werNoFiller": 0.34340222575516693
+    },
+    "cohere-2/local/EN2002b": {
+      "attribution": 0.9587242026266416,
+      "der": 0.4684029320302088,
+      "repeatedNgrams": 0,
+      "tcpWer": 0.3984251968503937,
+      "wer": 0.4062992125984252,
+      "werNoFiller": 0.38416666666666666
+    },
+    "cohere-2/local/EN2002b-headphones": {
+      "attribution": 0.9737335834896811,
+      "der": 0.39110395379831187,
+      "repeatedNgrams": 0,
+      "tcpWer": 0.31496062992125984,
+      "wer": 0.4220472440944882,
+      "werNoFiller": 0.4033333333333333
+    },
+    "cohere-2/local/EN2002b-laptop": {
+      "attribution": 0.9699812382739212,
+      "der": 0.4028209684584629,
+      "repeatedNgrams": 0,
+      "tcpWer": 0.31811023622047246,
+      "wer": 0.42440944881889764,
+      "werNoFiller": 0.4066666666666667
+    },
+    "cohere-2/local/EN2002b-laptop-far-end-dropouts": {
+      "attribution": 0.9681050656660413,
+      "der": 0.4077076854731231,
+      "repeatedNgrams": 0,
+      "tcpWer": 0.3299212598425197,
+      "wer": 0.4338582677165354,
+      "werNoFiller": 0.41583333333333333
+    },
+    "cohere-2/local/EN2002b-laptop-far-end-late": {
+      "attribution": 0.9568480300187617,
+      "der": 0.4021545979564638,
+      "repeatedNgrams": 0,
+      "tcpWer": 0.33070866141732286,
+      "wer": 0.43543307086614175,
+      "werNoFiller": 0.41833333333333333
+    },
+    "cohere-2/local/EN2002b-laptop-meet": {
+      "attribution": 0.9699812382739212,
+      "der": 0.4028209684584629,
+      "repeatedNgrams": 0,
+      "tcpWer": 0.31811023622047246,
+      "wer": 0.42440944881889764,
+      "werNoFiller": 0.4066666666666667
+    },
+    "cohere-2/local/EN2002b-laptop-strong": {
+      "attribution": 0.9718574108818011,
+      "der": 0.40706908040870726,
+      "repeatedNgrams": 0,
+      "tcpWer": 0.32755905511811023,
+      "wer": 0.4259842519685039,
+      "werNoFiller": 0.4083333333333333
+    },
+    "cohere-2/local/EN2002d": {
+      "attribution": 0.9737827715355806,
+      "der": 0.47006176369667163,
+      "repeatedNgrams": 0,
+      "tcpWer": 0.4147339699863574,
+      "wer": 0.4583901773533424,
+      "werNoFiller": 0.44877344877344877
+    },
+    "cohere-2/local/EN2002d-headphones": {
+      "attribution": 0.9606741573033708,
+      "der": 0.3199988562278394,
+      "repeatedNgrams": 0,
+      "tcpWer": 0.23192360163710776,
+      "wer": 0.4740791268758527,
+      "werNoFiller": 0.46464646464646464
+    },
+    "cohere-2/local/EN2002d-laptop": {
+      "attribution": 0.9606741573033708,
+      "der": 0.3293491936406268,
+      "repeatedNgrams": 0,
+      "tcpWer": 0.24420190995907232,
+      "wer": 0.4665757162346521,
+      "werNoFiller": 0.4538239538239538
+    },
+    "cohere-2/local/EN2002d-laptop-far-end-dropouts": {
+      "attribution": 0.9775280898876404,
+      "der": 0.3232014182774791,
+      "repeatedNgrams": 0,
+      "tcpWer": 0.22646657571623466,
+      "wer": 0.4761255115961801,
+      "werNoFiller": 0.4653679653679654
+    },
+    "cohere-2/local/EN2002d-laptop-far-end-late": {
+      "attribution": 0.9719101123595506,
+      "der": 0.3270044607114263,
+      "repeatedNgrams": 0,
+      "tcpWer": 0.2339699863574352,
+      "wer": 0.47544338335607095,
+      "werNoFiller": 0.4639249639249639
+    },
+    "cohere-2/local/EN2002d-laptop-meet": {
+      "attribution": 0.9719101123595506,
+      "der": 0.32628960311106026,
+      "repeatedNgrams": 0,
+      "tcpWer": 0.23806275579809005,
+      "wer": 0.4665757162346521,
+      "werNoFiller": 0.45454545454545453
+    },
+    "cohere-2/local/EN2002d-laptop-strong": {
+      "attribution": 0.9606741573033708,
+      "der": 0.3304929658012124,
+      "repeatedNgrams": 0,
+      "tcpWer": 0.24829467939972716,
+      "wer": 0.4761255115961801,
+      "werNoFiller": 0.4660894660894661
+    },
+    "cohere-2/local/IS1009a": {
+      "attribution": 0.9858611825192802,
+      "der": 0.12798825667552077,
+      "repeatedNgrams": 0,
+      "tcpWer": 0.25442834138486314,
+      "wer": 0.22624798711755234,
+      "werNoFiller": 0.19010416666666666
+    },
+    "cohere-2/local/IS1009a-headphones": {
+      "attribution": 0.9922879177377892,
+      "der": 0.08534880469732979,
+      "repeatedNgrams": 0,
+      "tcpWer": 0.21014492753623187,
+      "wer": 0.2689210950080515,
+      "werNoFiller": 0.2361111111111111
+    },
+    "cohere-2/local/IS1009a-laptop": {
+      "attribution": 0.9922879177377892,
+      "der": 0.09038165804557528,
+      "repeatedNgrams": 0,
+      "tcpWer": 0.21658615136876005,
+      "wer": 0.27375201288244766,
+      "werNoFiller": 0.2404513888888889
+    },
+    "cohere-2/local/IS1009a-laptop-far-end-dropouts": {
+      "attribution": 0.9948586118251928,
+      "der": 0.09447085139102475,
+      "repeatedNgrams": 0,
+      "tcpWer": 0.2069243156199678,
+      "wer": 0.2608695652173913,
+      "werNoFiller": 0.2282986111111111
+    },
+    "cohere-2/local/IS1009a-laptop-far-end-late": {
+      "attribution": 0.993573264781491,
+      "der": 0.08814483433524395,
+      "repeatedNgrams": 0,
+      "tcpWer": 0.20450885668276972,
+      "wer": 0.2721417069243156,
+      "werNoFiller": 0.2387152777777778
+    },
+    "cohere-2/local/IS1009a-laptop-meet": {
+      "attribution": 0.9922879177377892,
+      "der": 0.09038165804557528,
+      "repeatedNgrams": 0,
+      "tcpWer": 0.21658615136876005,
+      "wer": 0.27375201288244766,
+      "werNoFiller": 0.2404513888888889
+    },
+    "cohere-2/local/IS1009a-laptop-strong": {
+      "attribution": 0.993573264781491,
+      "der": 0.09010205508178387,
+      "repeatedNgrams": 0,
+      "tcpWer": 0.22061191626409019,
+      "wer": 0.2713365539452496,
+      "werNoFiller": 0.23697916666666666
+    },
+    "cohere-2/local/IS1009c": {
+      "attribution": 0.9900611620795107,
+      "der": 0.04260906770533646,
+      "repeatedNgrams": 7,
+      "tcpWer": 0.16724967205946656,
+      "wer": 0.15369479667686925,
+      "werNoFiller": 0.10630899155489319
+    },
+    "cohere-2/local/IS1009c-headphones": {
+      "attribution": 0.9946483180428135,
+      "der": 0.03672228861446761,
+      "repeatedNgrams": 6,
+      "tcpWer": 0.13882815916047223,
+      "wer": 0.16134674245736774,
+      "werNoFiller": 0.1137605563835072
+    },
+    "cohere-2/local/IS1009c-laptop": {
+      "attribution": 0.994138634046891,
+      "der": 0.03813127959987607,
+      "repeatedNgrams": 7,
+      "tcpWer": 0.1386095321381723,
+      "wer": 0.15588106689986883,
+      "werNoFiller": 0.1107799304520616
+    },
+    "cohere-2/local/IS1009c-laptop-far-end-dropouts": {
+      "attribution": 0.9908256880733946,
+      "der": 0.04699095590079523,
+      "repeatedNgrams": 6,
+      "tcpWer": 0.1480104940970704,
+      "wer": 0.160034980323568,
+      "werNoFiller": 0.11276701440635867
+    },
+    "cohere-2/local/IS1009c-laptop-far-end-late": {
+      "attribution": 0.9949031600407747,
+      "der": 0.03821980259372372,
+      "repeatedNgrams": 7,
+      "tcpWer": 0.13729777000437254,
+      "wer": 0.1545693047660691,
+      "werNoFiller": 0.10879284649776454
+    },
+    "cohere-2/local/IS1009c-laptop-meet": {
+      "attribution": 0.994138634046891,
+      "der": 0.03813127959987607,
+      "repeatedNgrams": 7,
+      "tcpWer": 0.1386095321381723,
+      "wer": 0.15588106689986883,
+      "werNoFiller": 0.1107799304520616
+    },
+    "cohere-2/local/IS1009c-laptop-strong": {
+      "attribution": 0.9905708460754332,
+      "der": 0.04072795408607386,
+      "repeatedNgrams": 7,
+      "tcpWer": 0.1390467861827722,
+      "wer": 0.15763008307826848,
+      "werNoFiller": 0.11102831594634874
+    },
+    "cohere-2/local/MTG_32000": {
+      "attribution": 0.978343949044586,
+      "der": 0.16532042977977596,
+      "repeatedNgrams": 0,
+      "tcpWer": 0.35,
+      "wer": 0.3184931506849315,
+      "werNoFiller": 0.3060628195763331
+    },
+    "cohere-2/local/MTG_32046": {
+      "attribution": 0.9922737306843267,
+      "der": 0.039478212982721826,
+      "repeatedNgrams": 0,
+      "tcpWer": 0.12685827552031714,
+      "wer": 0.11892963330029732,
+      "werNoFiller": 0.10520722635494155
+    },
+    "cohere-2/local/MTG_32052": {
+      "attribution": 0.9726495726495726,
+      "der": 0.2605457111494433,
+      "repeatedNgrams": 1,
+      "tcpWer": 0.45717884130982367,
+      "wer": 0.3620906801007557,
+      "werNoFiller": 0.3471947194719472
+    },
+    "cohere-2/local/MTG_32093": {
+      "attribution": 0.9741035856573705,
+      "der": 0.386045310785516,
+      "repeatedNgrams": 0,
+      "tcpWer": 0.5509626274065685,
+      "wer": 0.49263873159682897,
+      "werNoFiller": 0.48520710059171596
+    },
+    "cohere-2/local/MTG_32102": {
+      "attribution": 0.9578804347826086,
+      "der": 0.2859280483922318,
+      "repeatedNgrams": 2,
+      "tcpWer": 0.49433962264150944,
+      "wer": 0.41415094339622643,
+      "werNoFiller": 0.40625
+    },
+    "parakeet/local/Bed016": {
+      "attribution": 0.8589540412044374,
+      "der": 0.5718816796524857,
+      "repeatedNgrams": 0,
+      "tcpWer": 0.6237623762376238,
+      "wer": 0.4985855728429986,
+      "werNoFiller": 0.49368968077208614
     },
     "parakeet/local/Bmr019": {
-      "attribution": 0.64891846921797,
-      "der": 0.57860811763521,
+      "attribution": 0.8835274542429284,
+      "der": 0.5086782824722195,
       "repeatedNgrams": 0,
-      "tcpWer": 0.85771744595274,
-      "wer": 0.6425339366515838,
-      "werNoFiller": 0.6260206859009254
+      "tcpWer": 0.7350427350427351,
+      "wer": 0.5972850678733032,
+      "werNoFiller": 0.5792052259118128
     },
     "parakeet/local/Bsr001": {
-      "attribution": 0.7183098591549296,
-      "der": 0.38416087902975016,
+      "attribution": 0.780281690140845,
+      "der": 0.3375660827200166,
       "repeatedNgrams": 0,
-      "tcpWer": 0.7122618466047875,
-      "wer": 0.5144113336590131,
-      "werNoFiller": 0.5040899795501023
+      "tcpWer": 0.6595017098192477,
+      "wer": 0.49975574010747437,
+      "werNoFiller": 0.4867075664621677
     },
     "parakeet/local/Btr001": {
-      "attribution": 0.42625368731563423,
-      "der": 0.8252062403005799,
+      "attribution": 0.45722713864306785,
+      "der": 0.7720874513327344,
       "repeatedNgrams": 0,
-      "tcpWer": 0.842622950819672,
-      "wer": 0.7497267759562841,
-      "werNoFiller": 0.7474344355758267
+      "tcpWer": 0.8398907103825136,
+      "wer": 0.7551912568306011,
+      "werNoFiller": 0.7537058152793614
     },
     "parakeet/local/EN2002a": {
-      "attribution": 0.9246153846153846,
-      "der": 0.31216311225685495,
+      "attribution": 0.9753846153846154,
+      "der": 0.2970638454585021,
       "repeatedNgrams": 0,
-      "tcpWer": 0.4940119760479042,
-      "wer": 0.38697604790419166,
-      "werNoFiller": 0.36883942766295713
+      "tcpWer": 0.39146706586826346,
+      "wer": 0.37574850299401197,
+      "werNoFiller": 0.35771065182829886
+    },
+    "parakeet/local/EN2002a-headphones": {
+      "attribution": 0.7923076923076923,
+      "der": 0.36656734406910174,
+      "repeatedNgrams": 0,
+      "tcpWer": 0.3188622754491018,
+      "wer": 0.37799401197604793,
+      "werNoFiller": 0.35532591414944353
+    },
+    "parakeet/local/EN2002a-laptop": {
+      "attribution": 0.8538461538461538,
+      "der": 0.34480565134420305,
+      "repeatedNgrams": 0,
+      "tcpWer": 0.31511976047904194,
+      "wer": 0.375,
+      "werNoFiller": 0.3537360890302067
+    },
+    "parakeet/local/EN2002a-laptop-far-end-dropouts": {
+      "attribution": 0.8538461538461538,
+      "der": 0.32873547825504706,
+      "repeatedNgrams": 0,
+      "tcpWer": 0.3248502994011976,
+      "wer": 0.4124251497005988,
+      "werNoFiller": 0.3918918918918919
+    },
+    "parakeet/local/EN2002a-laptop-far-end-late": {
+      "attribution": 0.7723076923076924,
+      "der": 0.38230272188556697,
+      "repeatedNgrams": 0,
+      "tcpWer": 0.31511976047904194,
+      "wer": 0.40194610778443113,
+      "werNoFiller": 0.3815580286168522
+    },
+    "parakeet/local/EN2002a-laptop-meet": {
+      "attribution": 0.8553846153846154,
+      "der": 0.34142421909002646,
+      "repeatedNgrams": 0,
+      "tcpWer": 0.31362275449101795,
+      "wer": 0.37574850299401197,
+      "werNoFiller": 0.356120826709062
+    },
+    "parakeet/local/EN2002a-laptop-strong": {
+      "attribution": 0.8923076923076924,
+      "der": 0.3333221734909103,
+      "repeatedNgrams": 0,
+      "tcpWer": 0.3278443113772455,
+      "wer": 0.39895209580838326,
+      "werNoFiller": 0.38076311605723373
     },
     "parakeet/local/EN2002b": {
-      "attribution": 0.8630393996247655,
-      "der": 0.495501999111506,
+      "attribution": 0.9643527204502814,
+      "der": 0.4782041314971124,
       "repeatedNgrams": 0,
-      "tcpWer": 0.6362204724409449,
-      "wer": 0.41338582677165353,
-      "werNoFiller": 0.395
+      "tcpWer": 0.4259842519685039,
+      "wer": 0.4110236220472441,
+      "werNoFiller": 0.39166666666666666
+    },
+    "parakeet/local/EN2002b-headphones": {
+      "attribution": 0.900562851782364,
+      "der": 0.4114837849844514,
+      "repeatedNgrams": 0,
+      "tcpWer": 0.3425196850393701,
+      "wer": 0.4338582677165354,
+      "werNoFiller": 0.4175
+    },
+    "parakeet/local/EN2002b-laptop": {
+      "attribution": 0.9606003752345216,
+      "der": 0.38749444691248336,
+      "repeatedNgrams": 0,
+      "tcpWer": 0.3543307086614173,
+      "wer": 0.431496062992126,
+      "werNoFiller": 0.4166666666666667
+    },
+    "parakeet/local/EN2002b-laptop-far-end-dropouts": {
+      "attribution": 0.9662288930581614,
+      "der": 0.37233451799200357,
+      "repeatedNgrams": 0,
+      "tcpWer": 0.3551181102362205,
+      "wer": 0.4275590551181102,
+      "werNoFiller": 0.4125
+    },
+    "parakeet/local/EN2002b-laptop-far-end-late": {
+      "attribution": 0.7148217636022514,
+      "der": 0.5185750777432252,
+      "repeatedNgrams": 0,
+      "tcpWer": 0.35118110236220473,
+      "wer": 0.4322834645669291,
+      "werNoFiller": 0.4141666666666667
+    },
+    "parakeet/local/EN2002b-laptop-meet": {
+      "attribution": 0.9606003752345216,
+      "der": 0.38749444691248336,
+      "repeatedNgrams": 0,
+      "tcpWer": 0.3543307086614173,
+      "wer": 0.431496062992126,
+      "werNoFiller": 0.4166666666666667
+    },
+    "parakeet/local/EN2002b-laptop-strong": {
+      "attribution": 0.9624765478424016,
+      "der": 0.42308973789426924,
+      "repeatedNgrams": 0,
+      "tcpWer": 0.36456692913385824,
+      "wer": 0.4322834645669291,
+      "werNoFiller": 0.41833333333333333
     },
     "parakeet/local/EN2002d": {
-      "attribution": 0.8632958801498128,
-      "der": 0.49585382591787713,
+      "attribution": 0.9569288389513109,
+      "der": 0.483386709367494,
       "repeatedNgrams": 0,
-      "tcpWer": 0.6589358799454298,
-      "wer": 0.47748976807639837,
-      "werNoFiller": 0.4624819624819625
+      "tcpWer": 0.42837653478854026,
+      "wer": 0.4679399727148704,
+      "werNoFiller": 0.45670995670995673
+    },
+    "parakeet/local/EN2002d-headphones": {
+      "attribution": 0.7059925093632958,
+      "der": 0.4215658240878417,
+      "repeatedNgrams": 0,
+      "tcpWer": 0.2653478854024557,
+      "wer": 0.4877216916780355,
+      "werNoFiller": 0.474025974025974
+    },
+    "parakeet/local/EN2002d-laptop": {
+      "attribution": 0.7790262172284644,
+      "der": 0.4014068397575203,
+      "repeatedNgrams": 0,
+      "tcpWer": 0.2810368349249659,
+      "wer": 0.4945429740791269,
+      "werNoFiller": 0.4805194805194805
+    },
+    "parakeet/local/EN2002d-laptop-far-end-dropouts": {
+      "attribution": 0.8632958801498127,
+      "der": 0.34770673681802583,
+      "repeatedNgrams": 0,
+      "tcpWer": 0.2551159618008186,
+      "wer": 0.49113233287858116,
+      "werNoFiller": 0.474025974025974
+    },
+    "parakeet/local/EN2002d-laptop-far-end-late": {
+      "attribution": 0.799625468164794,
+      "der": 0.4066110030881848,
+      "repeatedNgrams": 0,
+      "tcpWer": 0.26125511596180084,
+      "wer": 0.5020463847203275,
+      "werNoFiller": 0.48484848484848486
+    },
+    "parakeet/local/EN2002d-laptop-meet": {
+      "attribution": 0.7902621722846442,
+      "der": 0.39826146631590986,
+      "repeatedNgrams": 0,
+      "tcpWer": 0.27353342428376537,
+      "wer": 0.4945429740791269,
+      "werNoFiller": 0.4805194805194805
+    },
+    "parakeet/local/EN2002d-laptop-strong": {
+      "attribution": 0.8258426966292135,
+      "der": 0.38979755232757635,
+      "repeatedNgrams": 0,
+      "tcpWer": 0.29263301500682126,
+      "wer": 0.495225102319236,
+      "werNoFiller": 0.4790764790764791
     },
     "parakeet/local/ES2002a": {
-      "attribution": 0.9013282732447818,
-      "der": 0.34680511182108625,
+      "attribution": 0.9829222011385199,
+      "der": 0.32673056443024495,
       "repeatedNgrams": 0,
-      "wer": 0.2608695652173913,
-      "werNoFiller": 0.24956369982547993
+      "tcpWer": 0.26570048309178745,
+      "wer": 0.25120772946859904,
+      "werNoFiller": 0.24083769633507854
     },
     "parakeet/local/ES2002b": {
-      "attribution": 0.9925531914893617,
-      "der": 0.07584269662921349,
+      "attribution": 0.9893617021276596,
+      "der": 0.07816737698566448,
       "repeatedNgrams": 0,
-      "wer": 0.18495297805642633,
-      "werNoFiller": 0.16085106382978723
+      "tcpWer": 0.19984326018808776,
+      "wer": 0.17946708463949843,
+      "werNoFiller": 0.15404255319148935
     },
     "parakeet/local/ES2002c": {
-      "attribution": 0.9829317269076305,
-      "der": 0.08664168888248433,
+      "attribution": 0.9979919678714859,
+      "der": 0.08181425174724404,
       "repeatedNgrams": 1,
-      "wer": 0.20387596899224805,
-      "werNoFiller": 0.17986798679867988
+      "tcpWer": 0.2186046511627907,
+      "wer": 0.20465116279069767,
+      "werNoFiller": 0.18646864686468648
     },
     "parakeet/local/ES2002d": {
-      "attribution": 0.95593635250918,
-      "der": 0.16985786444261716,
+      "attribution": 0.9902080783353733,
+      "der": 0.1480872391244763,
       "repeatedNgrams": 0,
-      "wer": 0.21247892074198987,
-      "werNoFiller": 0.18587360594795538
+      "tcpWer": 0.22765598650927488,
+      "wer": 0.2133220910623946,
+      "werNoFiller": 0.18773234200743494
     },
     "parakeet/local/ES2003a": {
-      "attribution": 0.7151162790697675,
-      "der": 0.2799606105366814,
+      "attribution": 0.9447674418604651,
+      "der": 0.2121122599704579,
       "repeatedNgrams": 0,
-      "wer": 0.2739018087855297,
-      "werNoFiller": 0.26628895184135976
+      "tcpWer": 0.21963824289405684,
+      "wer": 0.21705426356589147,
+      "werNoFiller": 0.2096317280453258
     },
     "parakeet/local/ES2005a": {
-      "attribution": 0.9389312977099237,
-      "der": 0.15237960740008474,
+      "attribution": 0.9809160305343512,
+      "der": 0.1643835616438356,
       "repeatedNgrams": 0,
-      "wer": 0.3089005235602094,
-      "werNoFiller": 0.2863187588152327
+      "tcpWer": 0.33638743455497383,
+      "wer": 0.3193717277486911,
+      "werNoFiller": 0.2919605077574048
     },
     "parakeet/local/ES2008b": {
-      "attribution": 0.9190031152647975,
-      "der": 0.1464062602748734,
+      "attribution": 0.9873442367601246,
+      "der": 0.14493983034129018,
       "repeatedNgrams": 0,
-      "wer": 0.17461105594174114,
-      "werNoFiller": 0.15225399052797756
+      "tcpWer": 0.1684872558755379,
+      "wer": 0.1497848394571334,
+      "werNoFiller": 0.12804771092790737
     },
     "parakeet/local/IB4005": {
-      "attribution": 0.9412568306010929,
-      "der": 0.17841091492776887,
+      "attribution": 0.9836065573770492,
+      "der": 0.161115569823435,
       "repeatedNgrams": 0,
-      "wer": 0.23757904245709124,
-      "werNoFiller": 0.19405940594059407
+      "tcpWer": 0.2646793134598013,
+      "wer": 0.23938572719060525,
+      "werNoFiller": 0.19603960396039605
     },
     "parakeet/local/IS1008a": {
-      "attribution": 0.9934701492537313,
-      "der": 0.04105376616789247,
+      "attribution": 0.9990671641791045,
+      "der": 0.03135303068729394,
       "repeatedNgrams": 0,
-      "wer": 0.09479077711357814,
-      "werNoFiller": 0.06517690875232775
+      "tcpWer": 0.09991460290350128,
+      "wer": 0.10162254483347566,
+      "werNoFiller": 0.06890130353817504
     },
     "parakeet/local/IS1009a": {
-      "attribution": 0.961439588688946,
-      "der": 0.14934293303509016,
+      "attribution": 0.9832904884318766,
+      "der": 0.14797986858660703,
       "repeatedNgrams": 0,
-      "tcpWer": 0.31803542673107893,
-      "wer": 0.23349436392914655,
-      "werNoFiller": 0.2109375
+      "tcpWer": 0.26570048309178745,
+      "wer": 0.22544283413848631,
+      "werNoFiller": 0.2074652777777778
+    },
+    "parakeet/local/IS1009a-headphones": {
+      "attribution": 0.7917737789203085,
+      "der": 0.19739969243673983,
+      "repeatedNgrams": 0,
+      "tcpWer": 0.23993558776167473,
+      "wer": 0.28180354267310787,
+      "werNoFiller": 0.2612847222222222
+    },
+    "parakeet/local/IS1009a-laptop": {
+      "attribution": 0.8059125964010283,
+      "der": 0.1954424716901999,
+      "repeatedNgrams": 0,
+      "tcpWer": 0.2471819645732689,
+      "wer": 0.2914653784219002,
+      "werNoFiller": 0.2708333333333333
+    },
+    "parakeet/local/IS1009a-laptop-far-end-dropouts": {
+      "attribution": 0.8727506426735219,
+      "der": 0.19897245910806655,
+      "repeatedNgrams": 0,
+      "tcpWer": 0.2528180354267311,
+      "wer": 0.3164251207729469,
+      "werNoFiller": 0.3020833333333333
+    },
+    "parakeet/local/IS1009a-laptop-far-end-late": {
+      "attribution": 0.9408740359897172,
+      "der": 0.1448343352439536,
+      "repeatedNgrams": 0,
+      "tcpWer": 0.23107890499194847,
+      "wer": 0.26811594202898553,
+      "werNoFiller": 0.2552083333333333
+    },
+    "parakeet/local/IS1009a-laptop-meet": {
+      "attribution": 0.8059125964010283,
+      "der": 0.1954424716901999,
+      "repeatedNgrams": 0,
+      "tcpWer": 0.2471819645732689,
+      "wer": 0.2914653784219002,
+      "werNoFiller": 0.2708333333333333
+    },
+    "parakeet/local/IS1009a-laptop-strong": {
+      "attribution": 0.8380462724935732,
+      "der": 0.1626939745561303,
+      "repeatedNgrams": 0,
+      "tcpWer": 0.26811594202898553,
+      "wer": 0.2971014492753623,
+      "werNoFiller": 0.2795138888888889
     },
     "parakeet/local/IS1009c": {
-      "attribution": 0.9561671763506626,
-      "der": 0.1229141769574647,
+      "attribution": 0.991335372069317,
+      "der": 0.10967998937724074,
       "repeatedNgrams": 7,
-      "tcpWer": 0.25426322693484915,
-      "wer": 0.1672496720594666,
-      "werNoFiller": 0.12468951813214109
+      "tcpWer": 0.18583296895496285,
+      "wer": 0.15981635330126803,
+      "werNoFiller": 0.11922503725782414
+    },
+    "parakeet/local/IS1009c-headphones": {
+      "attribution": 0.9367991845056065,
+      "der": 0.17197066938137182,
+      "repeatedNgrams": 7,
+      "tcpWer": 0.14954088325317008,
+      "wer": 0.1674682990817665,
+      "werNoFiller": 0.12493790362642822
+    },
+    "parakeet/local/IS1009c-laptop": {
+      "attribution": 0.8911824668705403,
+      "der": 0.21978046297525783,
+      "repeatedNgrams": 7,
+      "tcpWer": 0.15806733712286838,
+      "wer": 0.16921731526016615,
+      "werNoFiller": 0.13089915548931944
+    },
+    "parakeet/local/IS1009c-laptop-far-end-dropouts": {
+      "attribution": 0.859072375127421,
+      "der": 0.2783015388247097,
+      "repeatedNgrams": 7,
+      "tcpWer": 0.20725841714035856,
+      "wer": 0.20813292522955837,
+      "werNoFiller": 0.1756085444610035
+    },
+    "parakeet/local/IS1009c-laptop-far-end-late": {
+      "attribution": 0.7668195718654435,
+      "der": 0.37737352277254016,
+      "repeatedNgrams": 7,
+      "tcpWer": 0.15063401836466989,
+      "wer": 0.16265850459116746,
+      "werNoFiller": 0.12369597615499255
+    },
+    "parakeet/local/IS1009c-laptop-meet": {
+      "attribution": 0.8911824668705403,
+      "der": 0.21978046297525783,
+      "repeatedNgrams": 7,
+      "tcpWer": 0.15806733712286838,
+      "wer": 0.16921731526016615,
+      "werNoFiller": 0.13089915548931944
+    },
+    "parakeet/local/IS1009c-laptop-strong": {
+      "attribution": 0.93144750254842,
+      "der": 0.1783812095191726,
+      "repeatedNgrams": 7,
+      "tcpWer": 0.16200262352426759,
+      "wer": 0.17730651508526454,
+      "werNoFiller": 0.1373571783407849
     },
     "parakeet/local/MTG_32000": {
-      "attribution": 0.9070063694267517,
-      "der": 0.2265869084812924,
+      "attribution": 0.9834394904458599,
+      "der": 0.17057837384744343,
       "repeatedNgrams": 0,
-      "tcpWer": 0.4876712328767123,
-      "wer": 0.34178082191780823,
-      "werNoFiller": 0.3316289262235208
+      "tcpWer": 0.3780821917808219,
+      "wer": 0.3308219178082192,
+      "werNoFiller": 0.31848064280496713
     },
     "parakeet/local/MTG_32046": {
-      "attribution": 0.9260485651214129,
-      "der": 0.07375920699387348,
+      "attribution": 0.9911699779249448,
+      "der": 0.045845666689612444,
       "repeatedNgrams": 0,
-      "tcpWer": 0.27849355797819625,
-      "wer": 0.1159563924677899,
-      "werNoFiller": 0.09989373007438895
+      "tcpWer": 0.13974231912784935,
+      "wer": 0.1288404360753221,
+      "werNoFiller": 0.11583421891604676
     },
     "parakeet/local/MTG_32052": {
-      "attribution": 0.7931623931623931,
-      "der": 0.3788615336365062,
+      "attribution": 0.9709401709401709,
+      "der": 0.2732868119805551,
       "repeatedNgrams": 0,
-      "tcpWer": 0.7468513853904281,
-      "wer": 0.3916876574307305,
-      "werNoFiller": 0.3795379537953795
+      "tcpWer": 0.48551637279596976,
+      "wer": 0.38350125944584385,
+      "werNoFiller": 0.368976897689769
     },
     "parakeet/local/MTG_32093": {
-      "attribution": 0.8386454183266933,
-      "der": 0.4419092493384109,
+      "attribution": 0.9900398406374502,
+      "der": 0.36664945459239656,
       "repeatedNgrams": 0,
-      "tcpWer": 0.7361268403171007,
-      "wer": 0.5339750849377124,
-      "werNoFiller": 0.5325443786982249
+      "tcpWer": 0.5543601359003397,
+      "wer": 0.5022650056625142,
+      "werNoFiller": 0.4970414201183432
     },
     "parakeet/local/MTG_32102": {
-      "attribution": 0.7391304347826088,
-      "der": 0.41735116205030237,
+      "attribution": 0.9497282608695652,
+      "der": 0.3174785100286533,
       "repeatedNgrams": 0,
-      "tcpWer": 0.8466981132075472,
-      "wer": 0.46273584905660375,
-      "werNoFiller": 0.45703125
+      "tcpWer": 0.5287735849056604,
+      "wer": 0.4490566037735849,
+      "werNoFiller": 0.44091796875
     },
     "parakeet/local/TS3005a": {
-      "attribution": 0.9176470588235294,
-      "der": 0.20903451348665045,
+      "attribution": 0.9647058823529412,
+      "der": 0.19796414984405525,
       "repeatedNgrams": 0,
-      "wer": 0.2885375494071146,
-      "werNoFiller": 0.2807971014492754
+      "tcpWer": 0.31620553359683795,
+      "wer": 0.30039525691699603,
+      "werNoFiller": 0.296195652173913
     },
     "parakeet/local/TS3009c": {
-      "attribution": 0.909710391822828,
-      "der": 0.29511251758087204,
+      "attribution": 0.9914821124361158,
+      "der": 0.25882559774964836,
       "repeatedNgrams": 0,
-      "wer": 0.3565365025466893,
-      "werNoFiller": 0.33582787652011226
+      "tcpWer": 0.38115449915110355,
+      "wer": 0.333616298811545,
+      "werNoFiller": 0.3115060804490178
+    }
+  },
+  "savedPipeline": {
+    "calls": {
+      "EN2002a-headphones": {
+        "mic": {
+          "name": "mic.wav",
+          "sha256": "e1fd3db5828bac8679bf87577407aee8b3726aad367682362ef14b1a59c4b5bb"
+        },
+        "remote": {
+          "name": "remote.wav",
+          "sha256": "7c9c061ea03ba4750b0832edae3c06ea455370f75c36c4f879df04fc588f1420"
+        }
+      },
+      "EN2002a-laptop": {
+        "mic": {
+          "name": "mic.wav",
+          "sha256": "ad265c6a30a81b9f76206675dd65e1d6bf65321983e4ce9444149527f7fdf5bc"
+        },
+        "remote": {
+          "name": "remote.wav",
+          "sha256": "7c9c061ea03ba4750b0832edae3c06ea455370f75c36c4f879df04fc588f1420"
+        }
+      },
+      "EN2002a-laptop-far-end-dropouts": {
+        "mic": {
+          "name": "mic.wav",
+          "sha256": "ad265c6a30a81b9f76206675dd65e1d6bf65321983e4ce9444149527f7fdf5bc"
+        },
+        "remote": {
+          "name": "remote.wav",
+          "sha256": "81a4e0c94d38dde092d3653e8e532798dabfe520c9c9430f18e46d9fb9fe7a1f"
+        }
+      },
+      "EN2002a-laptop-far-end-late": {
+        "mic": {
+          "name": "mic.wav",
+          "sha256": "698dc7f8acfc5cf04aca4a087c83036472156acb1a627c20d1f2d0f979ea2b2d"
+        },
+        "remote": {
+          "name": "remote.wav",
+          "sha256": "ea8dfbabb978fc15917ebef7855c9dd1bb88dcd72728e1a1e36ea1ab7e95eda2"
+        }
+      },
+      "EN2002a-laptop-meet": {
+        "mic": {
+          "name": "mic.wav",
+          "sha256": "ad265c6a30a81b9f76206675dd65e1d6bf65321983e4ce9444149527f7fdf5bc"
+        },
+        "remote": {
+          "name": "remote.wav",
+          "sha256": "7c9c061ea03ba4750b0832edae3c06ea455370f75c36c4f879df04fc588f1420"
+        },
+        "sensors": {
+          "name": "sensors.raw.json",
+          "sha256": "494aff0c6c50469f4b90d2f643274703477b87515c8d8a41b81fb81e6af3495d"
+        }
+      },
+      "EN2002a-laptop-strong": {
+        "mic": {
+          "name": "mic.wav",
+          "sha256": "e36416b11b930546b5fc8fcb2fe2de54431f3a2d95a900138c27fab06c7d1828"
+        },
+        "remote": {
+          "name": "remote.wav",
+          "sha256": "7c9c061ea03ba4750b0832edae3c06ea455370f75c36c4f879df04fc588f1420"
+        }
+      },
+      "EN2002b-headphones": {
+        "mic": {
+          "name": "mic.wav",
+          "sha256": "4012ecf903d5f24afdae8448b79294498c8993f9187a85597a9bec53c388f3e2"
+        },
+        "remote": {
+          "name": "remote.wav",
+          "sha256": "5bb6168fbc95ea301b98e15e181d4d3f5e2b3d917afc48bf2548fc8577af8496"
+        }
+      },
+      "EN2002b-laptop": {
+        "mic": {
+          "name": "mic.wav",
+          "sha256": "c4d6cfd7da82d1a3fa144ce91973fdb52df78b0ed047724cfeb0a025c2168872"
+        },
+        "remote": {
+          "name": "remote.wav",
+          "sha256": "5bb6168fbc95ea301b98e15e181d4d3f5e2b3d917afc48bf2548fc8577af8496"
+        }
+      },
+      "EN2002b-laptop-far-end-dropouts": {
+        "mic": {
+          "name": "mic.wav",
+          "sha256": "c4d6cfd7da82d1a3fa144ce91973fdb52df78b0ed047724cfeb0a025c2168872"
+        },
+        "remote": {
+          "name": "remote.wav",
+          "sha256": "713b1d3c9ce8adfe7da270b6e9b3dfa00e90ba440969e362f360e89571b36925"
+        }
+      },
+      "EN2002b-laptop-far-end-late": {
+        "mic": {
+          "name": "mic.wav",
+          "sha256": "63f5933b76f5aae627b63f7b22835c37dc9052fb22c10bd00e3b11444fa3fbb3"
+        },
+        "remote": {
+          "name": "remote.wav",
+          "sha256": "034db345807451d3a9b37e45667feda928fe5ee00466ebe19e6ccdeb178abdda"
+        }
+      },
+      "EN2002b-laptop-meet": {
+        "mic": {
+          "name": "mic.wav",
+          "sha256": "c4d6cfd7da82d1a3fa144ce91973fdb52df78b0ed047724cfeb0a025c2168872"
+        },
+        "remote": {
+          "name": "remote.wav",
+          "sha256": "5bb6168fbc95ea301b98e15e181d4d3f5e2b3d917afc48bf2548fc8577af8496"
+        },
+        "sensors": {
+          "name": "sensors.raw.json",
+          "sha256": "b8b8db00d890ef21761afe1136bc47e88945b91b9511f1d066c97c289c6ef54e"
+        }
+      },
+      "EN2002b-laptop-strong": {
+        "mic": {
+          "name": "mic.wav",
+          "sha256": "8a9896f6197fdf6caa44bf4505b3af19524b91d621c52f6b4fd4721b51c42831"
+        },
+        "remote": {
+          "name": "remote.wav",
+          "sha256": "5bb6168fbc95ea301b98e15e181d4d3f5e2b3d917afc48bf2548fc8577af8496"
+        }
+      },
+      "EN2002d-headphones": {
+        "mic": {
+          "name": "mic.wav",
+          "sha256": "1841d6d6e317f03072c82c5dbb2e6b7822dde81492b052a117382cf80c1802a3"
+        },
+        "remote": {
+          "name": "remote.wav",
+          "sha256": "b39e377e0836d9d6ccbdd5a6761302bbe6ca6edf1c41cabb5049e442ea67d2a2"
+        }
+      },
+      "EN2002d-laptop": {
+        "mic": {
+          "name": "mic.wav",
+          "sha256": "08a3744b0eb966f014a002e5d27f7d775f569fad67700be3aec5b8d358c46145"
+        },
+        "remote": {
+          "name": "remote.wav",
+          "sha256": "b39e377e0836d9d6ccbdd5a6761302bbe6ca6edf1c41cabb5049e442ea67d2a2"
+        }
+      },
+      "EN2002d-laptop-far-end-dropouts": {
+        "mic": {
+          "name": "mic.wav",
+          "sha256": "08a3744b0eb966f014a002e5d27f7d775f569fad67700be3aec5b8d358c46145"
+        },
+        "remote": {
+          "name": "remote.wav",
+          "sha256": "ae1dc77009841e5edab86dadb4bf5d591efb9788bd68571b4db45321cdfba487"
+        }
+      },
+      "EN2002d-laptop-far-end-late": {
+        "mic": {
+          "name": "mic.wav",
+          "sha256": "0bd019c28fa48755ba34b909bc4e3aa0c42640444a73b035bef9cca57251d90f"
+        },
+        "remote": {
+          "name": "remote.wav",
+          "sha256": "fe51b9a10d934387efd860d5316820da0db373f36ee03fefd312b991d23d2472"
+        }
+      },
+      "EN2002d-laptop-meet": {
+        "mic": {
+          "name": "mic.wav",
+          "sha256": "08a3744b0eb966f014a002e5d27f7d775f569fad67700be3aec5b8d358c46145"
+        },
+        "remote": {
+          "name": "remote.wav",
+          "sha256": "b39e377e0836d9d6ccbdd5a6761302bbe6ca6edf1c41cabb5049e442ea67d2a2"
+        },
+        "sensors": {
+          "name": "sensors.raw.json",
+          "sha256": "3ecc13ca153c5ee34f0ab7a021205721210517c467c04f9c912ac8ccd0bd413a"
+        }
+      },
+      "EN2002d-laptop-strong": {
+        "mic": {
+          "name": "mic.wav",
+          "sha256": "8b5e36d36279dba9d3d924a4bb9aa704262c3bf7e132a6126a25c52f6a786b8d"
+        },
+        "remote": {
+          "name": "remote.wav",
+          "sha256": "b39e377e0836d9d6ccbdd5a6761302bbe6ca6edf1c41cabb5049e442ea67d2a2"
+        }
+      },
+      "IS1009a-headphones": {
+        "mic": {
+          "name": "mic.wav",
+          "sha256": "2e74cd0a04f6d53c1aa3e1e5400378091c91f829c0d12b9c1c7b7d4de8954db0"
+        },
+        "remote": {
+          "name": "remote.wav",
+          "sha256": "a1e9fab2ac0ee8ea3d254f27fc66d21d4921a07ebaa6f1fa5b89612300ff6989"
+        }
+      },
+      "IS1009a-laptop": {
+        "mic": {
+          "name": "mic.wav",
+          "sha256": "213b20824869c8c787996bab90bb7d62211f5e803853c0f771a63e085281a119"
+        },
+        "remote": {
+          "name": "remote.wav",
+          "sha256": "a1e9fab2ac0ee8ea3d254f27fc66d21d4921a07ebaa6f1fa5b89612300ff6989"
+        }
+      },
+      "IS1009a-laptop-far-end-dropouts": {
+        "mic": {
+          "name": "mic.wav",
+          "sha256": "213b20824869c8c787996bab90bb7d62211f5e803853c0f771a63e085281a119"
+        },
+        "remote": {
+          "name": "remote.wav",
+          "sha256": "8859730f7d42c26a5d67aee75f86cfcbff3e72c1ff0aaba1971e1c3c9b46be72"
+        }
+      },
+      "IS1009a-laptop-far-end-late": {
+        "mic": {
+          "name": "mic.wav",
+          "sha256": "ec9efbec19eb54e4ab5d0182d395a41c46213aaf6ebd0ba16d6a424ce5d5401b"
+        },
+        "remote": {
+          "name": "remote.wav",
+          "sha256": "50ac121cb17a5dbb590ff8a70533c176171e941d9b8993990b07cfc2d0a7800b"
+        }
+      },
+      "IS1009a-laptop-meet": {
+        "mic": {
+          "name": "mic.wav",
+          "sha256": "213b20824869c8c787996bab90bb7d62211f5e803853c0f771a63e085281a119"
+        },
+        "remote": {
+          "name": "remote.wav",
+          "sha256": "a1e9fab2ac0ee8ea3d254f27fc66d21d4921a07ebaa6f1fa5b89612300ff6989"
+        },
+        "sensors": {
+          "name": "sensors.raw.json",
+          "sha256": "e50cdcbb20b7a6e5c71e21cb1a887fa9f66b1cba1f426c52e16ccd7f59622b2b"
+        }
+      },
+      "IS1009a-laptop-strong": {
+        "mic": {
+          "name": "mic.wav",
+          "sha256": "4254849305ec8e0f74b7143fa344ceccad936f573d1e8c2b4094b517881aff12"
+        },
+        "remote": {
+          "name": "remote.wav",
+          "sha256": "a1e9fab2ac0ee8ea3d254f27fc66d21d4921a07ebaa6f1fa5b89612300ff6989"
+        }
+      },
+      "IS1009c-headphones": {
+        "mic": {
+          "name": "mic.wav",
+          "sha256": "69b6e32a203f982f7e633d4cf084c6ac0cc0ae5a4a14cff7c8e0e89bc2e5a018"
+        },
+        "remote": {
+          "name": "remote.wav",
+          "sha256": "d3e8d956f480ccc10c00eef4f0214b0fb8b6941d19ba35e8c97b9bb116effc2b"
+        }
+      },
+      "IS1009c-laptop": {
+        "mic": {
+          "name": "mic.wav",
+          "sha256": "b8e8c9b0e87dad6439693422fcc451c1a662b339a2bde743591b40680724e6ca"
+        },
+        "remote": {
+          "name": "remote.wav",
+          "sha256": "d3e8d956f480ccc10c00eef4f0214b0fb8b6941d19ba35e8c97b9bb116effc2b"
+        }
+      },
+      "IS1009c-laptop-far-end-dropouts": {
+        "mic": {
+          "name": "mic.wav",
+          "sha256": "b8e8c9b0e87dad6439693422fcc451c1a662b339a2bde743591b40680724e6ca"
+        },
+        "remote": {
+          "name": "remote.wav",
+          "sha256": "38a66af078b1887e726866604f767894765b947869f7c2dc565a353e22a95c00"
+        }
+      },
+      "IS1009c-laptop-far-end-late": {
+        "mic": {
+          "name": "mic.wav",
+          "sha256": "9cacfc491ca11aa9de0c0199b223ac4f50d7ab12ce34813108d6071019fc0ee1"
+        },
+        "remote": {
+          "name": "remote.wav",
+          "sha256": "caa201ba3b5628278000d511c409035068f440ad11af7d9bb31d63df5dbaa089"
+        }
+      },
+      "IS1009c-laptop-meet": {
+        "mic": {
+          "name": "mic.wav",
+          "sha256": "b8e8c9b0e87dad6439693422fcc451c1a662b339a2bde743591b40680724e6ca"
+        },
+        "remote": {
+          "name": "remote.wav",
+          "sha256": "d3e8d956f480ccc10c00eef4f0214b0fb8b6941d19ba35e8c97b9bb116effc2b"
+        },
+        "sensors": {
+          "name": "sensors.raw.json",
+          "sha256": "b62a0df06657a5e9306571d6125205e7522bd05e3cfeaa389ea0a7ee3ea7513e"
+        }
+      },
+      "IS1009c-laptop-strong": {
+        "mic": {
+          "name": "mic.wav",
+          "sha256": "168bfeb40b3f1f81d66ca05879abe92b2b7f61adc1cfa586b6360d323f27ed66"
+        },
+        "remote": {
+          "name": "remote.wav",
+          "sha256": "d3e8d956f480ccc10c00eef4f0214b0fb8b6941d19ba35e8c97b9bb116effc2b"
+        }
+      }
     },
-    "whisper/local/Bed016": {
-      "attribution": 0.629688325409403,
-      "der": 0.5871428899767864,
-      "repeatedNgrams": 26,
-      "tcpWer": 0.8769448373408769,
-      "wer": 0.5598774163130599,
-      "werNoFiller": 0.5441722345953971
-    },
-    "whisper/local/Bmr019": {
-      "attribution": 0.6245146977260122,
-      "der": 0.5964794485290003,
-      "repeatedNgrams": 0,
-      "tcpWer": 0.9146975029327971,
-      "wer": 0.7474442768560415,
-      "werNoFiller": 0.7294501905280347
-    },
-    "whisper/local/Bsr001": {
-      "attribution": 0.7408450704225352,
-      "der": 0.3593345081372447,
-      "repeatedNgrams": 0,
-      "tcpWer": 0.7205666829506595,
-      "wer": 0.5315095261358085,
-      "werNoFiller": 0.5127811860940695
-    },
-    "whisper/local/Btr001": {
-      "attribution": 0.42969518190757133,
-      "der": 0.7885866753791282,
-      "repeatedNgrams": 0,
-      "tcpWer": 0.8887067395264117,
-      "wer": 0.7841530054644809,
-      "werNoFiller": 0.7753705815279361
-    },
-    "whisper/local/EN2002a": {
-      "attribution": 0.9,
-      "der": 0.3739997991228364,
-      "repeatedNgrams": 0,
-      "tcpWer": 0.5336826347305389,
-      "wer": 0.4453592814371257,
-      "werNoFiller": 0.417329093799682
-    },
-    "whisper/local/EN2002b": {
-      "attribution": 0.851782363977486,
-      "der": 0.528764993336295,
-      "repeatedNgrams": 0,
-      "tcpWer": 0.6818897637795276,
-      "wer": 0.5039370078740157,
-      "werNoFiller": 0.4791666666666667
-    },
-    "whisper/local/EN2002d": {
-      "attribution": 0.8539325842696629,
-      "der": 0.4838728125357428,
-      "repeatedNgrams": 0,
-      "tcpWer": 0.6780354706684856,
-      "wer": 0.5129604365620737,
-      "werNoFiller": 0.4963924963924964
-    },
-    "whisper/local/IS1009a": {
-      "attribution": 0.9511568123393316,
-      "der": 0.15178945896826507,
-      "repeatedNgrams": 0,
-      "tcpWer": 0.36312399355877617,
-      "wer": 0.27697262479871176,
-      "werNoFiller": 0.2230902777777778
-    },
-    "whisper/local/IS1009c": {
-      "attribution": 0.9533639143730887,
-      "der": 0.1084185367149117,
-      "repeatedNgrams": 5,
-      "tcpWer": 0.3390905115872322,
-      "wer": 0.25615799446144877,
-      "werNoFiller": 0.16260970359331015
-    },
-    "whisper/local/MTG_32000": {
-      "attribution": 0.9019108280254778,
-      "der": 0.2354644517259773,
-      "repeatedNgrams": 0,
-      "tcpWer": 0.5383561643835616,
-      "wer": 0.41232876712328775,
-      "werNoFiller": 0.37837837837837834
-    },
-    "whisper/local/MTG_32046": {
-      "attribution": 0.9150110375275938,
-      "der": 0.0821917808219178,
-      "repeatedNgrams": 0,
-      "tcpWer": 0.4251734390485629,
-      "wer": 0.2874132804757185,
-      "werNoFiller": 0.23698193411264612
-    },
-    "whisper/local/MTG_32052": {
-      "attribution": 0.7948717948717948,
-      "der": 0.3612984161831582,
-      "repeatedNgrams": 0,
-      "tcpWer": 0.7789672544080605,
-      "wer": 0.41435768261964734,
-      "werNoFiller": 0.38877887788778875
-    },
-    "whisper/local/MTG_32093": {
-      "attribution": 0.8645418326693227,
-      "der": 0.4038920802943265,
-      "repeatedNgrams": 0,
-      "tcpWer": 0.7559456398640997,
-      "wer": 0.5402038505096263,
-      "werNoFiller": 0.521301775147929
-    },
-    "whisper/local/MTG_32102": {
-      "attribution": 0.751358695652174,
-      "der": 0.4131168417701369,
-      "repeatedNgrams": 0,
-      "tcpWer": 0.8382075471698113,
-      "wer": 0.5146226415094339,
-      "werNoFiller": 0.50048828125
+    "diarizer": "fluidaudio-nemotron3-offline-0.18.7",
+    "models": {
+      "apple": "apple-speechanalyzer",
+      "cohere-2": "fluidvoice-cohere-transcribe-2-coreml-8bit",
+      "cohere-2-nano": "fluidvoice-cohere-transcribe-2-nano-coreml-8bit",
+      "parakeet": "fluidaudio-parakeet-tdt-v3"
     }
   },
   "tolerances": {

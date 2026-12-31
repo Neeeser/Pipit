@@ -27,6 +27,9 @@ public struct BenchRow: Codable {
     /// Which simulated call this row is and what the echo pass measured on it.
     /// Absent on a one-track case.
     public var call: BenchCallRow?
+    /// A case keeps its name when the mixer changes. Keep the input hashes
+    /// with the score so a resumed run can check which mix it used.
+    public var callFiles: BenchCallCase.Files?
     /// How the meeting client's speaker record and the diarizer shared the call
     /// audio (`pipit-eval bench --attribution`). Absent on rows written before it
     /// existed.
@@ -69,7 +72,7 @@ public struct BenchRow: Codable {
 
     enum CodingKeys: String, CodingKey {
         case engine, diarizer, score, processingSeconds, audioSeconds, state, transcriptionModels
-        case diarizationBackends, overlapRatio, run, scratch, call, sensorAttribution, speakerGrouping
+        case diarizationBackends, overlapRatio, run, scratch, call, callFiles, sensorAttribution, speakerGrouping
         // These stored keys predate the rename to `remote` and are kept so
         // results files already written still decode.
         case remoteWords = "farEndWords"

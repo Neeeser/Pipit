@@ -426,6 +426,24 @@ enum BenchCommand {
             note("bench: no readable baseline at \(options.baseline?.path ?? "")")
             return 2
         }
+        if baselines?.savedPipeline != nil,
+            options.liveEngine || options.livePhrases || options.liveUnified || options.liveSliding
+                || options.attribution != .current
+        {
+            note("These baselines cover saved transcripts with default attribution. Remove --baseline for this run.")
+            return 2
+        }
+        if let pipeline = baselines?.savedPipeline {
+            for item in cases where item.callDirectory != nil {
+                guard let expected = pipeline.calls[item.truth.meeting] else { continue }
+                guard (try? BenchCallCase.read(from: item.audio))?.files == expected else {
+                    note(
+                        "Regenerate the calls. The inputs for \(item.truth.meeting) are missing or differ from the baseline."
+                    )
+                    return 2
+                }
+            }
+        }
         if options.resume && options.out == nil {
             note("bench: --resume needs --out, it is the file being resumed")
             return 2
@@ -449,6 +467,16 @@ enum BenchCommand {
         }
 
         var rows: [Row] = existing
+        func saveProgress() -> Bool {
+            guard let out = options.out else { return true }
+            do {
+                try writeOut(rows, to: out)
+                return true
+            } catch {
+                note("Cannot save results to \(out.path). Check the output folder and available space. \(error)")
+                return false
+            }
+        }
         var failures: [String] = []
         var digests: [String: String] = [:]
         for engine in engines {
@@ -501,7 +529,7 @@ enum BenchCommand {
                             rows.append(row)
                             // Written after every case, so an interrupted run
                             // leaves everything it finished for --resume.
-                            writeOut(rows, to: options.out)
+                            guard saveProgress() else { return 1 }
                             report(row, of: max(1, options.repeats))
                         } catch {
                             note("\(benchCase.truth.meeting) on \(engine.name) failed: \(error)")
@@ -509,7 +537,6 @@ enum BenchCommand {
                         }
                     }
                 }
-                guard let deciding = mean(of: runs) else { continue }
                 if runs.count > 1 { reportSpread(runs) }
                 if let baselines {
                     let key = BenchBaselines.key(
@@ -520,7 +547,7 @@ enum BenchCommand {
                     // three runs neither fails the gate on its own nor hides
                     // behind a lucky one.
                     let broken = baselines.regressions(
-                        key: key, score: deciding,
+                        key: key, runs: runs, expectedRuns: max(1, options.repeats),
                         requireEntry: !options.allowMissingBaseline
                     )
                     for entry in broken { note("regression \(key): \(entry)") }
@@ -530,7 +557,7 @@ enum BenchCommand {
         }
 
         if let out = options.out {
-            writeOut(rows, to: out)
+            guard saveProgress() else { return 1 }
             note("wrote \(rows.count) results to \(out.path)")
         }
         summarise(rows, repeats: max(1, options.repeats))
@@ -542,14 +569,13 @@ enum BenchCommand {
         return 0
     }
 
-    static func writeOut(_ rows: [Row], to out: URL?) {
-        guard let out else { return }
+    static func writeOut(_ rows: [Row], to out: URL) throws {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         // Atomic, because this file is rewritten after every case and a kill
         // mid-write must leave the previous complete version, not a
         // truncated one nothing can resume from.
-        if let data = try? encoder.encode(rows) { try? data.write(to: out, options: .atomic) }
+        try encoder.encode(rows).write(to: out, options: .atomic)
     }
 
     static func runOne(
@@ -715,6 +741,7 @@ enum BenchCommand {
                 )
             }
         )
+        row.callFiles = call?.description.files
         row.sensorAttribution = options.attribution.rawValue
         row.remoteWords = remoteWords
         row.unnamedRemoteWords = unnamedRemoteWords
@@ -877,12 +904,6 @@ enum BenchCommand {
                     mean(ders) * 100, (ders.min() ?? 0) * 100, (ders.max() ?? 0) * 100))
         }
         fflush(stdout)
-    }
-
-    /// The score the baseline check reads when a case ran more than once. The
-    /// rule itself is `BenchAggregate.deciding`, where a test can reach it.
-    static func mean(of runs: [Row]) -> BenchScore? {
-        BenchAggregate.deciding(over: runs.map(\.score))
     }
 
     /// The call suite's table: one line per engine and variant, with the two
