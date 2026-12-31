@@ -8,6 +8,10 @@ later run that replaces its numbers goes in a new folder.
 `baselines.json` one level up is different: it holds the numbers the regression
 gate compares against, and it is overwritten when the baselines are rebuilt.
 
+[Meeting models on the original and updated call audio](2026-12-31-meeting-models/README.md)
+compares saved transcripts, live words, delays and speaker matching. Both
+mixes ran on the same build.
+
 [TinyASR on English meeting audio](2026-12-30-tinyasr/README.md) compares
 four English packs on finished recordings and two on live streams. It also
 shows how replay speed affected the live benchmark.
