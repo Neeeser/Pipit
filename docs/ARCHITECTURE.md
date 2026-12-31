@@ -649,8 +649,8 @@ window sets `NSWindow.sharingType` to `.none` while the setting to hide it from
 screen sharing is on.
 
 `pipit-eval bench --live-engine` scores the live engines against reference
-transcripts, and `pipit-eval live-session` replays a recorded meeting through
-the session to check that it keeps up.
+transcripts. Use [`pipit-eval live-session --pace 1`](../Benchmarks/live/README.md)
+to replay a recording at normal speed and measure live speaker labels and delays.
 
 ## Speaker identity
 

@@ -65,8 +65,9 @@ struct Arguments {
     var applicationSupport: URL
     var bench: BenchCommand.Options
     var summaries = SummaryEvalCommand.Options()
-    /// `live` only: 1 feeds audio at recorded speed, 0 replays as fast as it can.
+    /// Only recorded speed (1) supports speaker and delay measurements.
     var pace = 0.0
+    var checkReplay = false
     var limitSeconds: Double?
     var showText = false
     var cleanedMic = false
@@ -89,7 +90,7 @@ struct Arguments {
 
     /// Flags of the other commands that take no value.
     static let switches: Set<String> = [
-        "--full-id", "--recognize", "--show-text", "--cleaned-mic", "--embed", "--live-only",
+        "--check-replay", "--full-id", "--recognize", "--show-text", "--cleaned-mic", "--embed", "--live-only",
     ]
 
     /// The voice benchmark needs disjoint recordings and a fixed enrolment
@@ -232,7 +233,7 @@ struct Arguments {
                 referenceOffset = seconds
             case "--support": support = URL(fileURLWithPath: value)
             case "--pace":
-                guard let speed = Double(value), speed >= 0 else { return nil }
+                guard let speed = Double(value), speed.isFinite, speed >= 0 else { return nil }
                 pace = speed
             case "--max-phrase":
                 guard let seconds = Double(value), seconds > 0 else { return nil }
@@ -273,12 +274,23 @@ struct Arguments {
         summaries.meetings = benchOptions.meetings
         summaries.out = benchOptions.out
         summaries.benchmarks = benchOptions.benchmarks.appendingPathComponent("summaries", isDirectory: true)
-        if command == "live-session",
-            benchOptions.truthFiles.count > 1 || (recognize && !benchOptions.truthFiles.isEmpty)
-        {
-            return nil
+        checkReplay = switchedOn.contains("--check-replay")
+        guard validReplayOptions(explicitPace: raw.contains("--pace")),
+            readEngine(command: command, named: engines.last)
+        else { return nil }
+    }
+
+    private func validReplayOptions(explicitPace: Bool) -> Bool {
+        if checkReplay && (command != "live-session" || explicitPace) {
+            note("Use live-session --check-replay without --pace. The check sets both speeds.")
+            return false
         }
-        guard readEngine(command: command, named: engines.last) else { return nil }
+        guard command == "live-session" else { return true }
+        if recognize && (pace != 1 || !bench.truthFiles.isEmpty) {
+            note("Use --pace 1 with --recognize on a recording without --truth.")
+            return false
+        }
+        return bench.truthFiles.count <= 1
     }
 }
 
@@ -351,14 +363,15 @@ func usage() -> Never {
                                  [--cleaned-mic] [--max-phrase SECONDS] [--show-text] [--json OUT]
                                  # replays a meeting through the live transcript;
                                  # --show-text and --json carry meeting text
-          pipit-eval live-session --meeting MEETING_FOLDER --engine ENGINE[-clean] [--pace 1]
+          pipit-eval live-session --meeting MEETING_FOLDER --engine ENGINE[-clean] [--pace 1 | --check-replay]
                                  [--seconds N] [--recognize] [--support DIR] [--show-text]
           pipit-eval live-session --meeting CALL_CASE_FOLDER --truth REFERENCE.json --engine ENGINE[-clean]
-                                 [--seconds N] [--pace 1] [--show-text]
+                                 [--seconds N] [--pace 1 | --check-replay] [--show-text]
                                  # ENGINE is apple, parakeet, cohere-2-nano or cohere-2;
                                  # -clean leaves out hesitations (Cohere only).
-                                 # Replays a meeting through the app's live session
-                                 # and reports whether it kept up
+                                 # Speaker labels, --recognize and live delays require --pace 1.
+                                 # --check-replay compares normal and fast playback of a call
+                                 # with more than ten minutes of remote audio.
         """)
     exit(2)
 }
@@ -690,7 +703,8 @@ case "live-session":
             engine: arguments.liveSessionEngine,
             wording: arguments.liveSessionWording,
             pace: arguments.pace, limitSeconds: arguments.limitSeconds, recognize: arguments.recognize,
-            truth: arguments.bench.truthFiles.first, showText: arguments.showText
+            truth: arguments.bench.truthFiles.first, showText: arguments.showText,
+            checkReplay: arguments.checkReplay
         ))
     if code != 0 { exit(code) }
 

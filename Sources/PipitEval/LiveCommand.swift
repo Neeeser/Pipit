@@ -10,13 +10,8 @@ import PipitLocalAI
 /// Parakeet, or Cohere Transcribe 2 with `--engine cohere-2[-nano][-clean]`, as
 /// soon as it closes.
 ///
-/// Two clocks. `--pace 1` feeds the audio at the speed it was recorded and
-/// reports what a person watching would have seen, wall clock and all, with
-/// the processor and memory the work cost. `--pace 0` runs as fast as the
-/// machine allows and replays the timing: every phrase is queued at the moment
-/// it would have closed, both tracks share the one model, and each waits for
-/// the phrase ahead of it. The model calls are real in both, so the delays
-/// are measured, not estimated.
+/// Only playback at recorded speed measures the wait for text on screen.
+/// Other speeds still measure model runtime and keep phrase timestamps.
 ///
 /// The live text is scored against the meeting's own post-call transcript,
 /// track by track. Nothing is written to the meeting. Phrase text reaches the
@@ -48,16 +43,26 @@ enum LiveCommand {
         var audioEnd: Double
         var speechEnd: Double
         var closedAt: Double
-        var queuedSeconds: Double
+        var queuedSeconds: Double?
         var modelSeconds: Double
         /// From the moment the speaker stopped to the moment the text exists.
-        var delayAfterSpeech: Double
+        var delayAfterSpeech: Double?
         /// From the first word of the phrase to the moment the text exists:
         /// the longest any word in it waited.
-        var delayFromStart: Double
+        var delayFromStart: Double?
         /// False for an engine's volatile guess, which later text replaces.
         var isFinal: Bool = true
         var text: String
+
+        /// Keep the table, optional text and JSON on the same timing policy.
+        func atPace(_ pace: Double) -> Self {
+            guard pace != 1 else { return self }
+            var phrase = self
+            phrase.queuedSeconds = nil
+            phrase.delayAfterSpeech = nil
+            phrase.delayFromStart = nil
+            return phrase
+        }
     }
 
     struct TrackAudio {
@@ -182,10 +187,7 @@ enum LiveCommand {
         report(
             records: records, tracks: tracks, meeting: options.meeting, afterCall: afterCall,
             audioSeconds: audioSeconds, cutoff: options.limitSeconds ?? .infinity, wall: wall, processor: processor,
-            delaysMeaningful: options.pace > 0 || support == .phrases,
-            mode: options.pace > 0
-                ? "real time x\(options.pace)"
-                : support == .phrases ? "fast replay, real-time queueing" : "fast, text only"
+            mode: options.pace > 0 ? "\(options.pace)x recorded speed" : "fast replay"
         )
         if let json = options.json {
             let encoder = JSONEncoder()
@@ -241,27 +243,19 @@ enum LiveCommand {
         }
         queue.sort { $0.closedAt < $1.closedAt }
 
-        // One model, shared by both tracks, so a phrase that closes while the
-        // model is busy waits for it.
-        var busyUntil = 0.0
         var records: [PhraseRecord] = []
         for item in queue {
             let samples = slice(item.track.samples, item.phrase)
             let started = Date()
             let text = try await transcribe(samples)
             let modelSeconds = Date().timeIntervalSince(started)
-            let begins = max(item.closedAt, busyUntil)
-            busyUntil = begins + modelSeconds
             let record = PhraseRecord(
                 track: item.track.name,
                 audioStart: Double(item.phrase.start) * windowSeconds,
                 audioEnd: Double(item.phrase.end) * windowSeconds,
                 speechEnd: Double(item.phrase.lastSpeechEnd) * windowSeconds,
                 closedAt: item.closedAt,
-                queuedSeconds: begins - item.closedAt,
                 modelSeconds: modelSeconds,
-                delayAfterSpeech: busyUntil - Double(item.phrase.lastSpeechEnd) * windowSeconds,
-                delayFromStart: busyUntil - Double(item.phrase.start + 1) * windowSeconds,
                 text: text.text
             )
             if showText { printLine(record) }
@@ -330,7 +324,7 @@ enum LiveCommand {
                             delayFromStart: done.timeIntervalSince(
                                 wallAt(Double(phrase.start + 1) * windowSeconds)),
                             text: text.text
-                        )
+                        ).atPace(pace)
                         if showText { printLine(record) }
                         await collector.add(record)
                     }
@@ -383,7 +377,7 @@ enum LiveCommand {
                                 delayAfterSpeech: done.timeIntervalSince(wallAt(result.end)),
                                 delayFromStart: done.timeIntervalSince(wallAt(result.start)),
                                 isFinal: result.isFinal, text: result.text
-                            )
+                            ).atPace(pace)
                             if showText, result.isFinal { printLine(record) }
                             await collector.add(record)
                         }
@@ -408,10 +402,8 @@ enum LiveCommand {
 
     private static func printLine(_ record: PhraseRecord) {
         let label = record.track == "mic" ? "me" : "them"
-        print(
-            String(
-                format: "[%@ +%.1fs] %@: %@", clock(record.audioStart), record.delayAfterSpeech, label,
-                record.text))
+        let delay = record.delayAfterSpeech.map { String(format: " +%.1fs", $0) } ?? ""
+        print("[\(clock(record.audioStart))\(delay)] \(label): \(record.text)")
     }
 
     private static func clock(_ seconds: Double) -> String {
@@ -447,7 +439,7 @@ enum LiveCommand {
 
     private static func report(
         records: [PhraseRecord], tracks: [TrackAudio], meeting: URL, afterCall: [String: [String]],
-        audioSeconds: Double, cutoff: Double, wall: Double, processor: Double, delaysMeaningful: Bool, mode: String
+        audioSeconds: Double, cutoff: Double, wall: Double, processor: Double, mode: String
     ) {
         let final = finalTranscript(meeting: meeting)
         print("mode            \(mode)")
@@ -463,12 +455,12 @@ enum LiveCommand {
         print("track   phrases  after-speech p50/p90/max   from-start p50/p90   model p50/p90   live words")
         for track in tracks {
             let mine = records.filter { $0.track == track.name && $0.isFinal }
-            let after = mine.map(\.delayAfterSpeech).sorted()
-            let fromStart = mine.map(\.delayFromStart).sorted()
+            let after = mine.compactMap(\.delayAfterSpeech).sorted()
+            let fromStart = mine.compactMap(\.delayFromStart).sorted()
             let model = mine.map(\.modelSeconds).sorted()
             let live = BenchScorer.normalise(mine.map(\.text).joined(separator: " "))
             let delays =
-                delaysMeaningful
+                !after.isEmpty && !fromStart.isEmpty
                 ? String(
                     format: "%5.1f / %5.1f / %5.1f s   %5.1f / %5.1f s", percentile(after, 0.5),
                     percentile(after, 0.9), after.last ?? 0, percentile(fromStart, 0.5),
@@ -485,7 +477,7 @@ enum LiveCommand {
             let savedScore = saved.map { wordError(reference: $0, live: live) } ?? unavailable
             print("        vs saved meeting transcript    \(savedScore)")
         }
-        let guesses = records.filter { !$0.isFinal }.map(\.delayAfterSpeech).sorted()
+        let guesses = records.filter { !$0.isFinal }.compactMap(\.delayAfterSpeech).sorted()
         if !guesses.isEmpty {
             print(
                 String(

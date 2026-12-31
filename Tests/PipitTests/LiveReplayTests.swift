@@ -47,6 +47,18 @@ struct LiveReplayTests {
         #expect(latest?.start == 1)
     }
 
+    @Test("a replay that dropped audio gives no word error scores")
+    func droppedAudioScores() {
+        var reports: [String] = []
+        let scored = LiveSessionCommand.reportWordErrors([], reference: reference, dropped: 1) { reports.append($0) }
+        #expect(!scored)
+        #expect(reports.isEmpty)
+
+        let complete = LiveSessionCommand.reportWordErrors([], reference: reference, dropped: 0) { reports.append($0) }
+        #expect(complete)
+        #expect(reports.count == 2)
+    }
+
     private var reference: LiveReference {
         let words: [BenchTruth.Word] = [
             .init(start: 1, end: 1.2, text: "Yes", speaker: "local", truncated: false),
@@ -122,5 +134,78 @@ struct LiveReplayTests {
         #expect(Arguments(replay)?.bench.truthFiles.first?.lastPathComponent == "truth.json")
         #expect(Arguments(replay + ["--truth", "other.json"]) == nil)
         #expect(Arguments(replay + ["--recognize"]) == nil)
+    }
+
+    @Test("voice recognition requires a normal-speed session")
+    func recognitionPace() {
+        let session = ["live-session", "--meeting", "case", "--engine", "parakeet", "--recognize"]
+        #expect(Arguments(session) == nil)
+        #expect(Arguments(session + ["--pace", "0"]) == nil)
+        #expect(Arguments(session + ["--pace", "4"]) == nil)
+        #expect(Arguments(session + ["--pace", "1"]) != nil)
+        #expect(Arguments(session + ["--pace", "1", "--truth", "truth.json"]) == nil)
+    }
+
+    @Test("a replay comparison controls both speeds and excludes the profile store")
+    func comparisonFlags() {
+        let session = ["live-session", "--meeting", "case", "--engine", "parakeet"]
+        #expect(Arguments(session + ["--pace", "inf"]) == nil)
+        #expect(Arguments(session + ["--pace", "4"]) != nil)
+        #expect(Arguments(session + ["--check-replay"]) != nil)
+        #expect(Arguments(session + ["--check-replay", "--pace", "0"]) == nil)
+        #expect(Arguments(session + ["--check-replay", "--pace", "4"]) == nil)
+        #expect(Arguments(session + ["--check-replay", "--recognize"]) == nil)
+        #expect(Arguments(["live", "--engine", "parakeet", "--check-replay"]) == nil)
+    }
+
+    @Test("only recorded speed exports delays on a live phrase")
+    func exportedDelays() throws {
+        let phrase = LiveCommand.PhraseRecord(
+            track: "mic", audioStart: 3, audioEnd: 6, speechEnd: 5, closedAt: 6, queuedSeconds: 0.1,
+            modelSeconds: 0.2, delayAfterSpeech: 1.3, delayFromStart: 3.3, text: "Test")
+        for pace in [0.0, 0.5, 1.0, 4.0] {
+            let result = phrase.atPace(pace)
+            let json = try #require(String(data: JSONEncoder().encode(result), encoding: .utf8))
+            for key in ["queuedSeconds", "delayAfterSpeech", "delayFromStart"] {
+                #expect(json.contains(key) == (pace == 1))
+            }
+            #expect(result.audioStart == 3 && result.audioEnd == 6)
+            #expect(result.modelSeconds == 0.2)
+        }
+    }
+
+    @Test("replay compares tracks independently when simultaneous lines arrive in a different order")
+    func simultaneousLines() {
+        let mic = LiveTranscriptLine(id: 0, kind: .speech(.mic), start: 650, end: 651, text: "Local", isFinal: true)
+        let call = LiveTranscriptLine(
+            id: 1, kind: .speech(.remote), start: 650, end: 652, text: "Remote", isFinal: true)
+        let recorded = [mic, call]
+        let fast = [
+            LiveTranscriptLine(id: 0, kind: .speech(.remote), start: 650, end: 652, text: "Remote", isFinal: true),
+            LiveTranscriptLine(id: 1, kind: .speech(.mic), start: 650, end: 651, text: "Local", isFinal: true),
+        ]
+        #expect(LiveReplayCheck.mismatch(recorded: recorded, fast: fast, remoteStart: 0) == nil)
+        #expect(LiveReplayCheck.mismatch(recorded: recorded, fast: fast, remoteStart: 60) != nil)
+        #expect(LiveReplayCheck.mismatch(recorded: [mic], fast: [mic], remoteStart: 0) != nil)
+    }
+
+    @Test("a lost line, changed text or shifted boundary fails even if no drop was reported")
+    func silentLoss() {
+        let first = LiveTranscriptLine(id: 0, kind: .speech(.remote), start: 4, end: 5, text: "A", isFinal: true)
+        let last = LiveTranscriptLine(id: 1, kind: .speech(.remote), start: 730, end: 732, text: "B", isFinal: true)
+        func fails(_ fast: [LiveTranscriptLine]) -> Bool {
+            LiveReplayCheck.mismatch(recorded: [first, last], fast: fast, remoteStart: 0) != nil
+        }
+        #expect(fails([last]))
+        #expect(fails([last, first]))
+        var changed = first
+        changed.text = "C"
+        #expect(fails([changed, last]))
+        changed = first
+        changed.start += 0.001
+        #expect(fails([changed, last]))
+        changed = first
+        changed.end -= 0.001
+        #expect(fails([changed, last]))
     }
 }
