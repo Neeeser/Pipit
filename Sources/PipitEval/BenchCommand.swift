@@ -426,6 +426,24 @@ enum BenchCommand {
             note("bench: no readable baseline at \(options.baseline?.path ?? "")")
             return 2
         }
+        if baselines?.savedPipeline != nil,
+            options.liveEngine || options.livePhrases || options.liveUnified || options.liveSliding
+                || options.attribution != .current
+        {
+            note("These baselines cover saved transcripts with default attribution. Remove --baseline for this run.")
+            return 2
+        }
+        if let pipeline = baselines?.savedPipeline {
+            for item in cases where item.callDirectory != nil {
+                guard let expected = pipeline.calls[item.truth.meeting] else { continue }
+                guard (try? BenchCallCase.read(from: item.audio))?.files == expected else {
+                    note(
+                        "Regenerate the calls. The inputs for \(item.truth.meeting) are missing or differ from the baseline."
+                    )
+                    return 2
+                }
+            }
+        }
         if options.resume && options.out == nil {
             note("bench: --resume needs --out, it is the file being resumed")
             return 2
@@ -509,7 +527,6 @@ enum BenchCommand {
                         }
                     }
                 }
-                guard let deciding = mean(of: runs) else { continue }
                 if runs.count > 1 { reportSpread(runs) }
                 if let baselines {
                     let key = BenchBaselines.key(
@@ -520,7 +537,7 @@ enum BenchCommand {
                     // three runs neither fails the gate on its own nor hides
                     // behind a lucky one.
                     let broken = baselines.regressions(
-                        key: key, score: deciding,
+                        key: key, runs: runs, expectedRuns: max(1, options.repeats),
                         requireEntry: !options.allowMissingBaseline
                     )
                     for entry in broken { note("regression \(key): \(entry)") }
@@ -715,6 +732,7 @@ enum BenchCommand {
                 )
             }
         )
+        row.callFiles = call?.description.files
         row.sensorAttribution = options.attribution.rawValue
         row.remoteWords = remoteWords
         row.unnamedRemoteWords = unnamedRemoteWords
@@ -877,12 +895,6 @@ enum BenchCommand {
                     mean(ders) * 100, (ders.min() ?? 0) * 100, (ders.max() ?? 0) * 100))
         }
         fflush(stdout)
-    }
-
-    /// The score the baseline check reads when a case ran more than once. The
-    /// rule itself is `BenchAggregate.deciding`, where a test can reach it.
-    static func mean(of runs: [Row]) -> BenchScore? {
-        BenchAggregate.deciding(over: runs.map(\.score))
     }
 
     /// The call suite's table: one line per engine and variant, with the two

@@ -693,6 +693,59 @@ struct BenchScorerTests {
         #expect(baselines.entries["parakeet/local/ES2002b"]?.repeatedNgrams == 0)
     }
 
+    @Test("the gate checks the saved model and both call tracks before comparing scores")
+    func savedCallGate() throws {
+        let baselines = try BenchBaselines.read(
+            from: Self.repositoryRoot.appendingPathComponent("Benchmarks/baselines.json")
+        )
+        let pipeline = try #require(baselines.savedPipeline)
+        let meeting = "EN2002d-laptop"
+        let key = "cohere-2/local/EN2002d-laptop"
+        var score = try Self.score(werNoFiller: 0, attribution: 1, repeats: 0, tcpWer: 0)
+        score.meeting = meeting
+        score.der = 0
+        let model = try #require(pipeline.models["cohere-2"])
+        var row = BenchRow(
+            engine: "cohere-2", diarizer: "local", score: score, processingSeconds: 1,
+            audioSeconds: 360, state: "complete", transcriptionModels: [model],
+            diarizationBackends: [pipeline.diarizer], overlapRatio: nil,
+            call: BenchCallRow(
+                variant: "laptop", localSpeaker: "A", targetEchoCorrelation: nil, generatedEchoCorrelation: 0,
+                echoToLocalVoiceDB: nil, simulatedSensors: false, echoCorrelationBefore: nil,
+                echoRemovedMedianDB: nil, cleaningOutcome: nil))
+        row.sensorAttribution = "current"
+        row.speakerGrouping = "display-name"
+        func passes(_ runs: [BenchRow], count: Int = 1) -> Bool {
+            baselines.regressions(key: key, runs: runs, expectedRuns: count, requireEntry: true).isEmpty
+        }
+
+        #expect(!passes([row]))
+        row.callFiles = pipeline.calls[meeting]
+        #expect(passes([row]))
+        #expect(!passes([row], count: 2))
+        #expect(!passes([row, row], count: 2))
+        var next = row
+        next.run = 2
+        #expect(passes([row, next], count: 2))
+        next.score.tcpWer = nil
+        #expect(!passes([row, next], count: 2))
+        next = row
+        next.callFiles?.mic.sha256 = "different microphone"
+        #expect(!passes([next]))
+        next = row
+        next.callFiles?.remote.sha256 = "different remote"
+        #expect(!passes([next]))
+        next = row
+        next.transcriptionModels = [model + "-live"]
+        #expect(!passes([next]))
+        next = row
+        next.sensorAttribution = "sensor-first"
+        #expect(!passes([next]))
+        next = row
+        next.score.werNoFiller = 1
+        #expect(!passes([next]))
+    }
+
     @Test("every suite in the committed manifest names data that is there")
     func everySuiteInTheCommittedManifestNamesDataThatIsThere() async throws {
         let benchmarks = Self.repositoryRoot.appendingPathComponent("Benchmarks")

@@ -76,6 +76,15 @@ public struct BenchBaselines: Codable, Sendable, Equatable {
         }
     }
 
+    /// The saved and live pipelines share engine names. Older and custom
+    /// baseline files may only specify the numeric limits.
+    public struct SavedPipeline: Codable, Sendable, Equatable {
+        public var models: [String: String]
+        public var diarizer: String
+        public var calls: [String: BenchCallCase.Files]
+    }
+
+    public var savedPipeline: SavedPipeline?
     public var tolerances: Tolerances
     /// Keyed "<engine>/<diarizer>/<meeting>", so one file covers every
     /// configuration the suite is run under.
@@ -94,13 +103,39 @@ public struct BenchBaselines: Codable, Sendable, Equatable {
         try JSONDecoder().decode(BenchBaselines.self, from: Data(contentsOf: url))
     }
 
+    /// Check every repeat, including rows read from a previous run, before
+    /// averaging. An absent metric would otherwise vanish from the mean.
+    public func regressions(
+        key: String, runs: [BenchRow], expectedRuns: Int, requireEntry: Bool
+    ) -> [String] {
+        guard expectedRuns > 0, runs.map(\.run).sorted() == Array(1...expectedRuns),
+            let score = BenchAggregate.deciding(over: runs.map(\.score))
+        else { return ["expected \(expectedRuns) distinct results"] }
+        for row in runs {
+            guard row.state == "complete" else { return ["run \(row.run) did not finish"] }
+            guard let entry = entries[key] else { continue }
+            if entry.der != nil && row.score.der == nil { return ["missing DER on run \(row.run)"] }
+            if entry.tcpWer != nil && row.score.tcpWer == nil { return ["missing tcpWER on run \(row.run)"] }
+            if let pipeline = savedPipeline {
+                guard let model = pipeline.models[row.engine], row.transcriptionModels == [model],
+                    row.diarizationBackends == [pipeline.diarizer],
+                    row.speakerGrouping == "display-name", row.sensorAttribution == "current"
+                else { return ["rerun the saved transcript with the recorded models and default scoring"] }
+                let expected = pipeline.calls[row.score.meeting]
+                guard row.callFiles == expected, (row.call != nil) == (expected != nil) else {
+                    return ["call inputs differ or have no hashes. Regenerate the calls and use a fresh output file"]
+                }
+            }
+        }
+        return regressions(key: key, score: score, requireEntry: requireEntry)
+    }
+
     /// What a result breaks, if anything. An empty list is a pass.
     ///
     /// Repeated 8-grams ratchet rather than run on a tolerance: one sentence
     /// transcribed twice is a defect at any margin, so a case may never produce
     /// more of them than its entry records, and a case with no entry, or an
-    /// entry recording none, may produce none at all. Two cases carry a nonzero
-    /// budget until the chunk-seam work that removes them lands.
+    /// entry recording none, may produce none at all.
     /// With `requireEntry`, a case that has no entry at all is itself a
     /// failure: a suite gated this way cannot silently regress on a case
     /// nobody recorded. Off by default so an exploratory run over a new suite
