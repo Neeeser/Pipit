@@ -12,6 +12,11 @@ gate compares against, and it is overwritten when the baselines are rebuilt.
 four English packs on finished recordings and two on live streams. It also
 shows how replay speed affected the live benchmark.
 
+[Echo cancellation on public recordings](2026-12-31-echo/README.md)
+compares filters, checks the effect of falling back to the original
+microphone and tests the call track arriving early or late. The record
+contains per-clip scores and checksums. It omits speech and transcripts.
+
 ## What a folder holds
 
 | File | Contents |
