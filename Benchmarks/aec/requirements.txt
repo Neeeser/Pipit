@@ -3,3 +3,6 @@ scipy>=1.14
 soundfile>=0.13
 onnxruntime>=1.20
 librosa>=0.10
+
+# Exclude the Numba beta that uses the removed NumPy row_stack alias.
+numba>=0.63.1

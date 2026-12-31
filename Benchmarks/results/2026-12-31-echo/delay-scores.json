@@ -1,0 +1,434 @@
+[
+ {
+  "case": "syn0",
+  "delayMS": -30,
+  "decision": "cleaned",
+  "referenceShiftSamples": 1044,
+  "echoRemovedDB": 41.74616622924805,
+  "localLossDB": -0.04832935333251953,
+  "overlapSiSdrDB": 19.107380810656593
+ },
+ {
+  "case": "syn2",
+  "delayMS": -30,
+  "decision": "cleaned",
+  "referenceShiftSamples": 1294,
+  "echoRemovedDB": 39.743431091308594,
+  "localLossDB": 0.0022211074829101562,
+  "overlapSiSdrDB": 23.311023987967406
+ },
+ {
+  "case": "syn3",
+  "delayMS": -30,
+  "decision": "cleaned",
+  "referenceShiftSamples": 1383,
+  "echoRemovedDB": 26.046092987060547,
+  "localLossDB": 0.001789093017578125,
+  "overlapSiSdrDB": 22.24457429949617
+ },
+ {
+  "case": "syn4",
+  "delayMS": -30,
+  "decision": "cleaned",
+  "referenceShiftSamples": 885,
+  "echoRemovedDB": 25.50922966003418,
+  "localLossDB": 0.0004420280456542969,
+  "overlapSiSdrDB": 16.520079715598264
+ },
+ {
+  "case": "syn6",
+  "delayMS": -30,
+  "decision": "cleaned",
+  "referenceShiftSamples": 961,
+  "echoRemovedDB": 45.65465545654297,
+  "localLossDB": 0.0021352767944335938,
+  "overlapSiSdrDB": 12.807752880578674
+ },
+ {
+  "case": "syn7",
+  "delayMS": -30,
+  "decision": "cleaned",
+  "referenceShiftSamples": 936,
+  "echoRemovedDB": 25.555744171142578,
+  "localLossDB": -0.00437164306640625,
+  "overlapSiSdrDB": 13.497022273545486
+ },
+ {
+  "case": "syn8",
+  "delayMS": -30,
+  "decision": "cleaned",
+  "referenceShiftSamples": 1281,
+  "echoRemovedDB": 37.42353820800781,
+  "localLossDB": -0.01282501220703125,
+  "overlapSiSdrDB": 18.32012010944369
+ },
+ {
+  "case": "syn9",
+  "delayMS": -30,
+  "decision": "cleaned",
+  "referenceShiftSamples": 1450,
+  "echoRemovedDB": 28.4569091796875,
+  "localLossDB": -0.009051322937011719,
+  "overlapSiSdrDB": 11.671230014284689
+ },
+ {
+  "case": "syn10",
+  "delayMS": -30,
+  "decision": "cleaned",
+  "referenceShiftSamples": 943,
+  "echoRemovedDB": 33.53805923461914,
+  "localLossDB": 0.0030384063720703125,
+  "overlapSiSdrDB": 19.405987436736954
+ },
+ {
+  "case": "syn11",
+  "delayMS": -30,
+  "decision": "cleaned",
+  "referenceShiftSamples": 945,
+  "echoRemovedDB": 32.342891693115234,
+  "localLossDB": -0.008958816528320312,
+  "overlapSiSdrDB": 13.73517779292287
+ },
+ {
+  "case": "syn12",
+  "delayMS": -30,
+  "decision": "cleaned",
+  "referenceShiftSamples": 845,
+  "echoRemovedDB": 37.55884552001953,
+  "localLossDB": -0.028120040893554688,
+  "overlapSiSdrDB": 7.417453870842426
+ },
+ {
+  "case": "syn13",
+  "delayMS": -30,
+  "decision": "cleaned",
+  "referenceShiftSamples": 908,
+  "echoRemovedDB": 31.045881271362305,
+  "localLossDB": -0.007266521453857422,
+  "overlapSiSdrDB": 20.020546578194217
+ },
+ {
+  "case": "syn14",
+  "delayMS": -30,
+  "decision": "cleaned",
+  "referenceShiftSamples": 1024,
+  "echoRemovedDB": 44.239662170410156,
+  "localLossDB": -0.0011014938354492188,
+  "overlapSiSdrDB": 20.895902842080716
+ },
+ {
+  "case": "syn15",
+  "delayMS": -30,
+  "decision": "cleaned",
+  "referenceShiftSamples": 985,
+  "echoRemovedDB": 34.90245056152344,
+  "localLossDB": -0.0023136138916015625,
+  "overlapSiSdrDB": 16.346690834184642
+ },
+ {
+  "case": "syn16",
+  "delayMS": -30,
+  "decision": "cleaned",
+  "referenceShiftSamples": 1244,
+  "echoRemovedDB": 41.42713165283203,
+  "localLossDB": -0.0033664703369140625,
+  "overlapSiSdrDB": 18.340440942493736
+ },
+ {
+  "case": "syn17",
+  "delayMS": -30,
+  "decision": "cleaned",
+  "referenceShiftSamples": 959,
+  "echoRemovedDB": 42.686092376708984,
+  "localLossDB": -0.00040340423583984375,
+  "overlapSiSdrDB": 22.539251062042176
+ },
+ {
+  "case": "syn0",
+  "delayMS": 0,
+  "decision": "cleaned",
+  "referenceShiftSamples": 564,
+  "echoRemovedDB": 44.11707305908203,
+  "localLossDB": -0.048491477966308594,
+  "overlapSiSdrDB": 19.44883245854722
+ },
+ {
+  "case": "syn2",
+  "delayMS": 0,
+  "decision": "cleaned",
+  "referenceShiftSamples": 814,
+  "echoRemovedDB": 22.95682144165039,
+  "localLossDB": 0.0014424324035644531,
+  "overlapSiSdrDB": 20.020727846196024
+ },
+ {
+  "case": "syn3",
+  "delayMS": 0,
+  "decision": "cleaned",
+  "referenceShiftSamples": 903,
+  "echoRemovedDB": 21.235755920410156,
+  "localLossDB": 0.0017957687377929688,
+  "overlapSiSdrDB": 20.91853200996432
+ },
+ {
+  "case": "syn4",
+  "delayMS": 0,
+  "decision": "cleaned",
+  "referenceShiftSamples": 405,
+  "echoRemovedDB": 22.33954620361328,
+  "localLossDB": -0.0006742477416992188,
+  "overlapSiSdrDB": 15.316475186617762
+ },
+ {
+  "case": "syn6",
+  "delayMS": 0,
+  "decision": "cleaned",
+  "referenceShiftSamples": 481,
+  "echoRemovedDB": 40.80779266357422,
+  "localLossDB": 0.0018529891967773438,
+  "overlapSiSdrDB": 12.957502155658586
+ },
+ {
+  "case": "syn7",
+  "delayMS": 0,
+  "decision": "cleaned",
+  "referenceShiftSamples": 456,
+  "echoRemovedDB": 26.092226028442383,
+  "localLossDB": -0.0030727386474609375,
+  "overlapSiSdrDB": 14.18613826998401
+ },
+ {
+  "case": "syn8",
+  "delayMS": 0,
+  "decision": "cleaned",
+  "referenceShiftSamples": 801,
+  "echoRemovedDB": 40.265140533447266,
+  "localLossDB": -0.013822555541992188,
+  "overlapSiSdrDB": 20.052787809719206
+ },
+ {
+  "case": "syn9",
+  "delayMS": 0,
+  "decision": "cleaned",
+  "referenceShiftSamples": 970,
+  "echoRemovedDB": 37.912994384765625,
+  "localLossDB": -0.009261131286621094,
+  "overlapSiSdrDB": 12.115651937929181
+ },
+ {
+  "case": "syn10",
+  "delayMS": 0,
+  "decision": "cleaned",
+  "referenceShiftSamples": 463,
+  "echoRemovedDB": 32.74468231201172,
+  "localLossDB": 0.004168510437011719,
+  "overlapSiSdrDB": 19.704854034413305
+ },
+ {
+  "case": "syn11",
+  "delayMS": 0,
+  "decision": "cleaned",
+  "referenceShiftSamples": 465,
+  "echoRemovedDB": 32.449462890625,
+  "localLossDB": -0.007380485534667969,
+  "overlapSiSdrDB": 13.506341770645886
+ },
+ {
+  "case": "syn12",
+  "delayMS": 0,
+  "decision": "cleaned",
+  "referenceShiftSamples": 365,
+  "echoRemovedDB": 33.343814849853516,
+  "localLossDB": -0.02716827392578125,
+  "overlapSiSdrDB": 3.2684623959821177
+ },
+ {
+  "case": "syn13",
+  "delayMS": 0,
+  "decision": "cleaned",
+  "referenceShiftSamples": 428,
+  "echoRemovedDB": 38.18737030029297,
+  "localLossDB": -0.01025390625,
+  "overlapSiSdrDB": 16.464696418782296
+ },
+ {
+  "case": "syn14",
+  "delayMS": 0,
+  "decision": "cleaned",
+  "referenceShiftSamples": 544,
+  "echoRemovedDB": 44.368560791015625,
+  "localLossDB": -0.0006933212280273438,
+  "overlapSiSdrDB": 20.34813664379633
+ },
+ {
+  "case": "syn15",
+  "delayMS": 0,
+  "decision": "cleaned",
+  "referenceShiftSamples": 505,
+  "echoRemovedDB": 33.11073303222656,
+  "localLossDB": -0.0020198822021484375,
+  "overlapSiSdrDB": 16.36893240466176
+ },
+ {
+  "case": "syn16",
+  "delayMS": 0,
+  "decision": "cleaned",
+  "referenceShiftSamples": 764,
+  "echoRemovedDB": 37.19243621826172,
+  "localLossDB": -0.0029697418212890625,
+  "overlapSiSdrDB": 18.091896119320317
+ },
+ {
+  "case": "syn17",
+  "delayMS": 0,
+  "decision": "cleaned",
+  "referenceShiftSamples": 479,
+  "echoRemovedDB": 43.49903106689453,
+  "localLossDB": -4.291534423828125e-05,
+  "overlapSiSdrDB": 22.825429668845835
+ },
+ {
+  "case": "syn0",
+  "delayMS": 70,
+  "decision": "cleaned",
+  "referenceShiftSamples": -556,
+  "echoRemovedDB": 40.179664611816406,
+  "localLossDB": -0.04730224609375,
+  "overlapSiSdrDB": 18.53583578848197
+ },
+ {
+  "case": "syn2",
+  "delayMS": 70,
+  "decision": "cleaned",
+  "referenceShiftSamples": -306,
+  "echoRemovedDB": 40.122779846191406,
+  "localLossDB": 0.0019936561584472656,
+  "overlapSiSdrDB": 23.125421426020523
+ },
+ {
+  "case": "syn3",
+  "delayMS": 70,
+  "decision": "cleaned",
+  "referenceShiftSamples": -217,
+  "echoRemovedDB": 24.494491577148438,
+  "localLossDB": 0.0016231536865234375,
+  "overlapSiSdrDB": 21.869478763649983
+ },
+ {
+  "case": "syn4",
+  "delayMS": 70,
+  "decision": "cleaned",
+  "referenceShiftSamples": -715,
+  "echoRemovedDB": 17.371917724609375,
+  "localLossDB": 0.0013837814331054688,
+  "overlapSiSdrDB": 16.03411495842657
+ },
+ {
+  "case": "syn6",
+  "delayMS": 70,
+  "decision": "cleaned",
+  "referenceShiftSamples": -639,
+  "echoRemovedDB": 36.04112243652344,
+  "localLossDB": 0.0016422271728515625,
+  "overlapSiSdrDB": 12.67012007105511
+ },
+ {
+  "case": "syn7",
+  "delayMS": 70,
+  "decision": "cleaned",
+  "referenceShiftSamples": -664,
+  "echoRemovedDB": 23.41546630859375,
+  "localLossDB": -0.003345489501953125,
+  "overlapSiSdrDB": 12.520452276765887
+ },
+ {
+  "case": "syn8",
+  "delayMS": 70,
+  "decision": "cleaned",
+  "referenceShiftSamples": -319,
+  "echoRemovedDB": 39.45667266845703,
+  "localLossDB": -0.013810157775878906,
+  "overlapSiSdrDB": 19.727732920988743
+ },
+ {
+  "case": "syn9",
+  "delayMS": 70,
+  "decision": "cleaned",
+  "referenceShiftSamples": -150,
+  "echoRemovedDB": 35.56305694580078,
+  "localLossDB": -0.009265899658203125,
+  "overlapSiSdrDB": 12.151870428802777
+ },
+ {
+  "case": "syn10",
+  "delayMS": 70,
+  "decision": "cleaned",
+  "referenceShiftSamples": -657,
+  "echoRemovedDB": 40.042842864990234,
+  "localLossDB": 0.0027399063110351562,
+  "overlapSiSdrDB": 18.590748683876555
+ },
+ {
+  "case": "syn11",
+  "delayMS": 70,
+  "decision": "cleaned",
+  "referenceShiftSamples": -655,
+  "echoRemovedDB": 35.452083587646484,
+  "localLossDB": -0.008446693420410156,
+  "overlapSiSdrDB": 14.069007245223634
+ },
+ {
+  "case": "syn12",
+  "delayMS": 70,
+  "decision": "cleaned",
+  "referenceShiftSamples": -755,
+  "echoRemovedDB": 28.064476013183594,
+  "localLossDB": -0.026721954345703125,
+  "overlapSiSdrDB": 3.256764358176241
+ },
+ {
+  "case": "syn13",
+  "delayMS": 70,
+  "decision": "cleaned",
+  "referenceShiftSamples": -692,
+  "echoRemovedDB": 26.036197662353516,
+  "localLossDB": -0.01056671142578125,
+  "overlapSiSdrDB": 13.978622832889107
+ },
+ {
+  "case": "syn14",
+  "delayMS": 70,
+  "decision": "cleaned",
+  "referenceShiftSamples": -576,
+  "echoRemovedDB": 44.87195587158203,
+  "localLossDB": -0.0006322860717773438,
+  "overlapSiSdrDB": 20.785020433812633
+ },
+ {
+  "case": "syn15",
+  "delayMS": 70,
+  "decision": "cleaned",
+  "referenceShiftSamples": -615,
+  "echoRemovedDB": 33.556114196777344,
+  "localLossDB": -0.0019130706787109375,
+  "overlapSiSdrDB": 16.41122708129258
+ },
+ {
+  "case": "syn16",
+  "delayMS": 70,
+  "decision": "cleaned",
+  "referenceShiftSamples": -356,
+  "echoRemovedDB": 38.97590255737305,
+  "localLossDB": -0.0033740997314453125,
+  "overlapSiSdrDB": 16.236991133802402
+ },
+ {
+  "case": "syn17",
+  "delayMS": 70,
+  "decision": "cleaned",
+  "referenceShiftSamples": -641,
+  "echoRemovedDB": 40.11603927612305,
+  "localLossDB": -0.00017642974853515625,
+  "overlapSiSdrDB": 19.738110465651705
+ }
+]
