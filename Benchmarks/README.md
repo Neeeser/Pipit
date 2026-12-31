@@ -241,9 +241,10 @@ Benchmarks/calls/measure_alignment.py ~/Documents/Pipit/Meetings   # recheck the
 
 `generate.py --verify` also runs `pipit-eval aec` on each case and compares its
 `alignmentCorrelation` with the generator's number. The generator is
-deterministic for one ffmpeg, libopus and SciPy build. The case audio is not
-checksum-pinned, because those libraries can differ between machines; the
-headset inputs are. Run the Python tests from the repository root (they need
+deterministic for one ffmpeg, libopus and SciPy build. The manifest pins the
+headset inputs. The [baseline gate](#baseline-gate) also checks the generated
+tracks because those libraries can differ between machines.
+Run the Python tests from the repository root (they need
 ffmpeg for the codec cases and skip those without it):
 
 ```sh
@@ -305,7 +306,7 @@ track and no microphone that starts after the call audio;
 there is no packet loss in the codec and no gain control; every meeting has
 four participants; and the local person's share of speech is fixed by the
 meeting, so reaching a very high echo correlation takes a louder echo than a
-real call would have. Baselines for this suite are not in `baselines.json`.
+real call would have.
 
 ## Brief replies
 
@@ -417,12 +418,43 @@ reference speech duration.
 
 ## Baseline gate
 
-Create or update baselines from a complete output file:
+Run the saved transcript checks with the local models and Nemotron 3
+installed. Use a separate output directory for generated audio to keep
+older mixes available.
 
 ```sh
-python3 scripts/build-bench-baselines.py /tmp/parakeet.json \
-  --out Benchmarks/baselines.json
+scripts/fetch-bench-audio.sh deciding
+scripts/fetch-bench-audio.sh calls
+CALL_AUDIO="$PWD/bench-scratch/current"
+Benchmarks/calls/generate.py --out "$CALL_AUDIO/calls"
+scripts/bench-campaign.sh check --audio-dir "$CALL_AUDIO"
 ```
+
+The command writes fresh results to a new folder under `bench-campaign/` and
+exits nonzero if either suite fails. It checks Cohere 2, Cohere 2 Nano and
+Parakeet on the 14 `deciding` meetings and the 30 `calls` variants. On macOS
+26 and later it also checks Apple on `deciding`. CI checks the baseline
+coverage without running the models.
+
+The December 31, 2026 limits come from one run per case at `bb87f2c` with
+default wording and attribution. The first call results predate the
+`callFiles` field. Their track hashes came from the verified version 3
+case files. The 11 extra Parakeet cases from `ami-core` are regression
+controls only. They stay outside the model comparison.
+
+Two Parakeet results exceeded the previous limit for filler-stripped word
+error. `MTG_32046` rose from 9.99% to 11.58% and `TS3005a` from 28.08% to
+29.62%. Both scores held across two more runs with the same audio and
+reference words. The original scorers (`dbc07e0` and `a7bc112`, respectively)
+gave the same scores on the new transcripts. The [December 7 run](results/2026-12-07-cohere-transcribe-2/pipeline-deciding.json)
+already showed 11.58% for `MTG_32046`. The cause of the transcript changes
+remains open.
+
+The gate compares the actual models, speaker grouping and attribution mode.
+For calls it checks both track hashes and any simulated speaker record.
+If these differ, or a resumed call lacks hashes, run the suite again with
+matching inputs and a new output file. Use a separate baseline for live
+engines or a different mix.
 
 A gated case needs a matching baseline entry. Default tolerances use absolute
 percentage points:
@@ -440,6 +472,31 @@ gate.
 
 For repeated runs, numeric comparisons use the mean. The repeated 8-gram check
 uses the worst run.
+
+### Refreshing the limits
+
+Review any regressions before updating the file. From a complete check
+that includes Apple, set `RUN` to the folder the command printed.
+
+```sh
+python3 scripts/build-bench-baselines.py --shipping-calls "$CALL_AUDIO/calls" \
+  "$RUN/deciding.json" "$RUN/calls.json"
+```
+
+The generator keeps the tolerances and refuses missing cases, mismatched
+inputs or a higher repeat budget. For a smaller
+experiment, pass `--out bench-scratch/experiment.json` without
+`--shipping-calls` to write a separate set of numeric limits.
+
+Refresh the separate Parakeet controls with `--ami-controls`. The generator
+keeps the `deciding` scores for the three meetings both suites share.
+
+```sh
+scripts/fetch-bench-audio.sh ami-core
+scripts/eval.sh bench --suite ami-core --engine parakeet --diarizer local \
+  --out bench-scratch/ami-core.json
+python3 scripts/build-bench-baselines.py --ami-controls bench-scratch/ami-core.json
+```
 
 ## Summary evaluation
 

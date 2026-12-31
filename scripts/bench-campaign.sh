@@ -1,20 +1,19 @@
 #!/bin/bash
 # The staged comparison campaign that decides the default local model set.
 #
-# Three rounds, each a resumable bench invocation under caffeinate, writing
-# into one campaign directory. Run a round, read its table, then run the next;
-# a killed session loses at most the case in flight, and re-running a round
-# picks up where it stopped. Nothing here decides anything: the output is the
-# table the decision is made from.
+# Check the current models against their baselines, or compare candidates
+# in three rounds. Only the comparison rounds resume previous results.
 #
+#   scripts/bench-campaign.sh check              # fresh run against saved transcript baselines
 #   scripts/bench-campaign.sh diarizers          # round 1: local vs lseend
-#   scripts/bench-campaign.sh engines            # round 2: five engines, deciding suite
+#   scripts/bench-campaign.sh engines            # round 2: offered engines, deciding suite
 #   scripts/bench-campaign.sh finals ENGINE/DIARIZER [ENGINE/DIARIZER ...]
 #                                                # round 3: chosen combos, 3 repeats
 #   scripts/bench-campaign.sh finals-cloud DIARIZER
 #                                                # cloud reference rows (needs OPENAI_API_KEY)
 #
-# Options: --dir DIR (default bench-campaign), --repeats N (finals only, default 3)
+# --dir DIR selects the output directory. --repeats N sets finals repeats (default 3).
+# For check, --audio-dir DIR selects the directory containing calls/.
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -22,11 +21,13 @@ DIR="$REPO_ROOT/bench-campaign"
 ROUND="${1:-}"
 shift || true
 
+CALLS_AUDIO_DIR="${PIPIT_BENCH_AUDIO:-$HOME/Library/Caches/pipit-bench}"
 REPEATS=3
 COMBOS=()
 while [ $# -gt 0 ]; do
     case "$1" in
         --dir) DIR="$2"; shift 2 ;;
+        --audio-dir) CALLS_AUDIO_DIR="$2"; shift 2 ;;
         --repeats) REPEATS="$2"; shift 2 ;;
         *) COMBOS+=("$1"); shift ;;
     esac
@@ -45,6 +46,26 @@ bench() {
 }
 
 case "$ROUND" in
+    check)
+        # A regression must fail this command. Other rounds continue past
+        # failed candidates and can resume older results.
+        DIR="$(mktemp -d "$(cd "$DIR" && pwd)/check.XXXXXX")"
+        CALLS_AUDIO_DIR="$(cd "$CALLS_AUDIO_DIR" && pwd)"
+        engines=(--engine cohere-2 --engine cohere-2-nano --engine parakeet)
+        deciding=("${engines[@]}")
+        if [ "$(sw_vers -productVersion | cut -d. -f1)" -ge 26 ]; then
+            deciding+=(--engine apple)
+        fi
+        echo "Writing scores to $DIR"
+        result=0
+        caffeinate -dims "$REPO_ROOT/scripts/eval.sh" bench --suite deciding \
+            "${deciding[@]}" --diarizer local \
+            --baseline Benchmarks/baselines.json --out "$DIR/deciding.json" || result=1
+        caffeinate -dims "$REPO_ROOT/scripts/eval.sh" bench --suite calls \
+            --audio-dir "$CALLS_AUDIO_DIR" \
+            "${engines[@]}" --diarizer local --baseline Benchmarks/baselines.json --out "$DIR/calls.json" || result=1
+        exit "$result"
+        ;;
     diarizers)
         # Engine held at the incumbent: a diarizer listens to audio, not to
         # transcripts, so one engine is enough to rank them. Judged on the
@@ -61,7 +82,7 @@ case "$ROUND" in
         # argument, e.g. `engines lseend`. One run per case; repeats are paid
         # only in the finals.
         DIARIZER="${COMBOS[0]:-local}"
-        for engine in parakeet cohere whisper canary apple; do
+        for engine in cohere-2 cohere-2-nano parakeet apple; do
             bench --suite deciding --engine "$engine" --diarizer "$DIARIZER" \
                 --out "$DIR/engines-$engine-$DIARIZER.json"
         done
