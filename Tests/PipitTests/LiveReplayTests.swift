@@ -47,6 +47,18 @@ struct LiveReplayTests {
         #expect(latest?.start == 1)
     }
 
+    @Test("a replay that dropped audio gives no word error scores")
+    func droppedAudioScores() {
+        var reports: [String] = []
+        let scored = LiveSessionCommand.reportWordErrors([], reference: reference, dropped: 1) { reports.append($0) }
+        #expect(!scored)
+        #expect(reports.isEmpty)
+
+        let complete = LiveSessionCommand.reportWordErrors([], reference: reference, dropped: 0) { reports.append($0) }
+        #expect(complete)
+        #expect(reports.count == 2)
+    }
+
     private var reference: LiveReference {
         let words: [BenchTruth.Word] = [
             .init(start: 1, end: 1.2, text: "Yes", speaker: "local", truncated: false),

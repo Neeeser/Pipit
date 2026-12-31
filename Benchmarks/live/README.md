@@ -72,7 +72,8 @@ scripts/eval.sh live-session --check-replay --engine parakeet \
 Allow 20 minutes for the first pass, plus model loading and the fast pass.
 The remote track must extend past ten minutes, the size of the original
 engine queue, and contain speech recognized after that point. Either pass
-fails on dropped buffers. The check also fails if a line is missing or its
+fails on dropped buffers and omits word error scores for that pass.
+The check also fails if a line is missing or its
 text, start or end changes on either track. Simultaneous lines on different
 tracks can appear in either order. The check reports counts and the first
 difference without printing words unless you add `--show-text`.

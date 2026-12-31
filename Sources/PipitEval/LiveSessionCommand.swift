@@ -227,13 +227,10 @@ enum LiveSessionCommand {
                 print(String(format: "%7.2f-%7.2f  ", line.start, line.end) + track.rawValue + "  " + line.text)
             }
         }
-        if let reference = replay.reference {
-            for track in CaptureTrack.allCases {
-                let label = track == .mic ? "microphone       " : "remote           "
-                print(label + reference.score(speech, track: track).report)
-            }
+        guard reportWordErrors(speech, reference: replay.reference, dropped: dropped, emit: { print($0) }) else {
+            note("live-session: dropped audio. Replay the recording before comparing scores.")
+            return .failed(3)
         }
-        guard dropped == 0 else { return .failed(3) }
         guard options.pace == 1 else {
             if !options.checkReplay { print("Use --pace 1 to measure speaker labels and live delays.") }
             return .completed(speech)
@@ -258,6 +255,19 @@ enum LiveSessionCommand {
                 format: "remote labels    %d named, %d numbered, %d unlabelled; %d of %d speakers named",
                 named, remote.count - named - unlabelled, unlabelled, transcript.names.count, labelled.count))
         return .completed(speech)
+    }
+
+    static func reportWordErrors(
+        _ speech: [LiveTranscriptLine], reference: LiveReference?, dropped: Int, emit: (String) -> Void
+    ) -> Bool {
+        guard dropped == 0 else { return false }
+        if let reference {
+            for track in CaptureTrack.allCases {
+                let label = track == .mic ? "microphone       " : "remote           "
+                emit(label + reference.score(speech, track: track).report)
+            }
+        }
+        return true
     }
 
     private static func summary(_ values: [Double]) -> String {
